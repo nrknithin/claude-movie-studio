@@ -8,6 +8,12 @@
   (`diff -r` against `.upstream/escapement/{lib,shots}` is empty). All adaptation lives in ONE shim,
   `studio_live.py`, next to this file.
 
+## Changes to the shim (`studio_live.py`, ours, not upstream)
+
+| Date | Change | Why |
+|---|---|---|
+| 2026-12-08 | `hero_render`: `sc.render.filepath = os.path.join(out_dir, "######")` (was `os.path.join(out_dir, "")`) | Blender's default name is 4-digit `0048.png`; render.mjs adopts 4–6 digit absolute frame names, 6 digits keeps long films unambiguous (change validate-blender-live-path 1.3) |
+
 ## Kept
 
 | Path | Upstream | Notes |

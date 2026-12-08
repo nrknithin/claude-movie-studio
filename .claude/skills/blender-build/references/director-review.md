@@ -25,8 +25,22 @@ build (builder) -> stills (start/mid/end of every shot) -> director critique
    no "must" items                -> GATE PASS -> bake + export
    "must" items, round < 2        -> builder fixes ONLY the listed items -> new stills -> director re-checks those
    "must" items left after round 2 -> stop: export anyway as DRAFT, list the open items in build-log.md and
-                                     report them to the user for a decision (no round 3)
+                                     ask the user for a decision (no round 3)
 ```
+
+At most 2 rounds per set: there is no round 3, also not under `--auto`. After round 2 the set is exported as
+DRAFT (build-log `review: round 2 open (DRAFT, user decides): ...`) and the user is asked (AskUserQuestion;
+under `--auto` the open items are reported and the run stops) whether to accept, fix by hand, or rebuild.
+
+Log every critique item the builder acts on, one line per shot and round, in `films/<title>/blender/build-log.md`:
+
+```
+- review: S01 r1: face unreadable -> key +40 W, fill warmer
+- review: S01 r2: PASS
+- review: S02 r1: camera inside wall -> distance_scale 0.8
+```
+
+`<problem>` is the director's words (short), `<fix>` what was changed; a shot with no "must" item gets `PASS`.
 
 ## Review criteria
 

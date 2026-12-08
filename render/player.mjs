@@ -7,7 +7,7 @@
 //                 (D:/claude-movie-studio/films/x). Reads <film>/direction/shots.json and <film>/export/<set>.glb
 //   w, h          output size (default: shots.json width/height). Draft = half size.
 //   seed          grain seed (default: shots.json seed or 7)
-//   debug=1       burn in shot id, frame, timecode, camera source and the current dialogue line
+//   debug=1       burn in shot id, frame, timecode, camera source, current lens (mm) and the current dialogue line
 //   fallback=1    fill only what is missing: a set without export/<set>.glb gets the placeholder set, a shot without its
 //                 CAM_<id> node gets the derived camera, a character/prop without its CHR_/PROP_ node gets a labelled
 //                 placeholder inside the glb set. An existing glb is always used.
@@ -21,6 +21,7 @@
 //   no extras: earliest key ~ shot.start/fps, or the clip runs past the shot length -> GLOBAL; earliest key ~ 0 -> LOCAL; else GLOBAL.
 // Focal length is not carried by glTF animation: when node extras lens_mm_start/lens_mm_end differ, fov is interpolated linearly
 // start -> end over frame_start..frame_last (sensor width 36 mm, same formula as the shim's _vfov, current aspect).
+// A slid clip (first key at 0 while extras frame_start > 0) fails the shot unless fallback=1 (then: LOCAL).
 // All non-camera clips (set/character animation) run on global time, play ONCE and hold their last pose (no looping).
 // MISSING ITEMS: without fallback=1, a frame of a shot whose export/<set>.glb is missing (or unreadable) throws
 // "missing export/<set>.glb", and one whose glb lacks the camera throws "missing node CAM_<id> in export/<set>.glb", so
@@ -121,8 +122,10 @@ async function main() {
         entry = { name, glb: true, scene: gltf.scene, clips: gltf.animations || [], used };
         entry.mixerWorld = new THREE.AnimationMixer(gltf.scene);
         entry.mixerCam = new THREE.AnimationMixer(gltf.scene);
+        entry.worldActions = [];
         for (const c of entry.clips) if (!trackedByCam(c)) {
           const a = entry.mixerWorld.clipAction(c); a.setLoop(THREE.LoopOnce, 1); a.clampWhenFinished = true; a.play();   // deterministic via setTime, never loops
+          entry.worldActions.push(a);
         }
         let hasLight = false;
         gltf.scene.traverse((o) => { if (o.isLight) hasLight = true; if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
@@ -160,7 +163,11 @@ async function main() {
       const near = (a, b) => Math.abs(a - b) <= BASE_TOL;
       if (shot.start === 0) { info.base = 'global'; info.why = 'shot starts at 0 (global == local)'; }
       else if (frameStart != null && frameStart > 0 && near(tmin, frameStart / FPS)) { info.base = 'global'; info.why = 'extras frame_start matches first key'; }
-      else if (frameStart != null && frameStart > 0 && near(tmin, 0)) { info.base = 'local'; info.why = 'extras frame_start set but first key at 0'; }
+      else if (frameStart != null && frameStart > 0 && near(tmin, 0)) {
+        // slid clip: the exporter moved the keys to 0 (slide_to_zero). Only the fallback variant may play it on local time.
+        if (!FALLBACK) throw new Error(`${shot.id}: ${camName} keyed from 0, expected frame_start ${frameStart} (re-export with slide_to_zero off)`);
+        info.base = 'local'; info.why = 'extras frame_start set but first key at 0 (slid, fallback)';
+      }
       else if (near(tmin, startS) || tmax > lenS + BASE_TOL) { info.base = 'global'; info.why = 'first key at shot.start or clip longer than shot'; }
       else if (near(tmin, 0)) { info.base = 'local'; info.why = 'first key at 0'; }
       else { info.base = 'global'; info.why = 'ambiguous, default global'; }
@@ -346,6 +353,9 @@ async function main() {
     let cam = null, source = 'derived';
 
     if (set.glb) {
+      // a finished LoopOnce+clamp action is left paused; setTime() zeroes its time but a paused action never advances again,
+      // so every frame after the first one past the clip end would show the clip's FIRST pose. Reset before seeking.
+      for (const a of set.worldActions) a.reset();
       set.mixerWorld.setTime(gt);
       const camName = shot.camera_object || `CAM_${shot.id}`;
       const obj = scene.getObjectByName(camName);
@@ -392,7 +402,14 @@ async function main() {
 
     renderer.setRenderTarget(rt); renderer.clear(); renderer.render(scene, cam);
     renderer.setRenderTarget(null); renderer.render(quadScene, quadCam);
-    lastInfo = { f, shot, local, source };
+    lastInfo = { f, shot, local, source, lens: lensOf(cam) };
+  }
+
+  // focal length (mm, 36 mm sensor) back from the camera's vertical fov: inverse of vfovOf
+  function lensOf(c) {
+    if (!c || !c.isPerspectiveCamera) return null;
+    const a = c.aspect || W / H, half = Math.tan(THREE.MathUtils.degToRad(c.fov) / 2) * (a >= 1 ? a : 1);
+    return half > 0 ? 18 / half : null;
   }
 
   let overlay = null;
@@ -400,10 +417,10 @@ async function main() {
     if (!overlay) { overlay = document.createElement('canvas'); overlay.width = W; overlay.height = H; }
     const g = overlay.getContext('2d');
     g.drawImage(renderer.domElement, 0, 0);
-    const { f, shot, local, source } = lastInfo;
+    const { f, shot, local, source, lens } = lastInfo;
     const fs = Math.max(11, Math.round(H / 30));
     g.font = `bold ${fs}px monospace`; g.textBaseline = 'top';
-    const lines = [`${shot.id}  ${shot.set}  [${source}]`, `f${f}  ${tc(f)}  local ${local}/${shot.end - shot.start}`];
+    const lines = [`${shot.id}  ${shot.set}  [${source}]`, `f${f}  ${tc(f)}  local ${local}/${shot.end - shot.start}  ${lens != null ? lens.toFixed(1) + ' mm' : 'ortho'}`];
     const dl = (shot.dialogue || []).find((d) => f >= d.start && f < d.end);
     if (dl) lines.push(`${dl.cue}: ${dl.line}`);
     g.fillStyle = 'rgba(0,0,0,0.6)'; g.fillRect(0, 0, W, fs * 1.3 * lines.length + 8);
