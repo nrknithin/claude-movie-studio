@@ -26,7 +26,13 @@
       "type": "string"
     },
     "format": {
-      "type": "string"
+      "enum": [
+        "short",
+        "micro",
+        "feature",
+        "tv-episode",
+        "tv-pilot"
+      ]
     },
     "fps": {
       "type": "integer",
@@ -315,6 +321,26 @@
                   "ok",
                   "overrun"
                 ]
+              },
+              "hash": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "direction": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "dur": {
+                "type": "number",
+                "minimum": 0
+              },
+              "end": {
+                "type": "number",
+                "description": "seconds"
               }
             }
           }
@@ -583,6 +609,10 @@
             "done",
             "failed"
           ]
+        },
+        "tts_calls": {
+          "type": "integer",
+          "minimum": 0
         }
       }
     },

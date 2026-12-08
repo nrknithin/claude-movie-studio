@@ -9,13 +9,13 @@
   "updated": "2026-12-08T12:06:44.802Z",
   "stages": {
     "plot": {
-      "status": "todo",
+      "status": "done",
       "updated": "2026-12-08T11:42:17.828Z",
       "outputs": [],
       "note": ""
     },
     "screenplay": {
-      "status": "todo",
+      "status": "done",
       "updated": "2026-12-08T11:42:17.829Z",
       "outputs": [],
       "note": ""
@@ -37,7 +37,7 @@
       "note": ""
     },
     "voices": {
-      "status": "todo",
+      "status": "done",
       "updated": "2026-12-08T11:42:17.829Z",
       "outputs": [],
       "note": ""
@@ -89,7 +89,7 @@
     }
   },
   "story": {
-    "story_md": "story.md",
+    "story_md": null,
     "screenplay": null,
     "plot_check": null
   },
