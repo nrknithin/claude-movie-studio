@@ -114,6 +114,20 @@ export function defaultManifest(filmDir, film) {
     timeline: { compositor: 'hyperframes', items: [], titles: [], audio_tracks: [] }, outputs: { draft: null, final: null } };
 }
 
+// One manifest sets.<slug> record per slug (falsy slugs ignored), status from the files on disk: exported (glb) > built (blend) > planned.
+// A failed set stays failed until export/<set>.glb exists with a hash different from the recorded one.
+function syncSets(filmDir, m, slugList) {
+  const sets = {};
+  for (const slug of new Set(slugList.filter(Boolean))) {
+    const old = m.sets?.[slug] || {}, glb = glbFor(filmDir, slug), blend = join(filmDir, 'blender', `${slug}.blend`);
+    sets[slug] = { blend: existsSync(blend) ? `blender/${slug}.blend` : (old.blend ?? null), glb: glb ? `export/${slug}.glb` : null,
+      status: glb ? 'exported' : (old.status === 'failed' ? 'failed' : existsSync(blend) ? 'built' : 'planned'),
+      hash: glb ? fileHash(glb) : null };
+    if (old.status === 'failed' && (!glb || sets[slug].hash === old.hash)) { sets[slug].status = 'failed'; sets[slug].hash = old.hash ?? null; }
+  }
+  return sets;
+}
+
 // Pulls shots/sets from direction/*.json, detects glb/clips, recomputes hashes, marks stale. Mutates and returns m.
 export function syncManifest(filmDir, m) {
   const shotsFile = join(filmDir, 'direction', 'shots.json'), setsFile = join(filmDir, 'direction', 'sets.json');
@@ -135,21 +149,28 @@ export function syncManifest(filmDir, m) {
     const full = all.find((f) => !/^seq-/.test(f));
     if (full && !m.story.screenplay) m.story.screenplay = `screenplay/${full}`;
   }
-  if (!film) {      // before the direction stage: only story/screenplay bookkeeping; stages, reviews, audio, scenes[] are left untouched
+  // stage statuses: sync only fills gaps (todo -> in_progress on evidence of work, order permitting); it never sets done and never touches done/failed
+  const early = (name, outputs) => { if (m.stages[name].status === 'todo' && !canAdvance(m, name)) touchStage(m, name, { status: 'in_progress', outputs }); };
+  m.sets ||= {};
+  if (!film) {      // before the shots stage: story/screenplay/direction bookkeeping and sets from sets.json; scenes[] (scene_plan) untouched
     m.audio ||= {}; m.audio.dialogue ||= []; m.audio.ambience ||= []; m.audio.sfx ||= []; m.audio.music ||= []; m.cast_voices ||= {};
+    m.sets = syncSets(filmDir, m, [...Object.keys(setsJson), ...(m.scenes || []).map((s) => s.set)]);
+    if (existsSync(setsFile)) early('preproduction', ['direction/sets.json', 'direction/director-card.md'].filter((f) => existsSync(join(filmDir, f))));
     return m;
   }
-  // scenes: one record per scene number in shots.json; user edits (renderer, assets, status, time_of_day) are kept
-  const oldScenes = new Map((m.scenes || []).map((s) => [s.number, s]));
-  const nums = [...new Set(film.shots.map((s) => s.scene?.number).filter((n) => n != null))].sort((a, b) => a - b);
-  m.scenes = nums.map((n) => {
-    const sh = film.shots.filter((s) => s.scene?.number === n), o = oldScenes.get(n) || {};
-    const slugline = sh[0].scene.slugline || o.slugline || '';
+  // scenes: scene_plan.mjs owns scenes[] (from the screenplay); shots.json only fills gaps in existing records and adds
+  // records for scene numbers the plan lacks. A planned scene is never dropped, even when no shot uses it yet.
+  const byNum = new Map((m.scenes || []).map((s) => [s.number, { ...s }]));
+  const nums = [...new Set(film.shots.map((s) => s.scene?.number).filter((n) => n != null))];
+  for (const n of nums) {
+    const sh = film.shots.filter((s) => s.scene?.number === n), o = byNum.get(n) || {};
+    const slugline = o.slugline || sh[0].scene.slugline || '';
     const tod = /-\s*([A-Za-z ]+)\s*$/.exec(slugline)?.[1]?.trim().toLowerCase() || '';
     const uniq = (k) => [...new Set(sh.flatMap((s) => s[k] || []))];
-    return { number: n, slugline, set: o.set ?? sh[0].set ?? null, time_of_day: o.time_of_day || tod, renderer: o.renderer || 'three',
-      assets: o.assets?.length ? o.assets : uniq('props'), characters: o.characters?.length ? o.characters : uniq('characters'), status: o.status || 'planned' };
-  });
+    byNum.set(n, { number: n, slugline, set: o.set ?? sh[0].set ?? null, time_of_day: o.time_of_day || tod, renderer: o.renderer || 'three',
+      assets: o.assets?.length ? o.assets : uniq('props'), characters: o.characters?.length ? o.characters : uniq('characters'), status: o.status || 'planned' });
+  }
+  m.scenes = [...byNum.values()].sort((a, b) => a.number - b.number);
   // dialogue lines from shots.json -> audio.dialogue (voices stage fills voice/file/status; existing entries kept)
   m.audio ||= {}; m.audio.dialogue ||= [];
   // start/end are ALWAYS refreshed from shots.json (frame/fps); file/voice/hash/dur/status/direction of existing entries are preserved.
@@ -163,17 +184,7 @@ export function syncManifest(filmDir, m) {
   m.audio.ambience ||= []; m.audio.sfx ||= []; m.audio.music ||= [];
 
   // sets
-  const sets = {};
-  const slugs = new Set([...Object.keys(setsJson), ...film.shots.map((s) => s.set).filter(Boolean)]);
-  for (const slug of slugs) {
-    const old = m.sets[slug] || {}, glb = glbFor(filmDir, slug), blend = join(filmDir, 'blender', `${slug}.blend`);
-    sets[slug] = { blend: existsSync(blend) ? `blender/${slug}.blend` : (old.blend ?? null), glb: glb ? `export/${slug}.glb` : null,
-      status: glb ? 'exported' : (old.status === 'failed' ? 'failed' : existsSync(blend) ? 'built' : 'planned'),
-      hash: glb ? fileHash(glb) : null };
-    // a failed set stays failed until export/<set>.glb exists with a hash different from the recorded one
-    if (old.status === 'failed' && (!glb || sets[slug].hash === old.hash)) { sets[slug].status = 'failed'; sets[slug].hash = old.hash ?? null; }
-  }
-  m.sets = sets;
+  const sets = m.sets = syncSets(filmDir, m, [...Object.keys(setsJson), ...m.scenes.map((s) => s.set), ...film.shots.map((s) => s.set)]);
 
   // shots
   const oldShots = new Map((m.shots || []).map((s) => [s.id, s]));
@@ -209,8 +220,6 @@ export function syncManifest(filmDir, m) {
       : { shot: s.id, in: 0, out: len, transition: { type: 'cut', frames: 0 } };
   });
 
-  // stage statuses: sync only fills gaps (todo -> in_progress on evidence of work, order permitting); it never sets done and never touches done/failed
-  const early = (name, outputs) => { if (m.stages[name].status === 'todo' && !canAdvance(m, name)) touchStage(m, name, { status: 'in_progress', outputs }); };
   if (existsSync(setsFile)) early('preproduction', ['direction/sets.json', 'direction/director-card.md'].filter((f) => existsSync(join(filmDir, f))));
   if (m.shots.some((s) => s.status === 'rendered' || s.status === 'stale')) early('shots', ['direction/shots.json']);
   if (m.outputs.final) early('final', [m.outputs.final]);

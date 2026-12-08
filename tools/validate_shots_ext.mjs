@@ -6,8 +6,9 @@
 //
 // Per shot:   scene {number, slugline}, set (slug), camera_object "CAM_<id>", characters[], props[],
 //             dialogue[{cue, line, start, end}]  (start/end = global frames inside the shot)
-// Cross-check (if sets.json sits next to shots.json or --sets is given): every shot's set exists in sets.json and
-//             sets.json[set].shots lists exactly the shots that use it.
+// Cross-check (if sets.json sits next to shots.json or --sets is given): every shot's set exists in sets.json with
+//             location, description, time_of_day, lighting, props, characters, shots; sets.json[set].shots lists exactly
+//             the shots that use it; a sets.json entry no shot uses is an error.
 // Exit 1 on errors; warnings do not fail.
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
@@ -78,11 +79,11 @@ if (existsSync(setsFile)) {
     for (const [name, ids] of bySet) {
       const e = table[name];
       if (!e) { err(`sets.json has no entry for set "${name}" (used by ${ids.join(', ')})`); continue; }
-      for (const k of ['location', 'description', 'props', 'characters', 'shots']) if (!(k in e)) err(`sets.json "${name}": missing '${k}'`);
+      for (const k of ['location', 'description', 'time_of_day', 'lighting', 'props', 'characters', 'shots']) if (!(k in e)) err(`sets.json "${name}": missing '${k}'`);
       const a = [...(e.shots ?? [])].sort().join(','), b = [...ids].sort().join(',');
       if (a !== b) err(`sets.json "${name}".shots (${a}) differs from the shots that use it (${b})`);
     }
-    for (const name of Object.keys(table)) if (!bySet.has(name)) warn(`sets.json lists "${name}" but no shot uses it`);
+    for (const name of Object.keys(table)) if (!bySet.has(name)) err(`sets.json lists "${name}" but no shot uses it (remove unused sets)`);
   }
 } else warn(`no sets.json at ${setsFile} (the Blender stage needs it)`);
 

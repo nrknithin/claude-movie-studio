@@ -126,7 +126,7 @@
     }
   ],
   "direction": {
-    "director_card": null,
+    "director_card": "direction/director-card.md",
     "shots_json": "direction/shots.json",
     "sets_json": "direction/sets.json"
   },

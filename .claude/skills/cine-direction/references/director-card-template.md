@@ -4,7 +4,7 @@ Every line a number, a hex or a named thing from cinecode's vocabulary.
 
 | Field | Value |
 |---|---|
-| Format | 24 fps, 1920x1080 (16:9), <runtime> s, <N> shots, average <X> s |
+| Format | <fps> fps, <W>x<H> (<aspect>), <runtime> s, <N> shots, average <X> s |
 | Look | <look id> (base: <cinematic-realistic / ...>; style recipe: <styles/*.md or none>) |
 | Palette | bg #______, ground #______, main #______, second #______, accent #______ |
 | Light | key <colour hex>, azimuth <deg> (180 = from camera, 90 = frame right), elevation <deg>, intensity <n>; ambient <0-1>; fog <density or 0> |
@@ -16,6 +16,17 @@ Every line a number, a hex or a named thing from cinecode's vocabulary.
 | Transitions | default hard cut; <dissolve/fade/match cut> only at <where>, <n> frames |
 | Sets | <set slugs with one-line mood each> |
 | Motifs | <repeated framings marked motif: true, and why> |
+
+The Format row must match manifest `fps`, `width`, `height` (default 24 fps, 1920x1080); `tools/preproduction_check.mjs` parses `<fps> fps, <W>x<H>`.
+
+## Renderer
+
+One row per scene. Default `three`; `blender` only where the look needs it, with a concrete reason (checked).
+
+| Scene | Renderer | Reason |
+|---|---|---|
+| 1 | three | default |
+| 2 | blender | <what three.js cannot do here: volumetric light, cloth, caustics ...> |
 
 ## Look params (copied into shots.json `look_params`)
 ```json

@@ -10,6 +10,8 @@
 //   renderer=blender shots are not rendered here: render/hero/<shot>/*.mp4 (or a PNG frame dir, encoded) is adopted if present,
 //   otherwise the shot stays `planned` and is reported (blender-build hero step).
 // The page is render/player.html opened from file:// by vendor/cinecode/capture.mjs; three.js comes from node_modules.
+// Env CAPTURE_FLAGS: extra Chrome flags passed to capture --flags (e.g. "--enable-unsafe-swiftshader" for software WebGL in a
+//   GPU-less Linux container). Flags change how pixels are produced, not the shot inputs, so they are not part of any hash.
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readdirSync, renameSync, rmSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
@@ -45,6 +47,7 @@ const params = new URLSearchParams({ film: relative(dirname(player), filmDir).sp
 if (flag('debug')) params.set('debug', '1');
 if (flag('fallback')) params.set('fallback', '1');
 const capture = join(ROOT, 'vendor', 'cinecode', 'capture.mjs');
+const captureFlags = process.env.CAPTURE_FLAGS?.trim() ? ['--flags', process.env.CAPTURE_FLAGS.trim()] : [];
 const crf = mode === 'final' ? '17' : '23', maxrate = mode === 'final' ? '10M' : '4M';
 const run = (cmd, args, quiet) => { if (!quiet) log(`> ${cmd} ${args.join(' ')}`); return spawnSync(cmd, args, { stdio: quiet ? 'ignore' : 'inherit' }).status; };
 
@@ -91,13 +94,13 @@ for (const shot of m.shots) {
   }
 
   if ((mode === 'final' || flag('verify')) && !verified) {
-    if (run('node', [capture, '--url', player, '--params', params.toString(), '--verify']) !== 0) { console.error('determinism check failed; not rendering'); process.exit(1); }
+    if (run('node', [capture, '--url', player, '--params', params.toString(), '--verify', ...captureFlags]) !== 0) { console.error('determinism check failed; not rendering'); process.exit(1); }
     verified = true;
   }
   const dir = join(filmDir, 'render', 'frames', mode, shot.id), n = shot.end - shot.start;
   const have = existsSync(dir) ? readdirSync(dir).filter((f) => /^\d{6}\.png$/.test(f)).length : 0;
   log(`[${shot.id}] render ${mode} frames ${shot.start}-${shot.end - 1} (${n} frames, ${have} already on disk)`);
-  const args = [capture, '--url', player, '--params', params.toString(), '--out', dir, '--start', String(shot.start), '--end', String(shot.end - 1), '--workers', val('workers') ?? '1'];
+  const args = [capture, '--url', player, '--params', params.toString(), '--out', dir, '--start', String(shot.start), '--end', String(shot.end - 1), '--workers', val('workers') ?? '1', ...captureFlags];
   if (flag('force')) args.push('--fresh');
   const t0 = Date.now();
   let ok = run('node', args) === 0 && readdirSync(dir).filter((f) => /^\d{6}\.png$/.test(f)).length >= n && encodeFrames(dir, shot.start, n, clipFile, null);

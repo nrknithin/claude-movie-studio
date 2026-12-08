@@ -13,16 +13,17 @@ Screenplay in, direction out. Method and vocabulary come from the vendored cinec
 ## Output (all under `films/<title>/direction/`)
 | File | Content |
 |---|---|
-| `director-card.md` | the look, in numbers (template: `references/director-card-template.md`) |
+| `director-card.md` | the look, in numbers, with a Format row and a `## Renderer` table (template: `references/director-card-template.md`). Written in **preproduction**. |
 | `shots.json` | cinecode schema plus the extensions below (details: `references/shots-schema.md`) |
-| `sets.json` | the Blender build list, derived from shots.json |
+| `sets.json` | the Blender build list. Written in **preproduction** without `shots`; the shots stage adds each set's `shots`. |
 
 ## Steps
 1. **Read** the screenplay and scene list. List scenes (number, slugline), characters, props that matter on screen, and the dialogue. Note the story's emotional turns.
-2. **Director card.** Choose ONE look for the film (cinecode `references/looks.md`, `styles/index.json` for a style recipe; `references/camera-moves.md`, `references/craft.md` for grammar). State: look id and base, palette (5 hex: bg, ground, main, second, accent), light (key colour, azimuth/elevation, ambient, exposure), tone mapping (AgX or ACES), grade (contrast, saturation, vignette, grain), lens family (2-3 focal lengths, all within 18-85 mm), camera grammar (default moves, what is never done), tempo (average shot length in seconds and why), transitions, aspect ratio and fps (default 24 fps, 1920x1080). Every item a number or a hex, not an adjective. Also write the machine-readable subset as `look_params` into shots.json (see schema) so the player renders what the card says.
+   **Preproduction (stage 3) does steps 1, 2 and 5a; the shots stage (stage 4) does 3, 4, 5b, 6 and 7.** Before step 2 run `node tools/scene_plan.mjs films/<title>`: it writes manifest `scenes[]` from the screenplay (one record per slugline, set = kebab slug of the location, time of day, characters/assets from `screenplay/breakdown.md`, renderer `three`).
+2. **Director card.** Choose ONE look for the film (cinecode `references/looks.md`, `styles/index.json` for a style recipe; `references/camera-moves.md`, `references/craft.md` for grammar). State: look id and base, palette (5 hex: bg, ground, main, second, accent), light (key colour, azimuth/elevation, ambient, exposure), tone mapping (AgX or ACES), grade (contrast, saturation, vignette, grain), lens family (2-3 focal lengths, all within 18-85 mm), camera grammar (default moves, what is never done), tempo (average shot length in seconds and why), transitions, aspect ratio and fps (default 24 fps, 1920x1080). Every item a number or a hex, not an adjective. The Format row reads `| Format | <fps> fps, <W>x<H> (<aspect>), ...` and must match manifest `fps`, `width`, `height`. Add a `## Renderer` table with one row per scene, `| <scene> | three|blender | <reason> |`; every `blender` scene needs a concrete reason (set `node tools/manifest.mjs set films/<title> scenes.<i>.renderer blender`, i = scene number - 1). Then record the card: `node tools/manifest.mjs set films/<title> direction.director_card direction/director-card.md`. In the shots stage, also write the machine-readable subset as `look_params` into shots.json (see schema) so the player renders what the card says.
 3. **Time the shots** (rules below), then write shots.json. One shot = one action and at least one read.
 4. **Apply the camera rules** below to every shot.
-5. **Derive sets.json** (below).
+5. **sets.json** (below): (a) in preproduction write one entry per scene set, without `shots`, then run `node tools/preproduction_check.mjs films/<title>` (exit 0 required); (b) in the shots stage add each set's `shots`.
 6. **Validate** (both must exit 0; warnings need a reason or a fix):
    ```
    python vendor/cinecode/validate_shots.py films/<title>/direction/shots.json
@@ -60,12 +61,14 @@ Screenplay in, direction out. Method and vocabulary come from the vendored cinec
 Shot ids: `S01`, `S02` ... (letters/digits/underscore only; the id becomes the Blender camera name). Top level adds optional `look_params` (see `references/shots-schema.md`). Keep cinecode's `location` as the human place name.
 
 ## sets.json
-One entry per unique `set`, in order of first appearance:
+One entry per unique scene `set` (manifest `scenes[]`), in order of first appearance. One screenplay location = one set slug (kebab-case), shared by every scene at that location; no entry that no scene uses.
 ```
-{"sets": {"kitchen": {"location": "Kitchen", "description": "<one line from the screenplay + card: size, era, key features, light source, time of day>",
-                      "props": ["Kettle"], "characters": ["Mara","Odd"], "shots": ["S01","S02"]}}}
+{"sets": {"kitchen": {"location": "Kitchen", "description": "<one line from the screenplay + card: size, era, key features>",
+                      "time_of_day": "night", "lighting": "<key source, colour, direction; per time of day if scenes differ>",
+                      "props": ["Kettle"], "characters": ["Mara","Odd"],
+                      "shots": ["S01","S02"]}}}     // "shots" is added in the shots stage
 ```
-`props`/`characters` are the union over the set's shots; `shots` lists every shot using it (validator checks equality). This is the build list for the Blender stage: Blender builds each set, keys `CAM_<id>` per shot, exports `films/<title>/export/<set>.glb`.
+Preproduction writes `location, description, time_of_day, lighting, props, characters` (`props`/`characters` = union over the set's scenes); `preproduction_check.mjs` checks them. The shots stage adds `shots` (every shot using the set); `validate_shots_ext.mjs` then requires all seven fields, checks `shots` equality and fails on a set no shot uses. This is the build list for the Blender stage: Blender builds each set, keys `CAM_<id>` per shot, exports `films/<title>/export/<set>.glb`.
 
 ## Notes
 - `vendor/cinecode/direction.py measure|compare` can measure reference stills into the look (stdlib + ffmpeg); its `board` subcommand is not available (needs a dropped file).

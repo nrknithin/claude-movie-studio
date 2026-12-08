@@ -66,7 +66,9 @@ Once the check passes, run `node tools/fountain_breakdown.mjs films/<title>` (ex
 
 ## 3. preproduction
 
-Per-scene plan, written to the manifest `scenes[]` (`{number, slugline, set, time_of_day, renderer, assets[], characters[], status}`): which set, which props/assets, which characters, `renderer` three|blender (default three; blender only where the look needs it), and the director card (`direction/director-card.md`: look, palette, light, lens family, camera grammar, tempo). `manifest sync` fills scenes from shots.json afterwards and keeps your edits.
+1. `node tools/scene_plan.mjs films/<title>`: manifest `scenes[]` from the assembled screenplay (`{number, slugline, set, time_of_day, renderer, assets[], characters[], status}`; set = kebab slug of the slugline location, characters/assets from `screenplay/breakdown.md`, renderer `three`). Re-running keeps edits (renderer, status; set/time while the slugline is unchanged). Set `renderer blender` only where the look needs it.
+2. **cine-direction** (preproduction part): the director card `direction/director-card.md` (look, palette, light, lens family, camera grammar, tempo, Format row matching manifest fps/size, `## Renderer` table with a reason for every blender scene), recorded with `node tools/manifest.mjs set films/<title> direction.director_card direction/director-card.md`; and `direction/sets.json` with one entry per scene set (`location, description, time_of_day, lighting, props, characters`; no `shots` yet).
+3. `node tools/preproduction_check.mjs films/<title>`: exit 0 required (a failure stops `--auto` and is reported). Then `node tools/manifest.mjs set films/<title> stages.preproduction.status done`. `manifest sync` never sets done; later it merges shots.json into these scenes and never drops a planned scene.
 
 ## 4. shots  ⛳ review gate: director (`reviews.director`)
 

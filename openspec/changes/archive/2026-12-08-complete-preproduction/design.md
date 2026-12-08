@@ -12,3 +12,10 @@
 ## Risks / Trade-offs
 
 - [Two scenes at one location but different times of day want different lighting] → They share one set slug and glb. Lighting per time of day is in the card, and `scene_continuity` already checks lighting per scene.
+
+## Clarifications made while building
+
+- Relative slugline times (`LATER`, `CONTINUOUS`, `MOMENTS LATER`, `SAME`, `SAME TIME`) inherit the previous scene's `time_of_day`. They say when a scene happens only relative to the one before, so lighting follows that scene. Absolute times are lowercased as designed.
+- On a re-run, `set` and `time_of_day` are kept only while the scene's slugline is unchanged; `renderer` and `status` are always kept; `assets`/`characters` are the union of the earlier list and the breakdown. Scenes past the screenplay's last scene are dropped with a notice.
+- The scene "location" is the slugline without the INT./EXT. prefix and the trailing time, so `LIGHTHOUSE - LAMP ROOM` stays one location (slug `lighthouse-lamp-room`).
+- Scene parsing lives in `tools/lib/screenplay.mjs` and follows the heading rules of `fountain_breakdown.mjs`, so scene numbers agree with `breakdown.md`.
