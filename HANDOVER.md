@@ -23,13 +23,13 @@ Still open — **in this order** (`npx openspec list`):
 | # | Change | State |
 |---|---|---|
 | 6 | complete-audio-and-edit | Built, verified in the cloud and merged to `main` (PR #1, 79edd71); **not archived** (maintainer's choice, 2026-12-08): 28/31 tasks. Open, laptop only: 4.1 live `list_voices` with `studio-tts` approved; 4.2 `diff -r mcp/gemini-tts/src <laptop origin>/src`; 4.10 `node tools/freesound.mjs oauth` then `oauth --code <code>` in the browser. Record them in its `verification.md`, then `npx openspec archive complete-audio-and-edit -y`. |
-| 7 | validate-blender-live-path | Group 1 static fixes (1.1–1.5) and the Blender-free verify tasks (3.10, 3.13–3.16) are done in the cloud (see its `verification.md`; 3.14 found and fixed a player bug: finished character/set clips showed their first pose instead of holding the last). Not archived, on branch `ccr-570bd97c-bhb4yz` via a draft PR. Open, laptop only: 1.6 approve the `.claude/settings.json` deny rules; group 2 live session (update the MCP add-on with `uvx mcp-for-blender install-addon`, start Blender 5.3, Connect; run `references/live-test.md`); the LIVE verify tasks; record `shim-live-test: PASS …` in MEMORY.md. |
+| 7 | validate-blender-live-path | Group 1 static fixes (1.1–1.5) and the Blender-free verify tasks (3.10, 3.13–3.16) are done in the cloud (see its `verification.md`; 3.14 found and fixed a player bug: finished character/set clips showed their first pose instead of holding the last). Merged via PR #2 (5b90f54), not archived. 1.6 done: the `.claude/settings.json` deny rules are in (approved 2026-12-08). Open, laptop only: group 2 live session (update the MCP add-on with `uvx mcp-for-blender install-addon`, start Blender 5.3, Connect; run `references/live-test.md`); the LIVE verify tasks; record `shim-live-test: PASS …` in MEMORY.md. |
 | 8 | milestone-1-short-film | Laptop only: needs live Blender, the maintainer's OK for paid Gemini TTS, and gate answers. |
 
 ## Next steps (when the maintainer is back at the laptop)
 
 1. Change 6: run 4.1, 4.2, 4.10 → record in `verification.md` → archive → commit + push.
-2. Change 7: approve task 1.6 deny rules; update the add-on, start Blender 5.3, connect the MCP; run the LIVE tasks; archive.
+2. Change 7: check once that a headless Blender Bash call is refused (3.2); update the add-on, start Blender 5.3, connect the MCP; run the LIVE tasks; archive.
 3. Change 8: Milestone 1 (approve paid TTS per use, answer the gates). After it is archived every change goes through a pull request.
 
 The maintainer approved all of these on 2026-12-08. Changes 4–5 are archived; 6–8 wait on the laptop steps above.
