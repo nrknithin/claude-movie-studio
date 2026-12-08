@@ -10,18 +10,51 @@ You are the producer. You route each stage to the right skill, keep `films/<titl
 ## 0. Start or resume
 
 1. Parse `$ARGUMENTS`: idea text, `--auto`, `--format`, `--resume <title>`, `--from <stage>`.
-2. Resume: `node tools/manifest.mjs sync films/<title>` then `node tools/manifest.mjs status films/<title>`; report where it stands in two lines and rerun the first stage not `done` (or the `stale`/missing shots: `node tools/render.mjs ...` skips finished shots).
-3. New film: run stage 1 (plot). The title slug (kebab-case) becomes the folder `films/<title>/`.
+2. **No idea, no `--resume`, no `--from`**: ask for the idea first with AskUserQuestion, before anything else. Create no folder under `films/` until the idea is given and the slug is chosen (story-init creates `films/<title>/`).
+3. Resume: `node tools/manifest.mjs sync films/<title>` then `node tools/manifest.mjs status films/<title>`; report where it stands in two lines and rerun the first stage not `done` (or the `stale`/missing shots: `node tools/render.mjs ...` skips finished shots). Approved gates are not asked again.
+4. Rerun: `--from <stage> <title>` runs `node tools/manifest.mjs reset films/<title> --from <stage>` (reopens that stage and every later one, gates back to `pending`), then continues as resume. If `reset` exits 2 (unknown stage), show the valid stage names (plot, screenplay, preproduction, shots, voices, sound, edit, final) and stop.
+5. New film: run stage 1 (plot). The title slug (kebab-case) becomes the folder `films/<title>/`.
+
+### Before each stage
+Run `node tools/manifest.mjs status films/<title>`. If any earlier stage is not `done`, do not start the stage: stop and name it (e.g. "preproduction must finish first"). Never bypass a `refusing to write` from `manifest set`; it is the same rule enforced by the tool.
 
 ### Manifest (backbone)
-Right after story-init (stage 1, plot) run `node tools/manifest.mjs init films/<title>` (no direction files needed); `set` works at any stage. **Every stage writes the manifest when it finishes**: `node tools/manifest.mjs set films/<title> stages.<stage>.status done` (also `stages.<stage>.outputs '["path"]'` and `.note`); a failed check sets `failed`. Eight stages, in order: **plot, screenplay, preproduction, shots, voices, sound, edit, final**. Four review gates, recorded as `reviews.<plot|screenplay|director|final_cut>.status approved|changes_requested` (+ `.note`). `sync` refreshes scenes/shots/sets/hashes/dialogue from the direction files; `validate` checks schema + cross-file consistency (incl. one set per scene). Schema: `tools/manifest.schema.json`. Per-film creative decisions go in the manifest (`stages.<stage>.note`, `notes`) and the film's own files.
+Right after story-init (stage 1, plot) run `node tools/manifest.mjs init films/<title> --format <fmt>` (format table in §1; no direction files needed); `set` works at any stage. Stage bookkeeping with `node tools/manifest.mjs set films/<title> <path> <value>`:
+- on start: `stages.<s>.status in_progress`;
+- on finish: `stages.<s>.status done` plus `stages.<s>.outputs '["path"]'` (screenplay: `["screenplay/<id>.fountain"]`);
+- on failure: `stages.<s>.status failed` plus `stages.<s>.note "<check>: <first failing line>"`.
+
+Eight stages, in order: **plot, screenplay, preproduction, shots, voices, sound, edit, final**. Four review gates, recorded as `reviews.<plot|screenplay|director|final_cut>.status` (see Gate protocol). `sync` refreshes scenes/shots/sets/hashes/dialogue from the direction files; `validate` checks schema + cross-file consistency (incl. one set per scene). Schema: `tools/manifest.schema.json`. Per-film creative decisions go in the manifest (`stages.<stage>.note`, `notes`) and the film's own files.
+
+### Gate protocol (all four gates)
+Ask with AskUserQuestion. Approve: `node tools/manifest.mjs set films/<title> reviews.<g>.status approved`. Changes requested: `set ... reviews.<g>.status changes_requested` and `set ... reviews.<g>.note "<the request>"`, rework the gated stage, then ask again. The next stage starts only after `approved`.
+
+### Auto mode (`--auto`)
+Skips the screenplay, director and final_cut gates, NEVER the plot gate (stage-1 questions and plot approval always happen). For each skipped gate run `set ... reviews.<g>.status approved` and `set ... reviews.<g>.note auto`. Stop at the first failed check, set that stage `failed` (note `<check>: <first failing line>`) and go to End of run. The checks that stop a run:
+- `tools/fountain_check.mjs` (fountain_check)
+- `vendor/cinecode/validate_shots.py` (validate_shots.py)
+- `tools/validate_shots_ext.mjs` (validate_shots_ext)
+- `tools/scene_continuity.mjs` (scene_continuity)
+- glb export (a failed set export)
+- shot render (a failed `render.mjs` shot)
+- plot-doctor blocker
 
 ## 1. plot  ⛳ review gate: plot (`reviews.plot`; never skipped, even with --auto)
 
 Story questions with AskUserQuestion — at most 4 questions per call, two rounds max. Offer concrete options derived from the idea, recommended option first:
 - Round 1: format/runtime · genre & tone · audience/rating · ending shape (up, down, bittersweet, open).
 - Round 2: protagonist & want/need · central conflict/antagonist · setting (era, place, 1–3 key locations — fewer locations = cheaper Blender build) · visual reference / look (offer 3 cinecode style names from `vendor/cinecode/styles/index.json`).
-Then **premise-workshop** → logline + premise paragraph, **story-init** (screenplay form; see its "Screenplay form" section) to create `films/<title>/` and `node tools/manifest.mjs init films/<title>`, then: **plot-structure**, **character-management** (cast registry — names are the exact Fountain cues), **worldbuilding** (locations registry — keep the count small), **theme-craft**/**genre-craft** as needed. Then run the **plot-doctor** skill (beat table + checklist + blind cold-reader subagent; writes `plot/plot-check.md`, sets `story.plot_check` and `stages.plot.note`) BEFORE the plot review and before any screenplay; also run it when the user supplies their own plot. Fix findings with the user (AskUserQuestion) and recheck until no blockers; a remaining blocker stops `--auto`. Gate: logline + premise + runtime + check result; approve / change.
+Then **premise-workshop** → logline + premise paragraph, **story-init** (screenplay form; see its "Screenplay form" section) to create `films/<title>/` and `node tools/manifest.mjs init films/<title> --format <fmt>`, then: **plot-structure**, **character-management** (cast registry — names are the exact Fountain cues), **worldbuilding** (locations registry — keep the count small), **theme-craft**/**genre-craft** as needed. Then run the **plot-doctor** skill (beat table + checklist + blind cold-reader subagent; writes `plot/plot-check.md`, sets `story.plot_check` and `stages.plot.note`) BEFORE the plot review and before any screenplay; also run it when the user supplies their own plot. Fix findings with the user (AskUserQuestion) and recheck until no blockers; a remaining blocker stops `--auto`. Gate: logline + premise + runtime + check result; approve / change.
+
+**Format table** (`--format`; default `short`; story-init frontmatter `screenplay-format` / `target-pages` / `runtime-target-min`, then `manifest init --format <fmt>` records `format`):
+
+| `--format` | screenplay-format | target-pages | runtime-target-min |
+|---|---|---|---|
+| `short` (default) | short | 1 | 1 |
+| `micro` | short | 1 | 1 |
+| `feature` | feature | 100 | 100 |
+| `tv-episode` | tv-episode | 50 | 50 |
+| `tv-pilot` | tv-pilot | 60 | 60 |
 
 Production budget guidance to share once: every distinct location is one Blender set; every named on-screen character needs a model. A short with 2–3 sets and 2–4 characters is realistic.
 
@@ -71,4 +104,4 @@ First target: one film of 30–60 s (about 6–12 shots, 2–3 sets, 2–4 chara
 
 ## End of run
 
-Update the manifest (stage notes), add durable cross-film decisions to the repo `MEMORY.md` only if they affect future films (not per-film details), and report: result (MP4 path), stages run, checks passed, what wasn't verified.
+Always report, including on a stopped run. Run `node tools/manifest.mjs report films/<title>` and report: each stage's status and each gate's status; output paths (draft/final MP4 with duration and size); failed checks with their failing lines; dialogue overruns; the TTS call count (`audio.tts_calls`); what is not done or not verified. On a stop, name the stage, the check, the failing line(s) and the exact resume command `/film --resume <title>`. Add durable cross-film decisions to the repo `MEMORY.md` only if they affect future films (not per-film details).
