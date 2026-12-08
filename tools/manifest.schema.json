@@ -151,10 +151,16 @@
           ]
         },
         "shots_json": {
-          "type": "string"
+          "type": [
+            "string",
+            "null"
+          ]
         },
         "sets_json": {
-          "type": "string"
+          "type": [
+            "string",
+            "null"
+          ]
         }
       }
     },

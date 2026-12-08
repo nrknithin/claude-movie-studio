@@ -1,7 +1,7 @@
 schema: spec-driven
 
 context: |
-  Private local Claude Code film studio (never publish: story skills are unlicensed). Windows 11; Node 24 ESM tools in tools/, Python 3.12, ffmpeg 9, Chrome headless capture, three.js 0.186.1 (local node_modules), Blender 5.3 driven ONLY via the Blender MCP in the user's live window (never headless).
+  Local-first Claude Code film studio (public, MIT; push to main until Milestone 1, pull requests after). Windows 11; Node 24 ESM tools in tools/, Python 3.12, ffmpeg 9, Chrome headless capture, three.js 0.186.1 (local node_modules), Blender 5.3 driven ONLY via the Blender MCP in the user's live window (never headless).
   One-touch `/film "<idea>"` runs 8 stages in order: plot, screenplay, preproduction, shots, voices, sound, edit, final. Review gates: plot, screenplay, director, final_cut; --auto skips all but plot.
   Shared contract: films/<title>/production-manifest.json (tools/manifest.schema.json); every stage reads/writes it; production must resume after any failure without redoing finished work.
   Constraints: all config project-scoped (no ~/.claude writes); secrets only in repo-root .env; vendored upstream (cinecode, escapement) keeps MIT licences, UPSTREAM.md records changes, no upstream hooks/agent instructions/machine paths; paid generators need per-use user OK; sound only CC0/CC-BY, credited in end credits; HyperFrames optional, ffmpeg default.

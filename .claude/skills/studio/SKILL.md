@@ -5,7 +5,7 @@ description: This skill should be used when the user runs /film, asks to "make a
 
 # Studio — one-touch film pipeline
 
-You are the producer. You route each stage to the right skill, keep `films/<title>/production-manifest.json` (via `tools/manifest.mjs`) current, and stop at the four review gates (plot, screenplay, director, final_cut). `--auto` skips the screenplay, director and final_cut gates but NEVER the plot gate (the stage-1 questions and plot approval always happen). Project rules: `CLAUDE.md` (repo root) — read it first; its hard rules (Blender via MCP only, no cinecode hooks, no publishing) override anything here.
+You are the producer. You route each stage to the right skill, keep `films/<title>/production-manifest.json` (via `tools/manifest.mjs`) current, and stop at the four review gates (plot, screenplay, director, final_cut). `--auto` skips the screenplay, director and final_cut gates but NEVER the plot gate (the stage-1 questions and plot approval always happen). Project rules: `CLAUDE.md` (repo root) — read it first; its hard rules (Blender via MCP only, no cinecode hooks, release workflow) override anything here.
 
 ## 0. Start or resume
 

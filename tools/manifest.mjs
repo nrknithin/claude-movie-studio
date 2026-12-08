@@ -1,18 +1,34 @@
 #!/usr/bin/env node
 // production-manifest.json CLI (zero deps).
-//   node tools/manifest.mjs init <film>            create from existing files (idempotent: existing manifest is kept, then synced); works before direction/shots.json exists
+//   node tools/manifest.mjs init <film> [--format short|micro|feature|tv-episode|tv-pilot]   create right after story-init (plot in_progress when story.md exists, other stages todo); an existing manifest is left untouched (exit 0, "unchanged")
 //   node tools/manifest.mjs sync <film>            pull shots/sets from direction/ (skipped while it does not exist), detect glb + clips, recompute hashes, mark stale
 //   node tools/manifest.mjs status <film>          stage/review/shot table + next action
 //   node tools/manifest.mjs set <film> <path> <value>   e.g. stages.shots.status done | reviews.director.status approved |
 //                                                   timeline.items[1].transition '{"type":"dissolve","frames":24}'
 //   node tools/manifest.mjs validate <film>        schema + cross-file checks (exit 0 ok, 1 problems, 2 usage)
+//   node tools/manifest.mjs reset <film> --from <stage>   stage + all later stages -> todo, their gates -> pending (stage: plot|screenplay|preproduction|shots|voices|sound|edit|final; unknown = exit 2)
+//   node tools/manifest.mjs report <film> [--json]  read-only end-of-run report (stages, gates, outputs with duration/size, failures, overruns, tts_calls, items not done, resume hint)
+// set refuses stages.<s>.status in_progress|done while an earlier stage is not done (stage-order guard).
 // Writes are atomic (temp + rename). Value is parsed as JSON, else kept as a string.
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readFileSync, statSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
 import { basename, join, resolve } from 'node:path';
-import { REVIEWS, STAGES, defaultManifest, glbFor, loadManifest, loadSchema, manifestPath, modeSize, now, saveManifest, syncManifest, validateSchema } from './lib/manifest_lib.mjs';
+import { ADVANCING, REVIEWS, STAGES, canAdvance, defaultManifest, glbFor, loadManifest, loadSchema, manifestPath, modeSize, now, saveManifest, syncManifest, validateSchema } from './lib/manifest_lib.mjs';
 
 const [cmd, filmArg, ...rest] = process.argv.slice(2);
-if (!cmd || !filmArg) { console.error('usage: node tools/manifest.mjs init|sync|status|set|validate <films/title> [path value]'); process.exit(2); }
+const COMMANDS = ['init', 'sync', 'status', 'set', 'validate', 'reset', 'report'];
+if (!cmd || !filmArg || !COMMANDS.includes(cmd)) {
+  console.error(`usage: node tools/manifest.mjs <command> <films/title> [args]
+commands:
+  init <film> [--format short|micro|feature|tv-episode|tv-pilot]
+  sync <film>
+  status <film>
+  set <film> <path> <value>
+  validate <film>
+  reset <film> --from <stage>
+  report <film> [--json]`);
+  process.exit(2);
+}
 const filmDir = resolve(filmArg);
 
 function crossCheck(m) {
@@ -56,6 +72,25 @@ function crossCheck(m) {
   });
   const au = m.audio || {};
   for (const k of ['dialogue', 'ambience', 'music', 'sfx']) for (const a of au[k] || []) if (a.file && !existsSync(join(filmDir, a.file))) errs.push(`audio.${k}: ${a.file} missing`);
+  // referenced files must exist (null/empty skipped)
+  const need = (where, p) => { if (typeof p === 'string' && p && !existsSync(join(filmDir, p))) errs.push(`${where}: file missing: ${p}`); };
+  for (const k of ['draft', 'final']) need(`outputs.${k}`, m.outputs?.[k]);
+  for (const [k, p] of Object.entries(m.story || {})) need(`story.${k}`, p);
+  for (const [k, p] of Object.entries(m.direction || {})) need(`direction.${k}`, p);
+  for (const st of STAGES) for (const p of m.stages?.[st]?.outputs || []) need(`stages.${st}.outputs`, p);
+  // stage order
+  for (const st of STAGES) if (ADVANCING.includes(m.stages?.[st]?.status)) {
+    const b = canAdvance(m, st);
+    if (b) errs.push(`stage order: ${st} is ${m.stages[st].status} but earlier stage ${b} is ${m.stages[b].status}`);
+  }
+  // scenes complete once preproduction is done
+  if (m.stages?.preproduction?.status === 'done') for (const sc of m.scenes || []) {
+    if (!sc.set) errs.push(`scene ${sc.number}: set is null (preproduction is done)`);
+    if (!sc.time_of_day) errs.push(`scene ${sc.number}: time_of_day missing (preproduction is done)`);
+  }
+  // licence fields on done audio items
+  for (const k of ['ambience', 'sfx', 'music']) for (const a of au[k] || []) if (a.status === 'done')
+    for (const f of ['source', 'source_url', 'licence', 'licence_url', 'credit']) if (typeof a[f] !== 'string' || !a[f].trim()) errs.push(`audio.${k} "${a.label ?? a.file}": done item lacks ${f}`);
   return errs;
 }
 export function validate(m) { return [...validateSchema(m, loadSchema()), ...crossCheck(m)]; }
@@ -98,18 +133,52 @@ function next(m) {
   return `first non-done stage: ${first} (${m.stages[first].status}); shots: ${hint}`;
 }
 
+function fileInfo(p) {
+  if (!p) return null;
+  const f = join(filmDir, p), o = { path: p, exists: existsSync(f), size: null, duration: null };
+  if (!o.exists) return o;
+  o.size = statSync(f).size;
+  const pr = spawnSync('ffprobe', ['-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', f], { encoding: 'utf8' });
+  const d = pr.status === 0 ? parseFloat(pr.stdout) : NaN;
+  o.duration = Number.isFinite(d) ? +d.toFixed(2) : null;
+  return o;
+}
+function report(m) {
+  const name = basename(filmDir), notDone = [];
+  const stages = Object.fromEntries(STAGES.map((s) => [s, { status: m.stages[s].status, note: m.stages[s].note || '' }]));
+  for (const s of STAGES) if (stages[s].status !== 'done') notDone.push(`stage ${s} (${stages[s].status})`);
+  for (const s of m.shots) if (s.status !== 'rendered') notDone.push(`shot ${s.id} (${s.status})`);
+  for (const k of ['dialogue', 'ambience', 'sfx', 'music']) for (const a of m.audio?.[k] || []) if (!['done', 'ok'].includes(a.status)) notDone.push(`audio.${k} ${a.label ?? a.cue + ': ' + a.line} (${a.status})`);
+  return { title: m.title, film: name, stages, gates: Object.fromEntries(REVIEWS.map((g) => [g, { status: m.reviews[g].status, date: m.reviews[g].date }])),
+    outputs: { draft: fileInfo(m.outputs?.draft), final: fileInfo(m.outputs?.final) },
+    failed: { stages: STAGES.filter((s) => m.stages[s].status === 'failed').map((s) => ({ stage: s, note: m.stages[s].note || '' })),
+      shots: m.shots.filter((s) => s.status === 'failed' || s.error).map((s) => ({ shot: s.id, status: s.status, error: s.error || null })) },
+    overrun: (m.audio?.dialogue || []).filter((d) => d.status === 'overrun').map((d) => ({ shot: d.shot, cue: d.cue, line: d.line })),
+    tts_calls: m.audio?.tts_calls ?? 0, not_done: notDone, resume: STAGES.some((s) => m.stages[s].status !== 'done') ? `/film --resume ${name}` : null };
+}
+function printReport(r) {
+  console.log(`REPORT ${r.title} (${r.film})\nSTAGES`);
+  for (const [s, v] of Object.entries(r.stages)) console.log(`  ${s.padEnd(14)}${v.status.padEnd(12)}${v.note}`);
+  console.log('GATES: ' + Object.entries(r.gates).map(([g, v]) => `${g}=${v.status}`).join('  '));
+  for (const k of ['draft', 'final']) { const o = r.outputs[k]; console.log(`OUTPUT ${k}: ` + (!o ? '-' : !o.exists ? `${o.path} (missing)` : `${o.path}  duration: ${o.duration ?? 'unknown'}${o.duration != null ? ' s' : ''}  size: ${o.size} bytes`)); }
+  if (r.failed.stages.length || r.failed.shots.length) console.log('FAILED: ' + [...r.failed.stages.map((x) => `stage ${x.stage}: ${x.note}`), ...r.failed.shots.map((x) => `shot ${x.shot}: ${x.error || x.status}`)].join(' | '));
+  if (r.overrun.length) console.log('OVERRUN: ' + r.overrun.map((d) => `${d.shot} ${d.cue}: ${d.line}`).join(' | '));
+  console.log(`TTS calls: ${r.tts_calls}`);
+  console.log('NOT DONE: ' + (r.not_done.length ? r.not_done.join(', ') : 'none'));
+  if (r.resume) console.log(`RESUME: ${r.resume}`);
+}
+
 try {
   if (cmd === 'init') {
-    let m;
-    if (existsSync(manifestPath(filmDir))) { m = loadManifest(filmDir); console.log('manifest exists; syncing'); }
-    else {
-      // works on a fresh story-init project (no direction/ yet): empty shots/sets/scenes, title from story.md frontmatter or the folder name
-      const sf = join(filmDir, 'direction', 'shots.json'), hasShots = existsSync(sf);
-      m = defaultManifest(filmDir, hasShots ? JSON.parse(readFileSync(sf, 'utf8')) : {});
-      if (existsSync(join(filmDir, 'story.md'))) m.stages.plot.status = hasShots ? 'done' : 'in_progress';
-      if (existsSync(join(filmDir, 'screenplay'))) m.stages.screenplay.status = hasShots ? 'done' : 'in_progress';
-      if (existsSync(join(filmDir, 'direction', 'director-card.md'))) m.direction.director_card = 'direction/director-card.md'; else m.direction.director_card = null;
-    }
+    if (existsSync(manifestPath(filmDir))) { console.log(`manifest exists; unchanged (run sync to reconcile): ${manifestPath(filmDir)}`); process.exit(0); }
+    const fi = rest.indexOf('--format'), FORMATS = ['short', 'micro', 'feature', 'tv-episode', 'tv-pilot'];
+    const format = fi >= 0 ? rest[fi + 1] : 'short';
+    if (!FORMATS.includes(format)) { console.error(`--format must be one of: ${FORMATS.join(', ')}`); process.exit(2); }
+    // works on a fresh story-init project (no direction/ yet): empty shots/sets/scenes, title from story.md frontmatter or the folder name
+    const sf = join(filmDir, 'direction', 'shots.json');
+    const m = defaultManifest(filmDir, existsSync(sf) ? JSON.parse(readFileSync(sf, 'utf8')) : {});
+    m.format = format;
+    if (existsSync(join(filmDir, 'story.md'))) m.stages.plot.status = 'in_progress';
     syncManifest(filmDir, m); saveManifest(filmDir, m);
     const errs = validate(m);
     console.log(`manifest: ${manifestPath(filmDir)} (${m.shots.length} shots, ${Object.keys(m.sets).length} sets)`);
@@ -128,11 +197,30 @@ try {
     const raw = vals.join(' ');
     let v; try { v = JSON.parse(raw); } catch { v = raw; }
     const m = loadManifest(filmDir), keys = setPath(m, path, v);
+    if (keys[0] === 'stages' && STAGES.includes(keys[1]) && keys[2] === 'status' && ADVANCING.includes(v)) {
+      const b = canAdvance(m, keys[1]);
+      if (b) { console.error(`refusing to write: stage ${keys[1]} cannot be ${v}: earlier stage ${b} is ${m.stages[b].status}`); process.exit(1); }
+    }
     if (keys[0] === 'stages' && keys[1]) m.stages[keys[1]].updated = now();
     if (keys[0] === 'reviews' && keys[1] && keys[2] === 'status') m.reviews[keys[1]].date = now().slice(0, 10);
     const errs = validate(m);
     if (errs.length) { console.error('refusing to write, result invalid:\n' + errs.join('\n')); process.exit(1); }
     saveManifest(filmDir, m); console.log(`set ${path} = ${JSON.stringify(v)}`);
+  } else if (cmd === 'reset') {
+    const fi = rest.indexOf('--from'), from = fi >= 0 ? rest[fi + 1] : undefined;
+    if (!STAGES.includes(from)) { console.error(`unknown or missing stage "${from ?? ''}"; --from must be one of: ${STAGES.join(', ')}`); process.exit(2); }
+    const m = loadManifest(filmDir), GATE = { plot: 'plot', screenplay: 'screenplay', shots: 'director', edit: 'final_cut' };
+    for (const st of STAGES.slice(STAGES.indexOf(from))) {
+      m.stages[st] = { ...m.stages[st], status: 'todo', note: `reset --from ${from}`, updated: now() };
+      if (GATE[st]) m.reviews[GATE[st]] = { ...m.reviews[GATE[st]], status: 'pending', date: null };
+    }
+    const errs = validate(m);
+    if (errs.length) { console.error('refusing to write, result invalid:\n' + errs.join('\n')); process.exit(1); }
+    saveManifest(filmDir, m);
+    console.log(`reset from ${from}: ${STAGES.slice(STAGES.indexOf(from)).join(', ')} -> todo`);
+  } else if (cmd === 'report') {
+    const r = report(loadManifest(filmDir));
+    if (rest.includes('--json')) console.log(JSON.stringify(r, null, 2)); else printReport(r);
   } else if (cmd === 'validate') {
     const m = loadManifest(filmDir), errs = validate(m);
     if (errs.length) { console.error(errs.join('\n')); console.error(`${errs.length} problem(s)`); process.exit(1); }

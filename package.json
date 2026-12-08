@@ -2,7 +2,22 @@
   "name": "claude-movie-studio",
   "private": true,
   "type": "module",
-  "description": "Local Claude Code film studio (do not publish)",
+  "license": "MIT",
+  "description": "Claude Code film studio: idea to finished short film (Blender via MCP, three.js, Gemini TTS, Freesound, ffmpeg), spec-driven with OpenSpec",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/nrknithin/claude-movie-studio.git"
+  },
+  "keywords": [
+    "claude-code",
+    "film",
+    "screenplay",
+    "blender",
+    "three.js",
+    "mcp",
+    "openspec",
+    "text-to-speech"
+  ],
   "dependencies": {
     "three": "0.186.1"
   },

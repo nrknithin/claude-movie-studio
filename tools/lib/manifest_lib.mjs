@@ -33,8 +33,24 @@ export function saveManifest(filmDir, m) {
   writeFileSync(tmp, JSON.stringify(m, null, 2) + '\n');
   renameSync(tmp, f);
 }
+// Stage-order guard: returns the nearest earlier stage that is not 'done' (null when the stage may advance).
+export function canAdvance(m, stage) {
+  for (let i = STAGES.indexOf(stage) - 1; i >= 0; i--) if (m.stages?.[STAGES[i]]?.status !== 'done') return STAGES[i];
+  return null;
+}
+export const ADVANCING = ['in_progress', 'done'];
+// Applies the patch; a status change to in_progress/done is skipped (with a notice) while an earlier stage is not done.
 export function touchStage(m, name, patch) {
-  m.stages[name] = { ...(m.stages[name] || { status: 'todo', outputs: [] }), ...patch, updated: now() };
+  const cur = m.stages[name] || { status: 'todo', outputs: [] };
+  if (patch.status && ADVANCING.includes(patch.status)) {
+    const blocker = canAdvance(m, name);
+    if (blocker) {
+      const { status, ...rest } = patch;
+      console.log(`stage order: ${name} left ${cur.status} (earlier stage ${blocker} is ${m.stages[blocker]?.status})`);
+      patch = rest;
+    }
+  }
+  m.stages[name] = { ...cur, ...patch, updated: now() };
 }
 
 // ---- inputs hash ----------------------------------------------------------------------------------------------
@@ -90,9 +106,9 @@ export function defaultManifest(filmDir, film) {
   const reviews = {}; for (const r of REVIEWS) reviews[r] = { status: 'pending', date: null, note: '' };
   return { version: 1, title: film.title || storyTitle(filmDir) || basename(filmDir), format: 'short', fps: film.fps || 24, width: film.width || 1920, height: film.height || 1080,
     created: now(), updated: now(), stages, reviews,
-    story: { story_md: 'story.md', screenplay: null, plot_check: null },
+    story: { story_md: existsSync(join(filmDir, 'story.md')) ? 'story.md' : null, screenplay: null, plot_check: null },
     scenes: [],
-    direction: { director_card: 'direction/director-card.md', shots_json: 'direction/shots.json', sets_json: 'direction/sets.json' },
+    direction: Object.fromEntries([['director_card', 'director-card.md'], ['shots_json', 'shots.json'], ['sets_json', 'sets.json']].map(([k, n]) => [k, existsSync(join(filmDir, 'direction', n)) ? `direction/${n}` : null])),
     sets: {}, shots: [], cast_voices: {},
     audio: { dialogue: [], ambience: [], sfx: [], music: [], mix: 'audio/mix.wav', status: 'todo' },
     timeline: { compositor: 'hyperframes', items: [], titles: [], audio_tracks: [] }, outputs: { draft: null, final: null } };
@@ -106,7 +122,10 @@ export function syncManifest(filmDir, m) {
   const setsJson = existsSync(setsFile) ? readJson(setsFile).sets || {} : {};
   if (film) Object.assign(m, { title: film.title || m.title, fps: film.fps, width: film.width, height: film.height });
   const pv = playerVersion();
-  m.story ||= { story_md: 'story.md', screenplay: null, plot_check: null };
+  m.story ||= { story_md: null, screenplay: null, plot_check: null };
+  if (!m.story.story_md && existsSync(join(filmDir, 'story.md'))) m.story.story_md = 'story.md';
+  m.direction ||= {};
+  for (const [k, n] of [['director_card', 'director-card.md'], ['shots_json', 'shots.json'], ['sets_json', 'sets.json']]) if (!m.direction[k] && existsSync(join(filmDir, 'direction', n))) m.direction[k] = `direction/${n}`;
   if (!m.story.plot_check && existsSync(join(filmDir, 'plot', 'plot-check.md'))) m.story.plot_check = 'plot/plot-check.md';
 
   // story
@@ -151,6 +170,8 @@ export function syncManifest(filmDir, m) {
     sets[slug] = { blend: existsSync(blend) ? `blender/${slug}.blend` : (old.blend ?? null), glb: glb ? `export/${slug}.glb` : null,
       status: glb ? 'exported' : (old.status === 'failed' ? 'failed' : existsSync(blend) ? 'built' : 'planned'),
       hash: glb ? fileHash(glb) : null };
+    // a failed set stays failed until export/<set>.glb exists with a hash different from the recorded one
+    if (old.status === 'failed' && (!glb || sets[slug].hash === old.hash)) { sets[slug].status = 'failed'; sets[slug].hash = old.hash ?? null; }
   }
   m.sets = sets;
 
@@ -188,12 +209,15 @@ export function syncManifest(filmDir, m) {
       : { shot: s.id, in: 0, out: len, transition: { type: 'cut', frames: 0 } };
   });
 
-  // derived stage statuses (never downgrade something marked done by hand for other stages)
-  if (m.stages.preproduction.status === 'todo' && existsSync(setsFile)) touchStage(m, 'preproduction', { status: 'done', outputs: ['direction/sets.json', 'direction/director-card.md'].filter((f) => existsSync(join(filmDir, f))) });
-  const r = m.shots.filter((s) => s.status === 'rendered').length;
-  const renderStatus = r === m.shots.length && r ? 'done' : (r || m.shots.some((s) => s.status === 'stale')) ? 'in_progress' : m.shots.some((s) => s.status === 'failed') ? 'failed' : 'todo';
-  if (m.stages.shots.status !== renderStatus) touchStage(m, 'shots', { status: renderStatus, outputs: ['direction/shots.json'] });
-  if (m.outputs.final && m.stages.final.status !== 'done') touchStage(m, 'final', { status: 'done', outputs: [m.outputs.final] });
+  // stage statuses: sync only fills gaps (todo -> in_progress on evidence of work, order permitting); it never sets done and never touches done/failed
+  const early = (name, outputs) => { if (m.stages[name].status === 'todo' && !canAdvance(m, name)) touchStage(m, name, { status: 'in_progress', outputs }); };
+  if (existsSync(setsFile)) early('preproduction', ['direction/sets.json', 'direction/director-card.md'].filter((f) => existsSync(join(filmDir, f))));
+  if (m.shots.some((s) => s.status === 'rendered' || s.status === 'stale')) early('shots', ['direction/shots.json']);
+  if (m.outputs.final) early('final', [m.outputs.final]);
+  if (m.stages.shots.status === 'done') {
+    const bad = m.shots.filter((s) => s.status !== 'rendered');
+    if (bad.length) console.log(`warning: stage shots is done but clips are stale or missing: ${bad.map((s) => s.id + ':' + s.status).join(', ')} (re-render)`);
+  }
   return m;
 }
 

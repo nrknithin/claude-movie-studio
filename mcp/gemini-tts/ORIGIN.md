@@ -1,5 +1,5 @@
 # Origin
-Copied 2026-12-08 from C:\Users\nrkni\Desktop\test\gemini-tts-mcp (user's own private server, no licence file).
+Copied 2026-12-08 from the owner's local `gemini-tts-mcp` project (the repo owner's own server, now released under the repo's MIT licence).
 Copied: src/{server,wav,test,install-desktop}.js, package.json, package-lock.json, README.md.
 NOT copied: .env, tts-output/, node_modules/ (reinstalled with `npm ci`).
 Unmodified. Registered project-scoped as `studio-tts` in ../../.mcp.json.

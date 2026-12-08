@@ -6,7 +6,7 @@
   "width": 640,
   "height": 360,
   "created": "2026-12-08T11:42:17.829Z",
-  "updated": "2026-12-08T12:06:44.802Z",
+  "updated": "2026-12-08T12:40:08.826Z",
   "stages": {
     "plot": {
       "status": "done",
@@ -29,21 +29,21 @@
       "note": ""
     },
     "shots": {
-      "status": "done",
-      "updated": "2026-12-08T12:06:44.198Z",
+      "status": "in_progress",
+      "updated": "2026-12-08T12:40:08.233Z",
       "outputs": [
         "direction/shots.json"
       ],
       "note": ""
     },
     "voices": {
-      "status": "done",
+      "status": "todo",
       "updated": "2026-12-08T11:42:17.829Z",
       "outputs": [],
       "note": ""
     },
     "sound": {
-      "status": "done",
+      "status": "todo",
       "updated": "2026-12-08T12:05:01.617Z",
       "outputs": [
         "audio/mix.wav",
@@ -52,12 +52,12 @@
       "note": "mix 18.40 s, 3 cues (1 dialogue, 1 ambience, 1 sfx, 0 music), target -14 LUFS / -1 dBTP"
     },
     "edit": {
-      "status": "done",
-      "updated": "2026-12-08T12:06:44.802Z",
+      "status": "todo",
+      "updated": "2026-12-08T12:40:08.826Z",
       "outputs": [
         "out/_smoke-draft.mp4"
       ],
-      "note": "draft composed 2026-12-08T12:06:44.801Z (442 frames, mix audio/mix.wav)"
+      "note": "draft composed 2026-12-08T12:40:08.825Z (442 frames, mix audio/mix.wav)"
     },
     "final": {
       "status": "todo",
@@ -245,7 +245,7 @@
         "query": "room tone indoor quiet",
         "volume": 0.35,
         "status": "done",
-        "source_url": null,
+        "source_url": "https://example.invalid/smoke-fixture/crickets-test.wav",
         "licence": "CC0",
         "source": "other",
         "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/",
@@ -291,7 +291,7 @@
         "query": "kettle set down metal",
         "volume": 0.8,
         "status": "done",
-        "source_url": null,
+        "source_url": "https://example.invalid/smoke-fixture/click-test.wav",
         "licence": "CC0",
         "source": "other",
         "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/",

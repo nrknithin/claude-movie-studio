@@ -1,35 +1,254 @@
 # Claude Movie Studio
 
-Private, local Claude Code project that takes a film from idea to MP4. **Do not publish** (see NOTICE.md).
+[![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
+![Node >= 22.20](https://img.shields.io/badge/node-%3E%3D22.20-339933)
+![Blender 5.3](https://img.shields.io/badge/blender-5.3-orange)
+[![Spec-driven: OpenSpec](https://img.shields.io/badge/spec--driven-OpenSpec-blue)](https://github.com/Fission-AI/OpenSpec)
 
+A Claude Code project that turns a one-line idea into a finished short film: story, screenplay, shot direction, 3D sets, rendered shots, voices, sound, edit and end credits. It runs locally; Claude Code is the producer and the tools in this repo do the work.
+
+## What it is
+
+You type `/film "<idea>"`. The `studio` skill walks eight stages in order and records every decision and output in one ledger per film, `films/<title>/production-manifest.json`. Four review gates stop for your approval. Nothing is rendered twice: each shot and each voice line carries a content hash, so an interrupted run resumes where it stopped.
+
+What is in the box:
+
+- 38 project skills (the studio, 24 story-craft skills, 6 production skills, 7 OpenSpec skills) and one slash command, `/film`.
+- 12 Node tools in `tools/` (manifest, validation, render, compose, mix, Freesound).
+- Vendored subsets of two MIT projects: cinecode (direction, headless capture) and escapement (Blender scene builders).
+- A project-scoped MCP server for Gemini text-to-speech.
+
+Example session:
+
+```text
+> /film "a lighthouse keeper finds a letter from her future self" --format micro
+studio: stage 1 plot - 8 questions (format, tone, ending, protagonist, setting, look)
+studio: premise, story bible, plot-doctor check ... 0 blockers
+gate plot: approve? (always asked, even with --auto)
+studio: stage 2 screenplay -> screenplay/lighthouse.fountain, fountain_check exit 0
+...
+studio: stage 8 final -> films/lighthouse/out/lighthouse-final.mp4
 ```
-/film "a lighthouse keeper finds a letter from her future self"  [--auto] [--format short|micro|feature|tv-episode|tv-pilot]
-/film --resume <title>
-/film --from <stage> <title>   # plot|screenplay|preproduction|shots|voices|sound|edit|final
+
+(Illustrative transcript; exact wording depends on the run.)
+
+## How it works
+
+```mermaid
+flowchart LR
+  A[1 plot] -->|gate: plot| B[2 screenplay]
+  B -->|gate: screenplay| C[3 preproduction]
+  C --> D[4 shots]
+  D -->|gate: director| E[5 voices]
+  E --> F[6 sound]
+  F --> G[7 edit]
+  G -->|gate: final_cut| H[8 final]
+  M[(production-manifest.json)] -.- A
+  M -.- D
+  M -.- H
 ```
 
-First film: a 30–60 s short (Milestone 1). `--auto` skips the screenplay, director and final_cut gates but never the plot gate.
-
-## Stages (one ledger: `films/<title>/production-manifest.json`)
-
-| # | Stage | What happens | Review |
+| # | Stage | What happens | Outputs in `films/<title>/` |
 |---|---|---|---|
-| 1 | Plot | Questions → story bible (story skills) → **plot-doctor** checks holes & continuity | ⛳ plot |
-| 2 | Screenplay | Fountain, scene by scene → `fountain_check` continuity | ⛳ screenplay |
-| 3 | Pre-production | Sets, assets, characters, renderer per scene; director card (cinecode) | |
-| 4 | Shots | `shots.json` → Blender sets via MCP (escapement builders) → `.glb` → per-shot clips (three.js); scene continuity enforced | ⛳ director |
-| 5 | Voices | Dialogue via Gemini TTS (`studio-tts` MCP), one voice per character | |
-| 6 | Sound | Ambience/SFX from Freesound (CC0/CC-BY only), music, mix to −14 LUFS | |
-| 7 | Edit | Compose clips + audio + titles + transitions + auto end credits (ffmpeg; HyperFrames optional; compose auto-runs `tools/mix.mjs` when audio exists and the mix is stale) | ⛳ final cut |
-| 8 | Final | `out/<title>-final.mp4` + `out/credits.txt` | |
+| 1 | plot | Questions, premise, story bible via the story skills, then `plot-doctor` checks plot holes and continuity | `story.md`, registries, `plot/plot-check.md` |
+| 2 | screenplay | Scene-by-scene Fountain; `fountain_check` lints it against the registries | `screenplay/seq-NN-*.fountain`, `screenplay/<id>.fountain` |
+| 3 | preproduction | Set, assets, characters and renderer (three or blender) per scene; director card | manifest `scenes[]`, `direction/director-card.md` |
+| 4 | shots | `cine-direction` writes shots and sets; `blender-build` builds one glb per set in live Blender; `render-three` renders clips | `direction/shots.json`, `direction/sets.json`, `export/<set>.glb`, `render/clips/<mode>/<shot>.mp4` |
+| 5 | voices | One Gemini TTS voice per character, every line timed | `audio/dialogue/*.wav` |
+| 6 | sound | Ambience, SFX and music from licensed sources, mixed to -14 LUFS with dialogue ducking | `audio/mix.wav`, `audio/library/LICENSES.csv` |
+| 7 | edit | ffmpeg compositor: clips, audio, titles, transitions, auto end credits | `out/<title>-draft.mp4` |
+| 8 | final | Full-size render and compose | `out/<title>-final.mp4`, `out/credits.txt` |
 
-## One-time setup
+Review gates (recorded under `reviews` in the manifest, asked with AskUserQuestion): plot, screenplay, director (shot plan), final_cut. `--auto` skips screenplay, director and final_cut, but never the plot gate. A failed check (continuity, shot validation, glb export, render) stops auto mode and reports.
 
-1. Blender 5.3 with the MCP add-on updated: `uvx mcp-for-blender install-addon`, re-enable the add-on, click Connect.
-2. Copy `.env.example` → `.env` (git-ignored; ALL tokens live only there, loaded by `tools/lib/env.mjs` and, for the `studio-tts` MCP, by `node --env-file-if-exists` in `.mcp.json`) and fill in `GEMINI_API_KEY`, `FREESOUND_CLIENT_ID`, `FREESOUND_CLIENT_SECRET` (the secret doubles as the Freesound API key). Approve the `studio-tts` project MCP server when Claude Code asks.
-3. For original-quality Freesound downloads run `node tools/freesound.mjs oauth`, authorize in the browser, then `node tools/freesound.mjs oauth --code <code>` (`FREESOUND_OAUTH_TOKEN` / `FREESOUND_REFRESH_TOKEN` are written into `.env`).
-4. `npm install` at the repo root (three.js 0.186.1) and in `mcp/gemini-tts`.
+Rules the pipeline enforces:
+
+- Stages run in order; `manifest.mjs set` refuses to start or finish a stage while an earlier one is not done.
+- All shots of one scene share one set glb and one lighting setup (`scene_continuity.mjs`).
+- Resume: `/film --resume <title>` runs `manifest.mjs sync` (re-detects files, recomputes hashes, marks changed shots `stale`) and continues at the first stage not done. `/film --from <stage> <title>` resets that stage and everything after it.
+- Blender is driven only through the Blender MCP in your open Blender window; nothing runs headless Blender, and no shell Python ever touches bpy.
+- Paid or network generators (Blender MCP `generate_*`, Gemini TTS) are used only after your OK for that use; `--auto` does not imply consent.
+
+## Skills
+
+All skills live in `.claude/skills/<name>/SKILL.md` and are project-scoped.
+
+### Orchestration
+
+| Skill | Purpose |
+|---|---|
+| `studio` | Runs the `/film` pipeline: routes each stage to a skill, keeps the manifest current, stops at the four gates |
+
+### Production
+
+| Skill | Purpose |
+|---|---|
+| `plot-doctor` | Checks a drafted plot for holes and continuity problems (beat table, causality, motivation, setups and payoffs, timeline, stakes) before the screenplay; writes `plot/plot-check.md` |
+| `cine-direction` | Turns the Fountain screenplay into a director card, a timed shot list (`shots.json`) and a set build list (`sets.json`) |
+| `blender-build` | Builds one Blender scene per set in the live Blender through the Blender MCP, keys one camera per shot, exports a glb |
+| `render-three` | Renders shots to MP4 from `shots.json` and the glb files with the three.js player and headless Chrome capture; draft and final modes |
+| `voices` | Casts Gemini TTS voices per character, generates, normalises and times every dialogue line, records them in the manifest |
+| `sound` | Plans, sources, licence-checks and mixes ambience, SFX and music; feeds the end credits |
+
+### Story pack (24 skills, the repo owner's own work, with a Story CLI)
+
+Used for the plot and screenplay stages. Several carry a screenplay form (Fountain) next to their prose form: `story-init`, `chapter-writing`, `scene-craft`, `revision-continuity` and `adaptation`.
+
+| Group | Skills |
+|---|---|
+| Start and structure | `premise-workshop` (idea to premise and logline), `story-init` (create the project; screenplay form here), `plot-structure` (arcs, pacing, foreshadowing), `theme-craft` (theme, lie and truth, antagonist design) |
+| People and world | `character-management`, `worldbuilding`, `series-continuity` (sequels and canon across books), `research` (facts and sources) |
+| Drafting | `chapter-writing` (chapters, and scenes in screenplay form), `scene-craft` (scene structure, subtext, outcomes), `discovery-drafting` (write without an outline), `interactive-fiction` (branching stories), `verse-craft` (poems, lyrics, meter), `genre-craft` (genre conventions) |
+| Revision | `revision-continuity` (continuity and structural passes), `line-editing` (sentence-level polish), `voice-style` (style sheet, character voices, prose lint), `editorial-review` (sensitivity, permissions, AI disclosure), `reader-panel` (simulated beta read), `feedback-triage` (real reader feedback) |
+| Delivery and tooling | `adaptation` (audiobook, screenplay, picture book, comics), `publishing` (book publishing), `submission` (query letters, submissions), `story-maintenance` (validate, reindex, checks; owns the Story CLI) |
+
+`publishing` and `submission` are about publishing books; the studio does not use them.
+
+Story CLI: `node .claude/skills/story-maintenance/scripts/story.js <cmd>`. It rejects `--form screenplay`, so a screenplay project is initialised without `--form` and then gets `medium: screenplay` in the frontmatter.
+
+### Spec workflow (OpenSpec)
+
+| Skill | Purpose |
+|---|---|
+| `openspec` | Entry point for any OpenSpec request |
+| `openspec-explore` | Think through an idea or problem before or during a change |
+| `openspec-propose` | Create a change with proposal, design, specs and tasks in one step |
+| `openspec-update-change` | Revise a change's artifacts and keep them consistent |
+| `openspec-apply-change` | Implement a change's tasks |
+| `openspec-sync-specs` | Merge a change's delta specs into the main specs without archiving |
+| `openspec-archive-change` | Archive a finished change |
 
 ## Tools
 
-See `CLAUDE.md` → Commands. Everything is project-scoped; nothing is installed into `~/.claude`.
+All tools are zero-dependency Node ESM scripts in `tools/` (run from the repo root). Exit codes are read from each script's header.
+
+| Tool | Usage | Exit codes |
+|---|---|---|
+| `manifest.mjs` | `init <film> [--format short\|micro\|feature\|tv-episode\|tv-pilot]`, `sync`, `status`, `set <film> <path> <value>`, `validate`, `reset <film> --from <stage>`, `report <film> [--json]` | 0 ok, 1 problems, 2 usage |
+| `fountain_check.mjs` | `node tools/fountain_check.mjs <film> [--json] [--final]` lints the screenplay against the registries (55 lines = 1 page = 60 s) | 0 clean, 1 findings, 2 usage |
+| `fountain_assemble.mjs` | `node tools/fountain_assemble.mjs <film> [--force]` joins `seq-*.fountain` into `<id>.fountain` | 0 ok, 1 refused or error, 2 usage |
+| `validate_shots_ext.mjs` | `node tools/validate_shots_ext.mjs <shots.json> [--sets <sets.json>]` checks the project's extended shot fields | 0 ok, 1 errors, 2 usage |
+| `scene_continuity.mjs` | `node tools/scene_continuity.mjs <film> [--json]` one set, lighting and screen direction per scene | 0 clean, 1 findings, 2 usage |
+| `render.mjs` | `node tools/render.mjs <film> --draft\|--final [--shots S01,S03] [--force] [--workers N] [--verify] [--debug] [--fallback] [--keep-frames]` resumable per-shot clips | 0 ok, 1 failure, 2 usage |
+| `dialogue_lines.mjs` | `node tools/dialogue_lines.mjs <film> [--json]` lists dialogue lines with WAV status (missing, stale, ok) | 0 ok, 2 usage |
+| `sound_plan.mjs` | `node tools/sound_plan.mjs <film>` cue sheet from scenes and shots into `audio/sound-plan.md` and the manifest | 0 ok, 1 error, 2 usage |
+| `freesound.mjs` | `search "<query>" [--max-dur S] [--min-dur S] [--n 10] [--json]`, `fetch <id> --film <film> [...]`, `import <path> --film <film> --source ... --licence ... --author ...`, `oauth [--code <code>\|--refresh]` | 0 ok, 1 failure or licence rejected, 2 usage or missing credentials |
+| `mix.mjs` | `node tools/mix.mjs <film> [--lufs -14] [--tp -1]` builds `audio/mix.wav`, ducks ambience and music under dialogue, loudnorm two-pass | 0 ok, 1 failure, 2 usage |
+| `compose.mjs` | `node tools/compose.mjs <film> --draft\|--final [--compositor ffmpeg]` joins clips, titles, transitions, audio and end credits | 0 ok, 1 failure, 2 usage, 3 compositor not installed (hyperframes) |
+| `env_keys_check.mjs` | `node tools/env_keys_check.mjs [--env <file>] [--example <file>]` key names in `.env` missing from `.env.example` (names only) | 0 ok, 1 missing keys, 2 file error |
+
+`<film>` is `films/<title>`. Shared code is in `tools/lib/` and `tools/data/`; the manifest schema is `tools/manifest.schema.json`.
+
+## Tech stack and what each part does
+
+| Component | Role |
+|---|---|
+| Claude Code | Runs the skills, asks the gate questions, calls the tools and MCP servers |
+| [OpenSpec](https://github.com/Fission-AI/OpenSpec) 2.3.0 | Spec-driven development of this repo itself (`openspec/`) |
+| Story CLI + story skills | Story bible, registries, continuity checks for plot and screenplay |
+| [cinecode](https://github.com/sarpstar/cinecode) (vendored subset) | Direction vocabulary and styles, shot validation, deterministic headless-Chrome frame capture (`vendor/cinecode/`) |
+| [escapement](https://github.com/Leonxlnx/escapement) (vendored subset) | Python builders for Blender scenes, run inside the live Blender (`vendor/escapement/`) |
+| Blender 5.3 + MCP for Blender | Sets, cameras, glb export, driven only through the MCP in the open Blender window |
+| [three.js](https://github.com/mrdoob/three.js) 0.186.1 + headless Chrome | Player (`render/player.html`) that renders each shot from the glb deterministically |
+| ffmpeg | Encoding, compositing, mixing, loudness normalisation |
+| Gemini TTS via `studio-tts` MCP (`mcp/gemini-tts`) | Dialogue voices; depends on `@modelcontextprotocol/sdk` and `zod` |
+| [Freesound](https://freesound.org) API | Ambience, SFX, music (CC0 and CC-BY only), credited in the end credits |
+| HyperFrames (HeyGen, Apache-2.0) | Optional compositor, planned; not installed, compose falls back to ffmpeg |
+
+## Repository layout
+
+```text
+.claude/
+  commands/film.md     /film entry point
+  skills/              38 project skills
+  settings.json        telemetry off for OpenSpec
+.github/               issue and pull request templates
+films/<title>/         one folder per film (story, screenplay, direction, audio, out)
+mcp/gemini-tts/        studio-tts MCP server (Gemini TTS)
+openspec/              specs/ (current requirements), changes/ (proposals), config.yaml
+render/                player.html, player.mjs (three.js shot player)
+tools/                 Node tools, lib/, data/, manifest.schema.json
+vendor/                cinecode and escapement subsets with LICENSE and UPSTREAM.md
+.mcp.json              registers studio-tts
+CLAUDE.md              project rules
+MEMORY.md              decisions later work depends on
+NOTICE.md              third-party components and licences
+```
+
+Frames, clips, glb files, Blender files, raw sounds, mixes, draft MP4s and TTS scratch output are git-ignored; final MP4s and text artefacts (manifests, sidecars, LICENSES.csv, credits.txt) are tracked. Exception: `films/_smoke/` keeps a few small placeholder WAVs and a draft MP4 as a test fixture.
+
+## Requirements and setup
+
+Developed on Windows 11. The repo path `D:/claude-movie-studio` is hard-coded in `.mcp.json`, `.claude/skills/blender-build/SKILL.md`, `.claude/skills/blender-build/references/live-test.md` and a comment in `render/player.mjs`; edit them for another location or machine; macOS and Linux are untested.
+
+1. Node.js 22.20 or newer (OpenSpec and `--env-file-if-exists` need it), Google Chrome, ffmpeg (9.0.2 here) on `PATH`.
+2. Blender 5.3 with the MCP for Blender add-on. Update it with `uvx mcp-for-blender install-addon`, re-enable the add-on in Blender and click Connect.
+3. `npm install` in the repo root (three.js, OpenSpec), and `npm install` in `mcp/gemini-tts`.
+4. Copy `.env.example` to `.env` (git-ignored; every token lives only there) and fill in:
+   - `GEMINI_API_KEY` (optional `GEMINI_TTS_MODEL`)
+   - `FREESOUND_CLIENT_ID`, `FREESOUND_CLIENT_SECRET` (the secret doubles as the API key)
+5. Optional, for original-quality Freesound downloads: `node tools/freesound.mjs oauth`, authorize in the browser, then `node tools/freesound.mjs oauth --code <code>`. The tokens are written into `.env` and never printed.
+6. Open the project in Claude Code and approve the `studio-tts` project MCP server when asked.
+
+## Usage
+
+```text
+/film "<idea>" [--auto] [--format short|micro|feature|tv-episode|tv-pilot]
+/film --resume <title>
+/film --from <stage> <title>     # plot|screenplay|preproduction|shots|voices|sound|edit|final
+```
+
+The first film target is a 30 to 60 second short. `--format micro` (up to 1 minute) is recorded as `screenplay-format: short` with `target-pages: 1`.
+
+Running tools by hand:
+
+```bash
+node tools/manifest.mjs status films/<title>
+node tools/fountain_check.mjs films/<title>
+node tools/render.mjs films/<title> --draft
+node tools/compose.mjs films/<title> --draft
+node tools/manifest.mjs report films/<title>
+```
+
+## Sound licensing and credits
+
+Only CC0 and CC-BY sounds are accepted. NC, ND, SA and Sampling+ licences are rejected at search, fetch and import time. Every sound that ends up in a film is credited in the auto-generated end-credits roll (also written to `out/credits.txt`), and the credits cannot be switched off while sounds are used. Per-film provenance is in `audio/library/LICENSES.csv` and sidecar JSON files. Downloaded sound files are git-ignored and never committed (only their sidecars and LICENSES.csv are); the `films/_smoke/` fixture WAVs are generated test tones.
+
+## Spec-driven development
+
+The repo is built with OpenSpec. `openspec/specs/` holds the current requirements per capability (studio orchestration, plot, screenplay, manifest, direction, rendering, voices, sound, edit, Blender, governance); `openspec/changes/` holds proposed changes, each with `proposal.md`, `tasks.md`, optional `design.md`, and spec deltas.
+
+```bash
+npm run spec:list        # active changes
+npm run spec:validate    # openspec validate --all --strict --no-interactive
+```
+
+To propose a change, use the `openspec-propose` skill (or `npx openspec new change <id>`), get `npm run spec:validate` to pass, build the tasks, record evidence for the verify tasks in `verification.md`, then archive. Rules are in [CONTRIBUTING.md](CONTRIBUTING.md); in short, until Milestone 1 is archived changes are pushed to `main` by the maintainer, and afterwards every change comes in as a pull request.
+
+## Project status
+
+Milestone 1 (one 30 to 60 second short through every stage, with a deliberate interruption and a resume that skips finished shots) is not complete yet.
+
+Active OpenSpec changes (from `npm run spec:list`): `complete-studio-orchestration`, `complete-story-and-screenplay`, `complete-preproduction`, `complete-shot-direction-and-rendering`, `complete-audio-and-edit`, `validate-blender-live-path`, `milestone-1-short-film`, `open-source-release`.
+
+Known limitations:
+
+- The live Blender path (MCP add-on, escapement shim in `vendor/escapement/studio_live.py`) has not been tested end to end; the change `validate-blender-live-path` covers it. escapement targets Blender 5.2, the dev machine runs 5.3.
+- HyperFrames is not adopted; `compose.mjs --compositor hyperframes` exits 3 and the default falls back to ffmpeg.
+- Only tested on Windows 11.
+- Gemini TTS and Freesound need your own keys; TTS calls cost money.
+
+## Credits
+
+- [cinecode](https://github.com/sarpstar/cinecode) by Sarp Yıldız (MIT); one style recipe by LemoLab (MIT)
+- [escapement](https://github.com/Leonxlnx/escapement) by Leon Lin (MIT)
+- [three.js](https://github.com/mrdoob/three.js) (MIT)
+- [OpenSpec](https://github.com/Fission-AI/OpenSpec) by Fission-AI (MIT)
+- [Freesound](https://freesound.org) and its contributors (sounds are individually licensed)
+- [Model Context Protocol SDK](https://github.com/modelcontextprotocol/typescript-sdk) and [zod](https://github.com/colinhacks/zod) (MIT)
+
+Full list with pinned commits: [NOTICE.md](NOTICE.md).
+
+## License
+
+MIT, Copyright (c) 2026 nrknithin. See [LICENSE](LICENSE). Vendored code keeps its own licence files.
