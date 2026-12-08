@@ -125,8 +125,11 @@ All tools are zero-dependency Node ESM scripts in `tools/` (run from the repo ro
 | Tool | Usage | Exit codes |
 |---|---|---|
 | `manifest.mjs` | `init <film> [--format short\|micro\|feature\|tv-episode\|tv-pilot]`, `sync`, `status`, `set <film> <path> <value>`, `validate`, `reset <film> --from <stage>`, `report <film> [--json]` | 0 ok, 1 problems, 2 usage |
-| `fountain_check.mjs` | `node tools/fountain_check.mjs <film> [--json] [--final]` lints the screenplay against the registries (55 lines = 1 page = 60 s) | 0 clean, 1 findings, 2 usage |
+| `fountain_check.mjs` | `node tools/fountain_check.mjs <film> [--json] [--final]` lints the screenplay against the registries, scene notes, sequence numbering, beat coverage and heading prefixes (55 lines = 1 page = 60 s)
+ | 0 clean, 1 findings, 2 usage |
 | `fountain_assemble.mjs` | `node tools/fountain_assemble.mjs <film> [--force]` joins `seq-*.fountain` into `<id>.fountain` | 0 ok, 1 refused or error, 2 usage |
+| `plot_lint.mjs` | `node tools/plot_lint.mjs <film> [--gate] [--json]` checks registry files for every beat-table character and location, plot-check sections and severities; `--gate` fails on open blockers | 0 clean, 1 findings, 2 usage |
+| `fountain_breakdown.mjs` | `node tools/fountain_breakdown.mjs <film>` writes `screenplay/breakdown.md` (locations, characters, props with scene numbers) from the assembled screenplay | 0 ok, 1 missing registry file, 2 usage |
 | `validate_shots_ext.mjs` | `node tools/validate_shots_ext.mjs <shots.json> [--sets <sets.json>]` checks the project's extended shot fields | 0 ok, 1 errors, 2 usage |
 | `scene_continuity.mjs` | `node tools/scene_continuity.mjs <film> [--json]` one set, lighting and screen direction per scene | 0 clean, 1 findings, 2 usage |
 | `render.mjs` | `node tools/render.mjs <film> --draft\|--final [--shots S01,S03] [--force] [--workers N] [--verify] [--debug] [--fallback] [--keep-frames]` resumable per-shot clips | 0 ok, 1 failure, 2 usage |

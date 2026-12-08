@@ -37,6 +37,8 @@ Review gates are FOUR: plot, screenplay, director, final_cut (recorded in `produ
 - Scene continuity (one set/lighting/screen direction per scene; run after shots.json and after each set glb export; exit 1 blocks --auto): `node tools/scene_continuity.mjs films/<title> [--json]`
 - Plot check (before screenplay): skill `plot-doctor` -> `films/<title>/plot/plot-check.md`
 - Assemble screenplay: `node tools/fountain_assemble.mjs films/<title>` (`--force` on re-assembly after fixes)
+- Plot lint (registries complete, plot-check sections and severities; `--gate` also fails on open blockers): `node tools/plot_lint.mjs films/<title> [--gate]`
+- Screenplay breakdown (after fountain_check passes; writes `screenplay/breakdown.md`, exit 1 on a location or character without a registry file): `node tools/fountain_breakdown.mjs films/<title>`
 - Manifest (backbone, per-film ledger): `node tools/manifest.mjs init films/<title> [--format short|micro|feature|tv-episode|tv-pilot]` right after story-init (run in the PLOT stage, no direction files needed; never overwrites), `sync|status|validate|report [--json] films/<title>`, `reset films/<title> --from <stage>` (reopens a stage and later ones, gates back to pending), `... set films/<title> <path> <value>` (refuses out-of-order stage status; schema: `tools/manifest.schema.json`). render/mix/compose never block on stage order: they leave the status and print a notice.
 - Render per-shot clips (resumable): `node tools/render.mjs films/<title> --draft` / `--final` [`--shots S01,S03` `--force` `--workers N`]
 - Compose final film: `node tools/compose.mjs films/<title> --draft` / `--final` [`--compositor ffmpeg`] (auto-runs `tools/mix.mjs` when audio exists and `audio.mix_hash` is stale)

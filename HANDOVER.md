@@ -19,14 +19,14 @@ Approved, still to build — **in this order** (`npx openspec list`):
 
 | # | Change | Can run in the cloud? |
 |---|---|---|
-| 3 | complete-story-and-screenplay | Yes. Was mid-build when the laptop went away: check `tasks.md` ticks and `verification.md` in its folder, then continue from the first unticked task. |
+| 3 | complete-story-and-screenplay | Done — archived and pushed (see git log). |
 | 4 | complete-preproduction | Yes |
 | 5 | complete-shot-direction-and-rendering | Mostly. Rendering verify tasks need Chrome + ffmpeg in the container (see §3). |
 | 6 | complete-audio-and-edit | Mostly. ffmpeg needed; Freesound OAuth task needs the maintainer; real Freesound/Gemini calls need keys + the maintainer's OK. |
 | 7 | validate-blender-live-path | **No** — needs the maintainer's live Blender 5.3 + updated MCP add-on on the laptop. Skip. |
 | 8 | milestone-1-short-film | **No** — needs live Blender, paid TTS approval and gate answers. Skip. |
 
-The maintainer approved all of these on 2026-12-08, so build 3 → 6 without asking again; stop at 7.
+The maintainer approved all of these on 2026-12-08, so build 4 → 6 without asking again; stop at 7.
 
 ## 2. How to work each change (same loop every time)
 

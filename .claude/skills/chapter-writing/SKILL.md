@@ -179,7 +179,8 @@ When `story.md` has `medium: screenplay`, the unit is a SEQUENCE (about 8-15 pag
 
 Rules:
 - Present tense; only what can be seen or heard; externalize interior thought into action, objects, or dialogue.
-- Sluglines are `INT.` / `EXT.` + LOCATION + `- DAY` or `- NIGHT`; LOCATION must match an entry in `worldbuilding/locations/` (add the location first with `story add location`).
+- Every scene gets one note on the line right after its slugline: `[[beats: 3,4; props: letter, oil lamp]]` (beat numbers from `plot/beat-table.md`, lower-case prop names, `props:` may be empty). `fountain_check` reports `missing-scene-note` otherwise.
+- Sluglines are `INT.` / `EXT.` / `INT./EXT.` + LOCATION + `- DAY` or `- NIGHT`; LOCATION must match an entry in `worldbuilding/locations/` (add the location first with `story add location`).
 - Character cues are the exact registry names (`characters/`), upper-cased; extensions (V.O.), (O.S.), (CONT'D) allowed.
 - Parentheticals and transitions sparingly.
 - Update `screenplay/scene-list.md` after each sequence. Skip chapter-only steps (`story add chapter`, word counts).

@@ -1,0 +1,29 @@
+# Verification - complete-story-and-screenplay
+
+`L` = `<scratch>/ch3/_lint`, a fresh copy of the fixture `films/_lint` (reset before every check). Run from the repo root, 2026-12-08.
+
+| task | command | expected | actual key line | result |
+|---|---|---|---|---|
+| 1.1 | `node tools/fountain_check.mjs films/_lint` | exit 0 | `No findings.` exit 0 | PASS |
+| 4.1 | delete `L/characters/mara.md`; `node tools/plot_lint.mjs "$L"`; restore; rerun; `grep -n plot_lint .claude/skills/plot-doctor/SKILL.md` | exit 1 naming `mara`; exit 0 after restore; grep exit 0 | `[missing-registry] beat 1 character "Mara" has no registry file characters/mara.md` exit 1; restored: `No findings.` exit 0; grep lines 16 (step 1b), 38, 43 | PASS |
+| 4.2 | remove `## Knowledge` section from `L/plot/plot-check.md`; plot_lint; restore; rerun | exit 1 naming `knowledge`; then exit 0 | `[missing-section] plot/plot-check.md no ## knowledge section` exit 1; restored exit 0 | PASS |
+| 4.3 | `sed -n 55,57p checklist.md` (section 11); `grep -c "major\|minor"` on plot-doctor SKILL.md and checklist.md | section 11 budget item says warning + proposed cut; counts 0 | "a short over **3 sets** or **4 speaking characters** is a **warning** with a proposed cut"; counts `SKILL.md:0`, `checklist.md:0` | PASS |
+| 4.4 | `grep -c` for `beat-table`, `stages.plot.status done`, `story.plot_check` in studio SKILL.md; on `L`: `manifest init --format short` then the four `set` commands from 2.3 | each grep count >= 1; each set exit 0; `stages.plot.status` done | counts 2, 1, 1; `set reviews.plot.status approved` / `story.story_md story.md` / `story.plot_check plot/plot-check.md` / `stages.plot.status done` all exit 0; `manifest status`: `plot         done` | PASS |
+| 4.5 | add `Tom` to the who column of beat 2; plot_lint | exit 1 naming `tom` | `[missing-registry] beat 2 character "Tom" has no registry file characters/tom.md` exit 1 | PASS |
+| 4.6 | change one severity to `major`; plot_lint | exit 1 naming the row | `[bad-severity] plot/plot-check.md (motivation, row 1) severity "major" is not blocker\|warning\|note: 1 \| major \| 3 \| motivation ...` exit 1 | PASS |
+| 4.7 | set one severity to `blocker`; `plot_lint "$L" --gate`; then without `--gate` | gate: exit 1 and `blocker: 1`; plain: exit 0 | `blocker: 1` + `[gate] ... 1 open blocker(s)` exit 1; without `--gate`: `blocker: 1` `No findings.` exit 0 | PASS |
+| 4.8 | `grep` story-init SKILL.md for `target-pages: 1` and `runtime-target-min: 1`; `L/story.md` frontmatter keys; `fountain_check "$L"` | grep exit 0; four keys; exit 0 | story-init line 96 names both for `/film` short/micro; story.md has `medium: screenplay`, `screenplay-format: short`, `target-pages: 1`, `runtime-target-min: 1`; fountain_check `No findings.` exit 0 | PASS |
+| 4.9 | `grep -n -- "--form screenplay" studio/SKILL.md story-init/SKILL.md` | only the "never" rule | only `story-init/SKILL.md:94` ("The Story CLI has no `screenplay` form: `story init --form screenplay` fails ... So do not pass `--form` at all"); studio: no match | PASS |
+| 4.10 | rename `seq-02-letter.fountain` to `seq-03-letter.fountain`; fountain_check; restore; rerun | exit 1 naming `02`; then exit 0 | `[sequence-gap] Sequence number 02 is missing (numbers must run from 01 without gaps)` exit 1; restored exit 0 | PASS |
+| 4.11 | remove beat 3 from every scene note; fountain_check | exit 1 naming beat 3 | `[uncovered-beat] plot/beat-table.md Beat 3 is referenced by no scene note` exit 1 | PASS |
+| 4.12 | append cue `TOM` + a dialogue line to `seq-02-letter.fountain`; fountain_check | exit 1 naming `TOM`, file, line | `[unknown-character] seq-02-letter.fountain:10 Cue "TOM" is not in the characters registry` exit 1 | PASS |
+| 4.13 | scratch sequence with 15 sluglines (DAY, NIGHT, DAWN, DUSK, MORNING, AFTERNOON, EVENING, SUNRISE, SUNSET, DAYBREAK, MIDNIGHT, CONTINUOUS, LATER, MOMENTS LATER, SAME - the list in the baseline spec), each with a scene note; fountain_check | no time-of-day finding | `scenes=15 time-findings=0`, `No findings.` exit 0 | PASS |
+| 4.14 | slugline `INT. LAMP ROOM` (no time); fountain_check | exit 1 for that line | `[missing-time] seq-01-arrival.fountain:1 Scene has no DAY/NIGHT (or other time) in slugline "INT. LAMP ROOM"` exit 1 | PASS |
+| 4.15 | pad `L` to about 1.3 pages, target-pages 1; fountain_check | exit 1 with `page-count` | padded to 1.4 estimated pages: `[page-count] Estimated 1.4 pages is more than 20% over target-pages 1` exit 1 | PASS |
+| 4.16 | headings `KITCHEN - DAY`, `EST. KITCHEN - DAY`, `INT KITCHEN - DAY`; fountain_check | three `bad-prefix` findings, exit 1 | `[bad-prefix]` at lines 1, 6 and 11 (plus 3 `unknown-location`, the kitchen is not registered), exit 1 | PASS |
+| 4.17 | delete the note under one slugline; fountain_check; restore; rerun | exit 1 `missing-scene-note` with file and line; then exit 0 | `[missing-scene-note] seq-02-letter.fountain:1 Scene "INT. LAMP ROOM - LATER" has no [[beats: ...; props: ...]] note ...` exit 1 (plus 2 uncovered-beat, since beats 2 and 3 were only in that note); restored exit 0 | PASS |
+| 4.18 | `node tools/fountain_breakdown.mjs "$L"`; read `L/screenplay/breakdown.md` | exit 0; lists `letter` with its scene number | `Wrote <scratch>/ch3/_lint/screenplay/breakdown.md: 1 location(s), 1 character(s), 2 prop(s)` exit 0; table row `letter (PROP_LETTER) \| 2` | PASS |
+| 4.19 | append cue `TOM` to `L/screenplay/_lint.fountain`; fountain_breakdown | exit 1 naming `TOM` | `[missing-registry] character "TOM" has no registry file characters/tom.md` exit 1 | PASS |
+| 4.20 | `npm run spec:validate` | exit 0 | `Totals: 18 passed, 0 failed (18 items)` | PASS |
+
+Not verified: the skills' prose is not executed end to end (no `/film` run); the plot-doctor cold-reader and gate flow are only checked by grep and by the manifest `set` commands; the `story.js` Story CLI was not run against the fixture.

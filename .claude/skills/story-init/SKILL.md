@@ -93,7 +93,7 @@ Use when the user wants a screenplay (feature, short film, TV episode or pilot) 
 
 The Story CLI has no `screenplay` form: `story init --form screenplay` fails with `Unsupported form`, and `story validate` rejects `form: screenplay` (unsupported-value). So do not pass `--form` at all, and mark the project with `medium: screenplay`. Unknown frontmatter keys pass `story validate`.
 
-1. Ask: title, `screenplay-format` (`feature` | `short` | `tv-episode` | `tv-pilot`), genre, synopsis, themes. Defaults: feature 100 pages, short 15, tv-episode 50, tv-pilot 60 (1 page is about 1 minute).
+1. Ask: title, `screenplay-format` (`feature` | `short` | `tv-episode` | `tv-pilot`), genre, synopsis, themes. Defaults when run by `/film`: the studio format table (`.claude/skills/studio/SKILL.md` §1): `short` and `micro` use `screenplay-format: short`, `target-pages: 1`, `runtime-target-min: 1`; feature 100 pages, tv-episode 50, tv-pilot 60. Standalone use (no `/film`): feature 100, short 15, tv-episode 50, tv-pilot 60 (1 page is about 1 minute).
 2. Init WITHOUT `--form` (screenwriting is usually present tense; pass `--tense present`):
 
 ```shell

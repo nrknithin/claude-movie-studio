@@ -6,7 +6,11 @@
 // Page estimate: Fountain-style layout heuristic. Every element is wrapped (action 60 cols, dialogue 35 cols,
 //        one line for slugline/cue/parenthetical/transition) plus one blank line between elements;
 //        55 lines = 1 page, 1 page = 60 s. Notes [[..]], boneyard and title page are excluded.
-// Exit: 0 clean, 1 findings, 2 usage error. --final also flags a page count under target (over target by >20% is always flagged).
+//        Scene notes: every slugline is followed by [[beats: 3,4; props: letter, oil lamp]] (else missing-scene-note).
+//        Sequence files must be seq-NN-<slug>.fountain numbered from 01 without gaps; every beat # in plot/beat-table.md
+//        must appear in some scene note (uncovered-beat). Scene headings must start INT. / EXT. / INT./EXT. (bad-prefix).
+// Exit: 0 clean, 1 findings, 2 usage error. --final also flags a page count under target (over target by >20% is always flagged)
+//        and a missing plot/beat-table.md.
 import fs from 'node:fs';
 import path from 'node:path';
 
@@ -69,13 +73,30 @@ if (!files.length) {
   process.exit(2);
 }
 
+const SEQ_RE = /^seq-(\d{2})-[a-z0-9-]+\.fountain$/;
+const seqNums = new Set(); const seqFindings = [];
+for (const f of files.filter(f => f.startsWith('seq-'))) {
+  const m = f.match(SEQ_RE);
+  if (!m) seqFindings.push({ type: 'sequence-name', file: f, line: 0, message: `"${f}" does not match seq-NN-<slug>.fountain (two-digit number, lower-case kebab slug)` });
+  else if (seqNums.has(Number(m[1]))) seqFindings.push({ type: 'sequence-name', file: f, line: 0, message: `Duplicate sequence number ${m[1]}` });
+  else seqNums.add(Number(m[1]));
+}
+if (seqNums.size) {
+  const mx = Math.max(...seqNums);
+  for (let n = 1; n <= mx; n++) if (!seqNums.has(n)) seqFindings.push({ type: 'sequence-gap', file: '', line: 0, message: `Sequence number ${String(n).padStart(2, "0")} is missing (numbers must run from 01 without gaps)` });
+}
+
 const TIMES = ['DAY', 'NIGHT', 'DAWN', 'DUSK', 'MORNING', 'AFTERNOON', 'EVENING', 'SUNRISE', 'SUNSET', 'CONTINUOUS', 'LATER', 'MOMENTS LATER', 'SAME', 'SAME TIME', 'DAYBREAK', 'MIDNIGHT'];
 const HEAD_START = /^(INT\.?\/EXT|EXT\.?\/INT|INT|EXT|EST|I\/E)(\.|\s|$)/i;
-const HEAD_STRICT = /^(INT\.\/EXT\.|EXT\.\/INT\.|INT\.\/EXT|INT\/EXT|I\/E|INT\.|EXT\.|EST\.) (.+)$/;
+const HEAD_STRICT = /^(INT\.\/EXT\.|INT\.|EXT\.) (.+)$/i; // the only valid prefixes; anything else is bad-prefix
+const HEAD_ANY_PREFIX = /^(INT\.?\/EXT\.?|EXT\.?\/INT\.?|I\/E\.?|INT\.?|EXT\.?|EST\.?)\s+/i;
+const NOTE_RE = /^\[\[\s*beats:\s*([0-9,\s]*?)\s*;\s*props:\s*(.*?)\s*\]\]\s*$/i;
 const TRANSITION = /^(?:[A-Z ]+ TO:|FADE (?:IN|OUT)\.?|FADE TO BLACK\.?|THE END\.?|FADE IN:)$/;
+const TIME_HEAD = new RegExp(' - (?:' + TIMES.join('|') + ')(?: .*)?$');
 const wrap = (text, w) => Math.max(1, Math.ceil(text.length / w));
 
-const findings = []; const scenes = []; let totalLines = 0;
+const coveredBeats = new Set();
+const findings = [...seqFindings]; const scenes = []; let totalLines = 0;
 const add = (type, file, line, msg) => findings.push({ type, file, line, message: msg });
 
 for (const file of files) {
@@ -83,6 +104,7 @@ for (const file of files) {
   text = text.replace(/\/\*[\s\S]*?\*\//g, m => m.replace(/[^\n]/g, ''));
   text = text.replace(/\[\[[\s\S]*?\]\]/g, m => m.replace(/[^\n]/g, ''));
   const lines = text.split(/\r?\n/);
+  const rawLines = fs.readFileSync(path.join(spDir, file), 'utf8').split(/\r?\n/); // notes intact; same line numbers as `lines`
   let i = 0;
   // title page: leading "Key: value" block
   if (/^(Title|Credit|Author|Authors|Source|Draft date|Date|Contact|Copyright|Notes):/i.test(lines[0] || "")) { while (i < lines.length && lines[i].trim() !== '') i++; }
@@ -94,17 +116,18 @@ for (const file of files) {
     const wasBlank = prevBlank; prevBlank = false;
     if (/^(#+\s|=\s|~)/.test(t) || /^={3,}$/.test(t)) continue; // sections, synopses, lyrics, page break
     const forced = t.startsWith('.') && !t.startsWith('..');
-    const isHead = forced || (wasBlank && HEAD_START.test(t));
+    const isHead = forced || (wasBlank && (HEAD_START.test(t) || (t === t.toUpperCase() && TIME_HEAD.test(t))));
     if (isHead) {
       inDialogue = false;
       const slug = (forced ? t.slice(1) : t).replace(/\s*#[^#]+#\s*$/, '').trim();
       startScene(slug, ln);
+      const nm = (rawLines[i + 1] || '').trim().match(NOTE_RE);
+      if (nm) { for (const b of nm[1].split(',').map(x => x.trim()).filter(Boolean)) coveredBeats.add(Number(b)); }
+      else add('missing-scene-note', file, ln, `Scene "${slug}" has no [[beats: ...; props: ...]] note on the line after its slugline`);
       const m = slug.match(HEAD_STRICT);
-      if (!m || slug !== slug.toUpperCase().replace(/\s+/g, ' ')) {
-        add('malformed-slugline', file, ln, `Malformed slugline "${slug}" (expected e.g. INT. LOCATION - DAY, upper case)`);
-        if (!m) continue;
-      }
-      const body = (m ? m[2] : slug).trim();
+      if (!m) add('bad-prefix', file, ln, `Scene heading "${slug}" must start with INT., EXT. or INT./EXT.`);
+      else if (slug !== slug.toUpperCase().replace(/\s+/g, ' ')) add('malformed-slugline', file, ln, `Malformed slugline "${slug}" (expected e.g. INT. LOCATION - DAY, upper case)`);
+      const body = (m ? m[2] : slug.replace(HEAD_ANY_PREFIX, '')).trim();
       const parts = body.split(/\s+-\s+/).map(s => s.trim()).filter(Boolean);
       let time = null;
       if (parts.length > 1 && TIMES.some(x => parts[parts.length - 1] === x || parts[parts.length - 1].startsWith(x + ' ') )) time = parts.pop();
@@ -146,6 +169,15 @@ for (const file of files) {
     if (wasBlank) { totalLines += 1; cur.lines += 1; }
   }
 }
+
+// beat coverage: every beat # in plot/beat-table.md must be listed by some scene note
+const btFile = path.join(dir, 'plot', 'beat-table.md');
+if (fs.existsSync(btFile)) {
+  for (const l of fs.readFileSync(btFile, 'utf8').split(/\r?\n/)) {
+    const c = l.trim().startsWith('|') ? l.trim().split('|')[1] : null;
+    if (c && /^\s*\d+\s*$/.test(c) && !coveredBeats.has(Number(c))) add('uncovered-beat', 'plot/beat-table.md', 0, `Beat ${Number(c)} is referenced by no scene note`);
+  }
+} else if (flags.has('--final')) add('beat-table-missing', 'plot/beat-table.md', 0, 'beat-table missing: cannot check beat coverage');
 
 const pages = Math.round((totalLines / 55) * 10) / 10;
 const target = Number(story['target-pages']) || null;

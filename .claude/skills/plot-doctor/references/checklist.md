@@ -1,10 +1,10 @@
 # Plot-doctor checklist
 
-Run every item over the beat table. Record a finding (severity, beat #, quote, fix) or "ok".
+Run every item over the beat table. Record a finding (severity blocker|warning|note, beat #, quote, fix) or "ok". File each finding under the report section of its category: causality, motivation, knowledge, setups-payoffs, timeline, world-rules, agency, budget (stakes, loose threads and tone: the closest one).
 
 ## 1. Causality chain
-- Each major beat after the inciting incident has a cause in a PRIOR beat ("because", "therefore" - not "and then"). Test: join consecutive beats with "but/therefore"; "and then" = finding (major).
-- Coincidence audit: list every beat caused by luck, chance meeting, overheard info, found object, convenient arrival. Chance that CREATES trouble: ok. Chance that RESOLVES the central conflict or rescues the protagonist: **blocker**. Chance in the middle that helps: major unless set up earlier.
+- Each key beat after the inciting incident has a cause in a PRIOR beat ("because", "therefore" - not "and then"). Test: join consecutive beats with "but/therefore"; "and then" = finding (warning).
+- Coincidence audit: list every beat caused by luck, chance meeting, overheard info, found object, convenient arrival. Chance that CREATES trouble: ok. Chance that RESOLVES the central conflict or rescues the protagonist: **blocker**. Chance in the middle that helps: warning unless set up earlier.
 - Every obstacle is overcome by something the story established (skill, ally, object, rule), not by a new ability.
 - "Why didn't they just...?" - for each protagonist problem, name the simplest sensible solution; the plot must make it unavailable or tried.
 
@@ -22,8 +22,8 @@ Run every item over the beat table. Record a finding (severity, beat #, quote, f
 
 ## 4. Setups and payoffs (Chekhov list)
 Table: setup beat | object/fact | payoff beat | status.
-- Every prominent setup (object lingered on, promise, threat, skill shown, rule stated, a line of dialogue that "means something") is paid off. Unpaid essential setup: **blocker** if it promises the climax; else major. Unpaid trivial: minor (cut it or pay it).
-- Every payoff (key tool, secret, rescue, reversal) was set up BEFORE it is used, ideally twice, visibly but unemphatically. Unset-up payoff: blocker if at climax, else major.
+- Every prominent setup (object lingered on, promise, threat, skill shown, rule stated, a line of dialogue that "means something") is paid off. Unpaid essential setup: **blocker** if it promises the climax; else warning. Unpaid trivial: note (cut it or pay it).
+- Every payoff (key tool, secret, rescue, reversal) was set up BEFORE it is used, ideally twice, visibly but unemphatically. Unset-up payoff: blocker if at climax, else warning.
 - Cross-check against `continuity/promises`, `clues`, `questions`: each record has planted + payoff; open questions are answered by the end.
 
 ## 5. Timeline and geography
@@ -46,16 +46,17 @@ Table: setup beat | object/fact | payoff beat | status.
 - The protagonist's decision and action (not rescue, luck, a third party, or exposition) resolves the central conflict. The climax uses what they learned/changed. **Blocker** if passive.
 
 ## 9. Loose threads
-- Every subplot, side character, mystery, injury, object introduced is resolved, used, or deliberately left open (record in `continuity/exemptions.md` intent). Characters who vanish without exit: major.
+- Every subplot, side character, mystery, injury, object introduced is resolved, used, or deliberately left open (record in `continuity/exemptions.md` intent). Characters who vanish without exit: warning.
 - The ending answers the dramatic question posed by the logline.
 
 ## 10. Tonal consistency
 - Tone of beats matches genre/tone in story.md (no comic beat undercutting the climax by accident). Ending shape (up/down/bittersweet) matches the Q&A decision and the theme.
 
 ## 11. Runtime and production budget (screenplay form)
-- Count distinct locations (= Blender sets) and speaking characters. Short: warn above **3 sets** or **4 characters** (major); feature/tv: note the budget, do not block.
+- Count distinct locations (= Blender sets) and speaking characters. Short: a short over **3 sets** or **4 speaking characters** is a **warning** with a proposed cut (merge locations, drop or merge characters); feature/tv: a **note** with the budget, do not block.
 - Estimate runtime: 1 page = 60 s = about 1 scene of 1-2 min for a short; sum of beats must fit `target-pages` / `runtime-target-min` (+/-20%). Over: propose cuts (merge locations, drop characters, combine beats).
-- Beats that need effects the studio cannot stage (crowds, vehicles, big stunts, animals) - flag major with a staging alternative.
+- Beats that need effects the studio cannot stage (crowds, vehicles, big stunts, animals) - flag as warning with a staging alternative.
+
 - Time jumps/locations visited once only for exposition: candidates to merge.
 
 ## 12. Cold-reader merge
