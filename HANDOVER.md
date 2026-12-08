@@ -22,7 +22,7 @@ Approved, still to build — **in this order** (`npx openspec list`):
 | 3 | complete-story-and-screenplay | Done — archived and pushed (see git log). |
 | 4 | complete-preproduction | Done — archived and pushed (see git log). |
 | 5 | complete-shot-direction-and-rendering | Done — archived and pushed (see git log). |
-| 6 | complete-audio-and-edit | Mostly. ffmpeg needed; Freesound OAuth task needs the maintainer; real Freesound/Gemini calls need keys + the maintainer's OK. |
+| 6 | complete-audio-and-edit | Built and verified in the cloud, **not archived**: 3 tasks need the maintainer — 4.1 live `list_voices` with `studio-tts` approved, 4.2 `diff -r` against the laptop origin of `mcp/gemini-tts`, 4.10 Freesound OAuth code exchange. Record them in its `verification.md`, then archive and merge. |
 | 7 | validate-blender-live-path | **No** — needs the maintainer's live Blender 5.3 + updated MCP add-on on the laptop. Skip. |
 | 8 | milestone-1-short-film | **No** — needs live Blender, paid TTS approval and gate answers. Skip. |
 

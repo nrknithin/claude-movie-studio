@@ -84,15 +84,22 @@ Once the check passes, run `node tools/fountain_breakdown.mjs films/<title>` (ex
 
 ## 5. voices
 
-Skill **voices**: `node tools/dialogue_lines.mjs films/<title>` lists each `audio.dialogue` entry (auto-filled from shots.json by `sync`) and its wav status; cast one voice per character in `cast_voices`, generate each missing/stale line with Gemini TTS via the `studio-tts` MCP `generate_speech`, post-process into `audio/dialogue/`, write the entries back. TTS is a paid/network generator: ask the user's OK per use (CLAUDE.md). Mark the stage with `node tools/manifest.mjs set films/<title> stages.voices.status in_progress|done`.
+Skill **voices**: `node tools/dialogue_lines.mjs films/<title>` lists each `audio.dialogue` entry (auto-filled from shots.json by `sync`) and its wav status (hash = line + voice + the entry's `direction`, so a direction edit makes it stale); cast one voice per character in `cast_voices`, generate each missing/stale line with Gemini TTS via the project `studio-tts` MCP `generate_speech` (only that server; if it is not loaded, stop and ask the user to approve it), post-process with `node tools/voice_post.mjs <raw> <out>` into `audio/dialogue/<shot>_<nn>_<cue-slug>.wav`, write the entries back and count calls in `audio.tts_calls`. TTS is a paid/network generator: ask the user's OK per use (CLAUDE.md). `audio.status` and `stages.voices.status` take only `in_progress|done`.
 
 ## 6. sound
 
-Skill **sound**: `node tools/sound_plan.mjs films/<title>` plans ambience/SFX/music; `node tools/freesound.mjs search|fetch|import|oauth` sources them (CC0/CC-BY only; source and licence recorded for every file in `audio.ambience[] / sfx[] / music[]` and `audio/library/LICENSES.csv`); `node tools/mix.mjs films/<title>` builds `audio/mix.wav` (`audio.mix`). Compose auto-runs `tools/mix.mjs` when audio exists and the mix is stale (`audio.mix_hash`); there is no separate naive audio fallback.
+Skill **sound**: `node tools/sound_plan.mjs films/<title>` plans ambience/SFX/music; `node tools/freesound.mjs search|fetch|import|oauth` sources them (CC0/CC-BY only, every source; search marks each result `allowed` / `rejected (<reason>)`; source and licence recorded for every file in `audio.ambience[] / sfx[] / music[]` and `audio/library/LICENSES.csv`); `node tools/mix.mjs films/<title>` builds `audio/mix.wav` (`audio.mix`) and sets the sound stage `done` only when no cue is still `needed` (else `in_progress`). Compose auto-runs `tools/mix.mjs` when audio exists and the mix is stale (`audio.mix_hash`); there is no separate naive audio fallback.
 
 ## 7. edit  ⛳ review gate: final_cut (`reviews.final_cut`)
 
-`node tools/compose.mjs films/<title> --draft` builds the timeline from the manifest (`timeline.items`, transitions, `titles`, audio). `timeline.compositor` defaults to `hyperframes` but only `ffmpeg` is implemented: compose falls back to ffmpeg with a notice; an explicit `--compositor hyperframes` exits 3. Check frames (extract with ffmpeg, view them) → final-cut gate → `--final` for render and compose. Edit transitions/titles/audio via `manifest set`.
+`node tools/compose.mjs films/<title> --draft` builds the timeline from the manifest (`timeline.items`, transitions, `titles`, audio, end credits). `timeline.compositor` defaults to `hyperframes` but only `ffmpeg` is implemented: compose falls back to ffmpeg with a notice; an explicit `--compositor hyperframes` exits 3. Every used sound/music item needs credit text and the credits roll cannot be switched off while one is used (compose exits 1 naming the item). Check frames (extract with ffmpeg, view them).
+
+**Final-cut gate** (Gate protocol; under `--auto` recorded `approved` with note `auto`). Before asking, show:
+- the draft path `outputs.draft` (`out/<title>-draft.mp4`),
+- its duration: `ffprobe -v error -show_entries format=duration -of csv=p=0 films/<title>/out/<title>-draft.mp4`,
+- the dialogue overruns (lines with status `overrun`) from `node tools/manifest.mjs report films/<title>`.
+
+After approval: `node tools/render.mjs films/<title> --final` and `node tools/compose.mjs films/<title> --final`. `compose --final` exits 1 while `reviews.final_cut.status` is not `approved` (`--ignore-gate` only for fixtures). Edit transitions/titles/audio via `manifest set`.
 
 ## 8. final
 

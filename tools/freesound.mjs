@@ -2,17 +2,21 @@
 // Freesound client + manual-import tool (zero deps, Node fetch). Library lands in films/<t>/audio/library/.
 //   node tools/freesound.mjs search "<query>" [--max-dur S] [--min-dur S] [--n 10] [--json]
 //   node tools/freesound.mjs fetch <id> --film films/<t> [--as <slug>] [--kind ambience|sfx|music] [--original] [--assign sfx:<label> [--scene N|--shot ID]]
-//   node tools/freesound.mjs import <path> --film films/<t> --source sonniss|kenney|incompetech|mixkit|other --licence "<name>" --author "<a>" [--url U] [--title T] [--kind ..] [--as slug] [--credit "text"] [--assign ..]
+//   node tools/freesound.mjs import <path> --film films/<t> --source sonniss|kenney|incompetech|mixkit|other --licence "<CC0|CC BY x.y>" --author "<a>" [--url U (required for other)] [--title T] [--kind ..] [--as slug] [--credit "text"] [--assign ..]
 //   node tools/freesound.mjs oauth                      print the authorize URL (needs FREESOUND_CLIENT_ID)
 //   node tools/freesound.mjs oauth --code <code>        exchange it (FREESOUND_CLIENT_ID + FREESOUND_CLIENT_SECRET); tokens saved to repo .env only, never printed
 //   node tools/freesound.mjs oauth --refresh            renew using FREESOUND_REFRESH_TOKEN
 // Env: FREESOUND_API_KEY (search + preview download), FREESOUND_OAUTH_TOKEN (original-file download). FREESOUND_MOCK=<dir> reads
-// fixtures instead of the network: search.json, <id>.json (sound instance), <id>.mp3|wav|ogg (audio). Keys are never printed or written.
-// Licences: only CC0 and CC-BY (any version) are accepted; NC/ND/SA/Sampling+ rejected at search, fetch and import time.
+// fixtures instead of the network (FREESOUND_MOCK=1 = the built-in tools/fixtures/freesound/): search.json, <id>.json (sound instance), <id>.mp3|wav|ogg (audio). Keys are never printed or written.
+// Licences: only CC0 and CC-BY (any version) are accepted; NC/ND/SA/Sampling+ and every other licence (Sonniss GDC, Mixkit ...)
+// are rejected at fetch and import time; search lists every result marked allowed / rejected (<reason>).
+// import: --source other needs --url (the page the file came from); other sources default source_url to their home page;
+// licence_url is the Creative Commons deed (CC-BY needs its version, e.g. "CC BY 4.0").
 // Exit: 0 ok, 1 runtime/network/licence failure, 2 usage / missing credentials.
 import { setEnvVar } from './lib/env.mjs';            // loads <repo>/.env first (secrets live only there)
 import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { basename, dirname, extname, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { loadManifest, saveManifest, touchStage, now } from './lib/manifest_lib.mjs';
 import { assignToManifest, classifyLicence, libDir, sha256File, slugify, toWav, writeSidecar } from './lib/sound_lib.mjs';
 
@@ -26,7 +30,9 @@ for (let i = 0; i < rest.length; i++) {
 }
 const die = (code, msg) => { console.error(`freesound: ${msg}`); process.exit(code); };
 const usage = () => die(2, 'usage: search "<q>" [--max-dur S --min-dur S --n N --json] | fetch <id> --film <dir> | import <path> --film <dir> --source S --licence L --author A | oauth [--code C]');
-const MOCK = process.env.FREESOUND_MOCK ? resolve(process.env.FREESOUND_MOCK) : null;
+const MOCK = !process.env.FREESOUND_MOCK ? null
+  : process.env.FREESOUND_MOCK === '1' ? join(dirname(fileURLToPath(import.meta.url)), 'fixtures', 'freesound')
+  : resolve(process.env.FREESOUND_MOCK);
 
 function needKey() {
   const k = process.env.FREESOUND_API_KEY;
@@ -67,18 +73,17 @@ async function search() {
   f.push('license:("Creative Commons 0" OR "Attribution")');   // server-side narrowing; verified again client-side below
   const url = `${API}/search/text/?${new URLSearchParams({ query, filter: f.join(' '), fields: FIELDS, sort: 'downloads_desc', page_size: String(Math.min(150, n * 4)) })}`;
   const data = await http(url, { headers: auth() });
-  const kept = [], rejected = [];
-  for (const r of data.results || []) {
+  const all = (data.results || []).map((r) => {
     const lic = classifyLicence(r.license);
-    if (!lic.ok) { rejected.push({ id: r.id, why: lic.reason }); continue; }
-    kept.push({ id: r.id, name: r.name, author: r.username, licence: lic.name, licence_url: r.license, duration: r.duration, rating: r.avg_rating ?? 0, downloads: r.num_downloads ?? 0,
-      url: r.url || `https://freesound.org/s/${r.id}/`, preview: r.previews?.['preview-hq-mp3'] || null, tags: (r.tags || []).slice(0, 8) });
-  }
-  kept.sort((a, b) => b.rating - a.rating || b.downloads - a.downloads);
-  const out = kept.slice(0, n);
-  if (flags.json) { console.log(JSON.stringify({ query, count: out.length, rejected: rejected.length, results: out }, null, 2)); return; }
-  console.log(`freesound: "${query}" -> ${out.length} usable (${rejected.length} rejected for licence)`);
-  for (const r of out) console.log(`${String(r.id).padStart(8)}  ${r.duration.toFixed(1).padStart(6)}s  ${r.licence.padEnd(9)} r${r.rating.toFixed(1)} dl${r.downloads}  ${r.name} — ${r.author}\n          ${r.url}  [${r.tags.join(', ')}]`);
+    return { id: r.id, name: r.name, author: r.username, licence: lic.ok ? lic.name : String(r.license || '?'), licence_url: r.license, allowed: lic.ok, reason: lic.ok ? null : lic.reason,
+      duration: r.duration, rating: r.avg_rating ?? 0, downloads: r.num_downloads ?? 0,
+      url: r.url || `https://freesound.org/s/${r.id}/`, preview: r.previews?.['preview-hq-mp3'] || null, tags: (r.tags || []).slice(0, 8) };
+  });
+  all.sort((a, b) => (b.allowed - a.allowed) || b.rating - a.rating || b.downloads - a.downloads);   // allowed first, rejected still listed
+  const out = all.slice(0, n), nRej = out.filter((r) => !r.allowed).length;
+  if (flags.json) { console.log(JSON.stringify({ query, count: out.length, allowed: out.length - nRej, rejected: nRej, results: out }, null, 2)); return; }
+  console.log(`freesound: "${query}" -> ${out.length} result(s): ${out.length - nRej} allowed, ${nRej} rejected for licence`);
+  for (const r of out) console.log(`${String(r.id).padStart(8)}  ${(r.duration ?? 0).toFixed(1).padStart(6)}s  ${r.allowed ? 'allowed' : `rejected (${r.reason})`}  ${r.allowed ? r.licence : ''} r${r.rating.toFixed(1)} dl${r.downloads}  ${r.name} — ${r.author}  ${r.url}  [${r.tags.join(', ')}]`);
 }
 
 // ---- fetch ------------------------------------------------------------------------------------------------------
@@ -123,23 +128,28 @@ async function fetchOne() {
 }
 
 // ---- import (manual downloads) ------------------------------------------------------------------------------------
+const HOME = { sonniss: 'https://sonniss.com/gameaudiogdc', kenney: 'https://kenney.nl/assets', incompetech: 'https://incompetech.com/music/royalty-free/',
+  mixkit: 'https://mixkit.co/free-sound-effects/', other: null };
+const deedUrl = (name) => name === 'CC0' ? 'https://creativecommons.org/publicdomain/zero/1.0/'
+  : /^CC-BY (\d(?:\.\d)?)$/.exec(name) ? `https://creativecommons.org/licenses/by/${/^CC-BY (\d(?:\.\d)?)$/.exec(name)[1].replace(/^(\d)$/, '$1.0')}/` : null;
 async function importOne() {
   const p = pos[0]; if (!p) usage();
   if (!flags.source || !flags.licence || !flags.author) die(2, 'import needs --source, --licence and --author');
-  if (!['sonniss', 'kenney', 'incompetech', 'mixkit', 'other'].includes(flags.source)) die(2, '--source must be sonniss|kenney|incompetech|mixkit|other');
+  if (!Object.hasOwn(HOME, flags.source)) die(2, `--source must be ${Object.keys(HOME).join('|')}`);
+  if (flags.source === 'other' && !flags.url) die(2, '--source other needs --url <page the file came from> (recorded as source_url)');
   const filmDir = filmOf(); const kind = flags.kind || (flags.source === 'incompetech' ? 'music' : 'sfx');
   if (!existsSync(p)) die(1, `file not found: ${p}`);
-  let lic = classifyLicence(flags.licence);
-  if (!lic.ok && !/(nc|nd|sa|sampling|non-?commercial|no-?deriv|share-?alike|bbc|remarc)/i.test(flags.licence.replace(/\b(sonniss|mixkit|license|licence|gdc|free|royalty|kenney)\b/gi, ''))
-      && ['sonniss', 'mixkit'].includes(flags.source)) lic = { ok: true, name: flags.licence, url: null };   // named source licences (royalty-free, no NC/ND/SA terms)
+  const lic = classifyLicence(flags.licence);   // CC0 / CC-BY only, for every source (a Sonniss or Mixkit file only if that file itself is CC0/CC-BY)
   if (!lic.ok) die(1, `import refused: ${lic.reason}`);
+  const deed = lic.url || deedUrl(lic.name);
+  if (!deed) die(2, `import: give the CC-BY version (e.g. --licence "CC BY 4.0") so the deed URL is exact`);
   const title = flags.title || basename(p, extname(p)), slug = flags.as ? slugify(flags.as) : slugify(title);
   const credit = flags.credit || (flags.source === 'incompetech' && /^cc-by 4/i.test(lic.name)
     ? `"${title}" by Kevin MacLeod (incompetech.com) Licensed under Creative Commons: By Attribution 4.0`
     : `"${title}" by ${flags.author}${flags.url ? ` (${flags.url.replace(/^https?:\/\//, '')})` : ''} — ${lic.name === flags.licence ? lic.name : flags.licence}`);
   const srcDir = join(libDir(filmDir), '_src'); mkdirSync(srcDir, { recursive: true });
   const src = join(srcDir, basename(p)); copyFileSync(p, src);
-  const rec = { source: flags.source, id: null, name: title, author: flags.author, source_url: flags.url || null, licence: lic.name === flags.licence || !lic.name ? flags.licence : `${lic.name}`, licence_url: lic.url || null,
+  const rec = { source: flags.source, id: null, name: title, author: flags.author, source_url: flags.url || HOME[flags.source], licence: lic.name, licence_url: deed,
     original_file: `audio/library/_src/${basename(p)}`, credit };
   finish(filmDir, rec, src, slug, kind);
 }

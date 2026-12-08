@@ -14,6 +14,7 @@ import { join, resolve } from 'node:path';
 import { loadManifest, saveManifest, touchStage } from './lib/manifest_lib.mjs';
 import { buildTimeline, composedTime, mixHash, sceneSpan, shotSpan } from './lib/timeline.mjs';
 import { buildCredits, creditsEnabled } from './lib/credits.mjs';
+import { filterScriptArgs } from './lib/ffmpeg.mjs';
 
 const argv = process.argv.slice(2);
 const val = (n, d) => { const i = argv.indexOf(`--${n}`); return i >= 0 ? Number(argv[i + 1]) : d; };
@@ -24,7 +25,8 @@ const filmDir = resolve(filmArg), fail = (s) => { console.error(`mix: ${s}`); pr
 let m, tl;
 try { m = loadManifest(filmDir); tl = buildTimeline(m); } catch (e) { fail(e.message); }
 const FPS = m.fps;
-const creditsDur = creditsEnabled(m, filmDir) ? buildCredits(m, filmDir).dur : 0;
+let creditsDur = 0;
+try { creditsDur = creditsEnabled(m, filmDir) ? buildCredits(m, filmDir).dur : 0; } catch (e) { console.error(`mix: ${e.message}`); process.exit(1); }
 const total = tl.dur + creditsDur;
 const mixH = mixHash(m, filmDir, tl, creditsDur);          // recipe: tools/lib/timeline.mjs; stored as audio.mix_hash, checked by compose.mjs
 
@@ -90,7 +92,7 @@ const tmp = mkdtempSync(join(tmpdir(), 'mix-')), graph = join(tmp, 'graph.txt'),
 writeFileSync(graph, ch.join(';\n'));
 mkdirSync(join(filmDir, 'audio'), { recursive: true });
 const ff = (a) => spawnSync('ffmpeg', ['-hide_banner', '-nostdin', ...a], { encoding: 'utf8', maxBuffer: 1 << 26 });
-let r = ff(['-loglevel', 'error', '-y', ...inputs, '-/filter_complex', graph, '-map', '[out]', '-ar', '48000', '-c:a', 'pcm_f32le', pre]);
+let r = ff(['-loglevel', 'error', '-y', ...inputs, ...filterScriptArgs(graph), '-map', '[out]', '-ar', '48000', '-c:a', 'pcm_f32le', pre]);
 if (r.status !== 0) fail(`premix failed (graph kept: ${graph}): ${r.stderr.trim().split('\n').slice(-3).join(' | ')}`);
 // loudnorm pass 1 (measure) -> pass 2 (linear)
 const LN = `I=${LUFS}:TP=${TP}:LRA=11`;
@@ -106,6 +108,9 @@ renameSync(part, outFile); rmSync(tmp, { recursive: true, force: true });
 
 const mm = loadManifest(filmDir);
 mm.audio.mix = 'audio/mix.wav'; mm.audio.status = 'done'; mm.audio.mix_hash = mixH;
-touchStage(mm, 'sound', { status: 'done', outputs: ['audio/mix.wav', 'audio/sound-plan.md'].filter((p) => existsSync(join(filmDir, p))), note: `mix ${total.toFixed(2)} s, ${cues.length} cues (${Object.entries(groups).map(([k, v]) => `${v.length} ${k}`).join(', ')}), target ${LUFS} LUFS / ${TP} dBTP` });
+// the sound stage is done only when no ambience/sfx/music cue is still `needed`
+const stillNeeded = ['ambience', 'sfx', 'music'].flatMap((k) => (mm.audio[k] || []).filter((e) => e.status === 'needed').map((e) => `${k} "${e.label || '?'}"`));
+if (stillNeeded.length) console.log(`sound stage stays in_progress: ${stillNeeded.length} cue(s) still needed: ${stillNeeded.join(', ')}`);
+touchStage(mm, 'sound', { status: stillNeeded.length ? 'in_progress' : 'done', outputs: ['audio/mix.wav', 'audio/sound-plan.md'].filter((p) => existsSync(join(filmDir, p))), note: `mix ${total.toFixed(2)} s, ${cues.length} cues (${Object.entries(groups).map(([k, v]) => `${v.length} ${k}`).join(', ')}), target ${LUFS} LUFS / ${TP} dBTP` });
 saveManifest(filmDir, mm);
 console.log(`mix: ${total.toFixed(3)} s, ${cues.length} cues (${Object.entries(groups).map(([k, v]) => `${v.length} ${k}`).join(', ')}), ducking ${hasD ? 'on' : 'off'}; measured ${me.input_i} LUFS / ${me.input_tp} dBTP -> target ${LUFS} / ${TP}\nwrote ${outFile}`);

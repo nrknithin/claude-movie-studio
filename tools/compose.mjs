@@ -1,7 +1,10 @@
 #!/usr/bin/env node
 // Final compositor: builds the timeline from production-manifest.json and writes films/<t>/out/<t>-<mode>.mp4.
 //
-//   node tools/compose.mjs films/<t> --draft|--final [--compositor ffmpeg]
+//   node tools/compose.mjs films/<t> --draft|--final [--compositor ffmpeg] [--ignore-gate]
+//
+//   --final exits 1 before any work while manifest reviews.final_cut.status is not "approved" (--ignore-gate for fixtures).
+//   --draft is never gated.
 //
 // Timeline = manifest.timeline.items in order (shot clips from render/clips/<mode>/, trimmed to in..out).
 // item.transition is the transition INTO that item from the previous one: cut | dissolve | fade_black (xfade, `frames` overlap;
@@ -9,8 +12,9 @@
 // (start | end | before:<shotId>), `dur` seconds. Audio: when any audio item has a file, audio/mix.wav must be up to date
 // (manifest audio.mix_hash == mixHash(...) in tools/lib/timeline.mjs); otherwise compose runs tools/mix.mjs first. No audio items -> silent AAC track.
 // Output: out/<film folder name>-<mode>.mp4.
-// End credits: auto after the last item when audio/library/*.json sidecars exist or manifest.credits is set (timeline.end_credits {enabled,dur});
-// also writes out/credits.txt. Timeline math: tools/lib/timeline.mjs.
+// End credits: auto after the last item when any sound/music item is used, audio/library/*.json sidecars exist or manifest.credits is
+// set (timeline.end_credits {enabled,dur}); also writes out/credits.txt (UTF-8). While a sound/music item is used the roll cannot be
+// disabled, and every used item needs credit text (entry or sidecar): otherwise compose exits 1 naming it. Timeline math: tools/lib/timeline.mjs.
 // Output: h264 yuv420p, BT.709 tags, AAC 48 kHz stereo. hyperframes compositor is not installed yet (exit 3).
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, renameSync, rmSync, writeFileSync } from 'node:fs';
@@ -20,15 +24,19 @@ import { fileURLToPath } from 'node:url';
 import { loadManifest, modeSize, saveManifest, touchStage, now } from './lib/manifest_lib.mjs';
 import { buildTimeline, hasAudioItems, mixHash } from './lib/timeline.mjs';
 import { buildCredits, creditsEnabled } from './lib/credits.mjs';
+import { filterScriptArgs } from './lib/ffmpeg.mjs';
 
 const argv = process.argv.slice(2);
 const flag = (n) => argv.includes(`--${n}`);
 const val = (n) => { const i = argv.indexOf(`--${n}`); return i >= 0 && argv[i + 1] && !argv[i + 1].startsWith('--') ? argv[i + 1] : undefined; };
 const filmArg = argv.find((a, i) => !a.startsWith('--') && argv[i - 1] !== '--compositor');
 const mode = flag('final') ? 'final' : flag('draft') ? 'draft' : null;
-if (!filmArg || !mode) { console.error('usage: node tools/compose.mjs films/<title> --draft|--final [--compositor ffmpeg|hyperframes]'); process.exit(2); }
+if (!filmArg || !mode) { console.error('usage: node tools/compose.mjs films/<title> --draft|--final [--compositor ffmpeg|hyperframes] [--ignore-gate]'); process.exit(2); }
 const filmDir = resolve(filmArg);
 const m = loadManifest(filmDir);
+if (mode === 'final' && !flag('ignore-gate') && m.reviews?.final_cut?.status !== 'approved') {
+  console.error(`compose: final_cut gate is ${m.reviews?.final_cut?.status ?? 'pending'}; approve the draft first (reviews.final_cut) or pass --ignore-gate`); process.exit(1);
+}
 let compositor = val('compositor') || m.timeline.compositor || 'ffmpeg';
 if (compositor === 'hyperframes' && !val('compositor')) { console.warn('compose: manifest compositor is hyperframes (not installed yet); falling back to ffmpeg'); compositor = 'ffmpeg'; }
 if (compositor === 'hyperframes') { console.error('compositor "hyperframes" is not installed yet (only "ffmpeg" is implemented). Re-run with --compositor ffmpeg.'); process.exit(3); }
@@ -48,10 +56,10 @@ for (const s of seg) {
   if (c.variant) { if (mode === 'final') fail(`shot ${s.id} final clip is a "${c.variant}" render; re-render without --debug/--fallback`); console.warn(`compose: shot ${s.id} clip is a "${c.variant}" render`); }
   s.file = join(filmDir, c.path);
 }
-// end credits: black cards scrolling after the last segment (auto when audio/library sidecars exist or manifest.credits; timeline.end_credits.enabled=false disables)
+// end credits: black cards scrolling after the last segment (rules in tools/lib/credits.mjs)
 let credits = null;
-if (creditsEnabled(m, filmDir)) {
-  credits = buildCredits(m, filmDir);
+try { if (creditsEnabled(m, filmDir)) credits = buildCredits(m, filmDir); } catch (e) { fail(e.message); }
+if (credits) {
   seg.push({ kind: 'credits', id: 'credits', frames: Math.round(credits.dur * FPS), trans: { type: 'cut', frames: 0 }, credits });
   mkdirSync(join(filmDir, 'out'), { recursive: true });
   writeFileSync(join(filmDir, 'out', 'credits.txt'), credits.text);
@@ -133,7 +141,7 @@ const outFile = join(outDir, `${filmName}-${mode}.mp4`), part = outFile.replace(
 const graph = [...chains, `[${cur}]setparams=color_primaries=bt709:color_trc=bt709:colorspace=bt709:range=tv[vout]`].join(';\n');
 const graphFile = join(tmp, 'graph.txt'); writeFileSync(graphFile, graph);
 const crf = mode === 'final' ? '17' : '23', maxrate = mode === 'final' ? '10M' : '4M';
-const args = ['-hide_banner', '-nostdin', '-loglevel', 'error', '-y', ...inputs, '-/filter_complex', graphFile,
+const args = ['-hide_banner', '-nostdin', '-loglevel', 'error', '-y', ...inputs, ...filterScriptArgs(graphFile),
   '-map', '[vout]', '-map', '[aout]', '-c:v', 'libx264', '-preset', mode === 'final' ? 'slow' : 'medium', '-crf', crf, '-maxrate', maxrate, '-bufsize', maxrate.replace(/^\d+/, (n) => String(2 * n)),
   '-pix_fmt', 'yuv420p', '-colorspace', 'bt709', '-color_primaries', 'bt709', '-color_trc', 'bt709', '-color_range', 'tv', '-g', String(FPS * 2),
   '-c:a', 'aac', '-b:a', '192k', '-ar', '48000', '-ac', '2', '-t', dur.toFixed(4), '-movflags', '+faststart', part];
@@ -145,7 +153,8 @@ renameSync(part, outFile);
 
 const mm = loadManifest(filmDir);
 mm.outputs[mode] = `out/${filmName}-${mode}.mp4`;
-if (mode === 'final') touchStage(mm, 'final', { status: 'done', outputs: [mm.outputs.final] });
+// edit first: the stage-order guard only lets final become done after edit is done
 touchStage(mm, 'edit', { status: 'done', outputs: [mm.outputs.draft, mm.outputs.final].filter(Boolean), note: `${mode} composed ${now()} (${totalFrames} frames, ${audioNote})` });
+if (mode === 'final') touchStage(mm, 'final', { status: 'done', outputs: [mm.outputs.final] });
 saveManifest(filmDir, mm);
 console.log(`done: ${outFile}`);

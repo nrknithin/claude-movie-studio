@@ -1,0 +1,19 @@
+{
+ "id": 102,
+ "name": "rain on roof NC.wav",
+ "username": "fixture-b",
+ "license": "http://creativecommons.org/licenses/by-nc/4.0/",
+ "duration": 0.5,
+ "url": "https://freesound.org/s/102/",
+ "tags": [
+  "rain",
+  "roof"
+ ],
+ "avg_rating": 4.8,
+ "num_downloads": 1200,
+ "type": "wav",
+ "filesize": 48000,
+ "previews": {
+  "preview-hq-mp3": "https://cdn.freesound.org/previews/0/102-hq.mp3"
+ }
+}
