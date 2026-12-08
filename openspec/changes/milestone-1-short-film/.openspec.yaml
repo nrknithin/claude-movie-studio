@@ -1,0 +1,4 @@
+schema: spec-driven
+created: 2026-12-08
+goal: Produce one 30-60 s short through every stage including one interrupted render and a resume (Milestone 1 scope gate)
+skip_specs: true

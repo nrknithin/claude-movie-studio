@@ -1,0 +1,120 @@
+#!/usr/bin/env node
+// Per-shot, resumable render. Each shot that is not up to date is rendered to films/<t>/render/clips/<mode>/<shot>.mp4
+// and recorded in films/<t>/production-manifest.json. Joining the clips (+ audio, titles, transitions) is tools/compose.mjs.
+//
+//   node tools/render.mjs films/<t> --draft|--final [--shots S01,S03] [--force] [--workers N] [--verify] [--debug] [--fallback] [--keep-frames]
+//
+//   draft: half size, crf 23, maxrate 4M          final: full size, crf 17, runs capture --verify first
+//   A shot is skipped when manifest clip hash == H(shot.inputs_hash, mode, size) and the clip file exists.
+//   Partial frames of an interrupted shot stay in render/frames/<mode>/<shot>/ and capture resumes them.
+//   renderer=blender shots are not rendered here: render/hero/<shot>/*.mp4 (or a PNG frame dir, encoded) is adopted if present,
+//   otherwise the shot stays `planned` and is reported (blender-build hero step).
+// The page is render/player.html opened from file:// by vendor/cinecode/capture.mjs; three.js comes from node_modules.
+import { spawnSync } from 'node:child_process';
+import { existsSync, mkdirSync, readdirSync, renameSync, rmSync } from 'node:fs';
+import { dirname, join, relative, resolve } from 'node:path';
+import { MODES, ROOT, clipHash, clipPath, defaultManifest, hashOf, heroInfo, loadManifest, manifestPath, modeSize, now, saveManifest, syncManifest, touchStage, variantOf } from './lib/manifest_lib.mjs';
+import { readFileSync } from 'node:fs';
+
+const argv = process.argv.slice(2);
+const flag = (n) => argv.includes(`--${n}`);
+const val = (n) => { const i = argv.indexOf(`--${n}`); return i >= 0 && argv[i + 1] && !argv[i + 1].startsWith('--') ? argv[i + 1] : undefined; };
+const filmArg = argv.find((a, i) => !a.startsWith('--') && !['--workers', '--shots'].includes(argv[i - 1]));
+const mode = flag('final') ? 'final' : flag('draft') ? 'draft' : null;
+if (!filmArg || !mode) {
+  console.error('usage: node tools/render.mjs films/<title> --draft|--final [--shots S01,S03] [--force] [--workers N] [--verify] [--debug] [--fallback] [--keep-frames]');
+  process.exit(2);
+}
+const filmDir = resolve(filmArg);
+if (!existsSync(join(filmDir, 'direction', 'shots.json'))) { console.error(`missing ${join(filmDir, 'direction', 'shots.json')}`); process.exit(2); }
+const log = (s) => console.log(s);
+
+// manifest: create if needed, always refresh before deciding what is stale
+let m;
+if (existsSync(manifestPath(filmDir))) m = loadManifest(filmDir);
+else { m = defaultManifest(filmDir, JSON.parse(readFileSync(join(filmDir, 'direction', 'shots.json'), 'utf8'))); log('no manifest: created'); }
+syncManifest(filmDir, m); saveManifest(filmDir, m);
+
+const [W, H] = modeSize(m, mode);
+const variant = variantOf({ debug: flag('debug'), fallback: flag('fallback') });   // folded into the clip hash: burn-in/placeholder clips are not "up to date" for a normal render
+const wanted = val('shots') ? val('shots').split(',').map((s) => s.trim()) : null;
+if (wanted) for (const id of wanted) if (!m.shots.some((s) => s.id === id)) { console.error(`unknown shot ${id}`); process.exit(2); }
+
+const player = join(ROOT, 'render', 'player.html');
+const params = new URLSearchParams({ film: relative(dirname(player), filmDir).split('\\').join('/'), w: String(W), h: String(H) });
+if (flag('debug')) params.set('debug', '1');
+if (flag('fallback')) params.set('fallback', '1');
+const capture = join(ROOT, 'vendor', 'cinecode', 'capture.mjs');
+const crf = mode === 'final' ? '17' : '23', maxrate = mode === 'final' ? '10M' : '4M';
+const run = (cmd, args, quiet) => { if (!quiet) log(`> ${cmd} ${args.join(' ')}`); return spawnSync(cmd, args, { stdio: quiet ? 'ignore' : 'inherit' }).status; };
+
+// same encode settings as capture.mjs --video (H.264, BT.709 tags), from a numbered PNG sequence
+function encodeFrames(dir, startNumber, count, out, scaleTo) {
+  const vf = (scaleTo ? `scale=${scaleTo[0]}:${scaleTo[1]}:flags=lanczos,` : '') + 'scale=out_color_matrix=bt709:out_range=tv,format=yuv420p,' +
+    'setparams=color_primaries=bt709:color_trc=bt709:colorspace=bt709:range=tv';
+  mkdirSync(dirname(out), { recursive: true });
+  const tmp = out.replace(/\.mp4$/, '.part.mp4');
+  const st = run('ffmpeg', ['-hide_banner', '-nostdin', '-loglevel', 'error', '-y', '-framerate', String(m.fps), '-start_number', String(startNumber),
+    '-i', join(dir, '%06d.png'), '-frames:v', String(count), '-vf', vf, '-c:v', 'libx264', '-preset', 'slow', '-crf', crf, '-g', String(m.fps * 2),
+    '-maxrate', maxrate, '-bufsize', maxrate.replace(/^\d+/, (n) => String(2 * n)), '-movflags', '+faststart', tmp], true);
+  if (st !== 0) { rmSync(tmp, { force: true }); return false; }
+  renameSync(tmp, out); return true;
+}
+
+function record(id, fn) {            // read-modify-write the manifest so an interrupted run keeps everything finished so far
+  const cur = loadManifest(filmDir), sh = cur.shots.find((s) => s.id === id);
+  fn(sh, cur); saveManifest(filmDir, cur);
+}
+
+let verified = false;
+const summary = { rendered: [], skipped: [], failed: [], needs_blender: [] };
+touchStage(m, 'shots', { status: 'in_progress' }); saveManifest(filmDir, m);
+
+for (const shot of m.shots) {
+  if (wanted && !wanted.includes(shot.id)) continue;
+  const clipRec = shot.clips?.[mode], clipFile = clipPath(filmDir, mode, shot.id);
+  const fresh = clipRec?.status === 'rendered' && existsSync(join(filmDir, clipRec.path)) && (shot.renderer === 'blender' || (clipRec.variant || '') === variant);
+  if (fresh && !flag('force')) { log(`[${shot.id}] skip: ${mode} clip up to date (${clipRec.path})`); summary.skipped.push(shot.id); continue; }
+
+  if (shot.renderer === 'blender') {
+    const hero = heroInfo(filmDir, shot.id);
+    if (!hero) { log(`[${shot.id}] needs blender-build hero step: no render/hero/${shot.id}/ clip or frames; left planned`); summary.needs_blender.push(shot.id); continue; }
+    let path = hero.mp4;
+    if (!path) {
+      log(`[${shot.id}] encoding ${hero.frames.length} hero frames`);
+      const first = parseInt(hero.frames[0], 10);
+      if (!Number.isFinite(first) || !encodeFrames(hero.dir, first, hero.frames.length, clipFile, [W, H])) { log(`[${shot.id}] FAILED encoding hero frames (expect %06d.png)`); summary.failed.push(shot.id); continue; }
+      path = clipFile;
+    }
+    record(shot.id, (s) => { s.clips[mode] = { path: path.replace(filmDir, '').replace(/\\/g, '/').replace(/^\/+/, ''), hash: hashOf({ i: s.inputs_hash, mode }), status: 'rendered', frames: s.end - s.start, rendered_at: now() }; s.status = 'rendered'; s.error = null; });
+    log(`[${shot.id}] adopted hero clip`); summary.rendered.push(shot.id); continue;
+  }
+
+  if ((mode === 'final' || flag('verify')) && !verified) {
+    if (run('node', [capture, '--url', player, '--params', params.toString(), '--verify']) !== 0) { console.error('determinism check failed; not rendering'); process.exit(1); }
+    verified = true;
+  }
+  const dir = join(filmDir, 'render', 'frames', mode, shot.id), n = shot.end - shot.start;
+  const have = existsSync(dir) ? readdirSync(dir).filter((f) => /^\d{6}\.png$/.test(f)).length : 0;
+  log(`[${shot.id}] render ${mode} frames ${shot.start}-${shot.end - 1} (${n} frames, ${have} already on disk)`);
+  const args = [capture, '--url', player, '--params', params.toString(), '--out', dir, '--start', String(shot.start), '--end', String(shot.end - 1), '--workers', val('workers') ?? '1'];
+  if (flag('force')) args.push('--fresh');
+  const t0 = Date.now();
+  let ok = run('node', args) === 0 && readdirSync(dir).filter((f) => /^\d{6}\.png$/.test(f)).length >= n && encodeFrames(dir, shot.start, n, clipFile, null);
+  if (!ok) {
+    log(`[${shot.id}] FAILED (frames kept for resume)`); summary.failed.push(shot.id);
+    record(shot.id, (s) => { s.status = 'failed'; s.error = `${mode} render failed ${now()}`; }); continue;
+  }
+  record(shot.id, (s, cur) => {
+    s.clips[mode] = { path: `render/clips/${mode}/${shot.id}.mp4`, hash: clipHash(s.inputs_hash, mode, cur, variant, s.dialogue_hash), variant, status: 'rendered', frames: n, rendered_at: now() };
+    s.status = 'rendered'; s.error = null;
+  });
+  if (!flag('keep-frames')) rmSync(dir, { recursive: true, force: true });
+  log(`[${shot.id}] done in ${((Date.now() - t0) / 1000).toFixed(1)} s -> render/clips/${mode}/${shot.id}.mp4`);
+  summary.rendered.push(shot.id);
+}
+
+const final = loadManifest(filmDir); syncManifest(filmDir, final); saveManifest(filmDir, final);
+log(`summary: rendered=[${summary.rendered}] skipped=[${summary.skipped}] failed=[${summary.failed}] needs_blender=[${summary.needs_blender}]`);
+log(`shots stage: ${final.stages.shots.status}. Next: node tools/compose.mjs ${filmArg} --${mode}`);
+process.exit(summary.failed.length ? 1 : 0);

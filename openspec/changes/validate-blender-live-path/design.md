@@ -1,0 +1,6 @@
+## Decisions
+
+1. **Review loop cap (spec correction).** `references/director-review.md` already caps the loop at 2 rounds and then escalates to the user. An open-ended "until it passes" loop in someone else's live Blender can run forever and burns MCP time. The spec is changed to match the cap. Alternative: keep the spec and loop forever (rejected, pending the user's confirmation).
+2. **Slid camera is an error.** Today the player's `pickTimeBase` switches to local time when the first key is about 0 while `frame_start` > 0. This hides a wrong export that would mis-time any shot whose camera is animated. Outside fallback mode the shot fails with `CAM_<id> keyed from 0, expected frame_start <n> (re-export with slide_to_zero off)`. Fallback mode keeps the tolerance and records variant `fallback`.
+3. **Live pass marker.** MEMORY line `shim-live-test: PASS 2026-MM-DD Blender 5.3.x, addon <ver>; steps 0-10 (11 optional)` replaces "shim untested live" in the `blender` line. A FAIL is recorded the same way with the failing step, and blender-build keeps refusing.
+4. **Deny rules.** `Bash(blender*)`, `Bash(*blender.exe*)`, `PowerShell(*blender*)` go in project `.claude/settings.json` `permissions.deny`. This only strengthens the existing rule, but it is a settings change, so the user approves it.

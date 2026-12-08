@@ -1,0 +1,16 @@
+{
+  "name": "claude-movie-studio",
+  "private": true,
+  "type": "module",
+  "description": "Local Claude Code film studio (do not publish)",
+  "dependencies": {
+    "three": "0.186.1"
+  },
+  "devDependencies": {
+    "@fission-ai/openspec": "2.3.0"
+  },
+  "scripts": {
+    "spec:list": "openspec list",
+    "spec:validate": "openspec validate --all --strict --no-interactive"
+  }
+}

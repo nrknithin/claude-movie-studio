@@ -1,0 +1,14 @@
+{
+  "source": "other",
+  "id": null,
+  "name": "crickets-test",
+  "author": "test",
+  "source_url": null,
+  "licence": "CC0",
+  "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+  "original_file": "audio/library/_src/crickets.wav",
+  "credit": "\"crickets-test\" by test — CC0",
+  "sha256": "e6c14824c4d3cf5e74b2f67e0e66f1ec6df5726972469d2d8bc2bae964a9dc85",
+  "downloaded": "2026-12-08T11:49:10.560Z",
+  "file": "audio/library/crickets-test.wav"
+}

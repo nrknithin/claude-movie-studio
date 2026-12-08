@@ -1,0 +1,167 @@
+#!/usr/bin/env node
+// fountain_check.mjs - lint a film project's Fountain screenplay against its registries. Zero deps.
+// Usage: node tools/fountain_check.mjs <film-project-dir> [--json] [--final]
+// Reads: screenplay/seq-*.fountain (preferred) or screenplay/<id>.fountain, story.md frontmatter,
+//        characters/*.md (name, aliases), worldbuilding/locations/*.md (name).
+// Page estimate: Fountain-style layout heuristic. Every element is wrapped (action 60 cols, dialogue 35 cols,
+//        one line for slugline/cue/parenthetical/transition) plus one blank line between elements;
+//        55 lines = 1 page, 1 page = 60 s. Notes [[..]], boneyard and title page are excluded.
+// Exit: 0 clean, 1 findings, 2 usage error. --final also flags a page count under target (over target by >20% is always flagged).
+import fs from 'node:fs';
+import path from 'node:path';
+
+const args = process.argv.slice(2);
+const flags = new Set(args.filter(a => a.startsWith('--')));
+const pos = args.filter(a => !a.startsWith('--'));
+if (pos.length !== 1 || [...flags].some(f => !['--json', '--final'].includes(f))) {
+  console.error('Usage: node tools/fountain_check.mjs <film-project-dir> [--json] [--final]');
+  process.exit(2);
+}
+const dir = path.resolve(pos[0]);
+if (!fs.existsSync(path.join(dir, 'story.md'))) {
+  console.error(`Not a story project (no story.md): ${dir}`);
+  process.exit(2);
+}
+
+function frontmatter(file) {
+  if (!fs.existsSync(file)) return {};
+  const m = fs.readFileSync(file, 'utf8').replace(/^﻿/, '').match(/^---\r?\n([\s\S]*?)\r?\n---/);
+  if (!m) return {};
+  const out = {}; let key = null;
+  for (const line of m[1].split(/\r?\n/)) {
+    let r;
+    if ((r = line.match(/^([A-Za-z0-9_-]+):\s*(.*)$/))) {
+      key = r[1]; let v = r[2].trim();
+      if (v === '') out[key] = [];
+      else if (v.startsWith('[')) out[key] = v.slice(1, -1).split(',').map(s => unq(s.trim())).filter(Boolean);
+      else out[key] = unq(v.replace(/\s+#.*$/, ''));
+    } else if ((r = line.match(/^\s+-\s+(.*)$/)) && key && Array.isArray(out[key])) out[key].push(unq(r[1].trim()));
+  }
+  return out;
+}
+function unq(s) { return s.replace(/^(["'])(.*)\1$/, '$2'); }
+function mdFiles(d) {
+  return fs.existsSync(d) ? fs.readdirSync(d).filter(f => f.endsWith('.md') && !f.startsWith('_')).map(f => path.join(d, f)) : [];
+}
+const norm = s => s.toUpperCase().replace(/[‘’]/g, "'").replace(/\s+/g, ' ').trim();
+const fromId = f => norm(path.basename(f, '.md').replace(/-/g, ' '));
+
+const story = frontmatter(path.join(dir, 'story.md'));
+const cast = new Set();
+for (const f of mdFiles(path.join(dir, 'characters'))) {
+  const fm = frontmatter(f);
+  if (fm.name) cast.add(norm(fm.name));
+  cast.add(fromId(f));
+  for (const a of [].concat(fm.aliases || [])) if (a) cast.add(norm(a));
+}
+const places = new Set();
+for (const f of mdFiles(path.join(dir, 'worldbuilding', 'locations'))) {
+  const fm = frontmatter(f);
+  if (fm.name) places.add(norm(fm.name));
+  places.add(fromId(f));
+}
+
+const spDir = path.join(dir, 'screenplay');
+let files = fs.existsSync(spDir) ? fs.readdirSync(spDir).filter(f => /^seq-.*\.fountain$/.test(f)).sort() : [];
+if (!files.length && fs.existsSync(spDir)) files = fs.readdirSync(spDir).filter(f => f.endsWith('.fountain')).sort();
+if (!files.length) {
+  console.error(`No screenplay/*.fountain files in ${dir}`);
+  process.exit(2);
+}
+
+const TIMES = ['DAY', 'NIGHT', 'DAWN', 'DUSK', 'MORNING', 'AFTERNOON', 'EVENING', 'SUNRISE', 'SUNSET', 'CONTINUOUS', 'LATER', 'MOMENTS LATER', 'SAME', 'SAME TIME', 'DAYBREAK', 'MIDNIGHT'];
+const HEAD_START = /^(INT\.?\/EXT|EXT\.?\/INT|INT|EXT|EST|I\/E)(\.|\s|$)/i;
+const HEAD_STRICT = /^(INT\.\/EXT\.|EXT\.\/INT\.|INT\.\/EXT|INT\/EXT|I\/E|INT\.|EXT\.|EST\.) (.+)$/;
+const TRANSITION = /^(?:[A-Z ]+ TO:|FADE (?:IN|OUT)\.?|FADE TO BLACK\.?|THE END\.?|FADE IN:)$/;
+const wrap = (text, w) => Math.max(1, Math.ceil(text.length / w));
+
+const findings = []; const scenes = []; let totalLines = 0;
+const add = (type, file, line, msg) => findings.push({ type, file, line, message: msg });
+
+for (const file of files) {
+  let text = fs.readFileSync(path.join(spDir, file), 'utf8').replace(/^﻿/, '');
+  text = text.replace(/\/\*[\s\S]*?\*\//g, m => m.replace(/[^\n]/g, ''));
+  text = text.replace(/\[\[[\s\S]*?\]\]/g, m => m.replace(/[^\n]/g, ''));
+  const lines = text.split(/\r?\n/);
+  let i = 0;
+  // title page: leading "Key: value" block
+  if (/^(Title|Credit|Author|Authors|Source|Draft date|Date|Contact|Copyright|Notes):/i.test(lines[0] || "")) { while (i < lines.length && lines[i].trim() !== '') i++; }
+  let cur = null; let inDialogue = false; let prevBlank = true;
+  const startScene = (slug, n) => { cur = { n: scenes.length + 1, file, line: n, slugline: slug, chars: new Set(), lines: 1 }; scenes.push(cur); totalLines += 2; };
+  for (; i < lines.length; i++) {
+    const raw = lines[i]; const t = raw.trim(); const ln = i + 1;
+    if (t === '') { prevBlank = true; inDialogue = false; continue; }
+    const wasBlank = prevBlank; prevBlank = false;
+    if (/^(#+\s|=\s|~)/.test(t) || /^={3,}$/.test(t)) continue; // sections, synopses, lyrics, page break
+    const forced = t.startsWith('.') && !t.startsWith('..');
+    const isHead = forced || (wasBlank && HEAD_START.test(t));
+    if (isHead) {
+      inDialogue = false;
+      const slug = (forced ? t.slice(1) : t).replace(/\s*#[^#]+#\s*$/, '').trim();
+      startScene(slug, ln);
+      const m = slug.match(HEAD_STRICT);
+      if (!m || slug !== slug.toUpperCase().replace(/\s+/g, ' ')) {
+        add('malformed-slugline', file, ln, `Malformed slugline "${slug}" (expected e.g. INT. LOCATION - DAY, upper case)`);
+        if (!m) continue;
+      }
+      const body = (m ? m[2] : slug).trim();
+      const parts = body.split(/\s+-\s+/).map(s => s.trim()).filter(Boolean);
+      let time = null;
+      if (parts.length > 1 && TIMES.some(x => parts[parts.length - 1] === x || parts[parts.length - 1].startsWith(x + ' ') )) time = parts.pop();
+      else if (parts.length === 1 && /(?:\s-\s*)$/.test(body)) { /* trailing dash, no time */ }
+      if (!time) add('missing-time', file, ln, `Scene has no DAY/NIGHT (or other time) in slugline "${slug}"`);
+      else if (!/(DAY|NIGHT|DAWN|DUSK|MORNING|AFTERNOON|EVENING|SUNRISE|SUNSET|DAYBREAK|MIDNIGHT)/.test(time) && parts.length) { /* CONTINUOUS/LATER ok */ }
+      cur.time = time;
+      const loc = norm(parts[0] || '');
+      cur.location = loc;
+      if (!loc || !(places.has(loc) || [...places].some(p => loc === p || loc.startsWith(p + ', ')))) {
+        add('unknown-location', file, ln, `Location "${parts[0] || ''}" is not in worldbuilding/locations (slugline "${slug}")`);
+      }
+      continue;
+    }
+    // transitions
+    if (TRANSITION.test(t) || (t.startsWith(">") && !t.endsWith("<"))) { if (cur) { totalLines += 2; cur.lines += 2; } continue; }
+    if (!cur) { startScene("(before first slugline)", ln); cur.location = ""; }
+    // character cue: all caps, preceded by blank, followed by text line
+    const nextLine = (lines[i + 1] || '').trim();
+    const isCue = !inDialogue && wasBlank && nextLine !== '' && (t.startsWith('@') || (t === t.toUpperCase() && /[A-Z]/.test(t) && !/^[!>]/.test(t)));
+    if (isCue) {
+      let name = t.replace(/^@/, '').replace(/\s*\^$/, '');
+      name = name.replace(/\s*\([^)]*\)/g, '').trim(); // (V.O.) (O.S.) (CONT'D) etc.
+      const key = norm(name);
+      cur.chars.add(name);
+      if (!cast.has(key)) add('unknown-character', file, ln, `Cue "${name}" is not in the characters registry`);
+      inDialogue = true; totalLines += 1; cur.lines += 1; continue;
+    }
+    if (inDialogue) {
+      const isParen = /^\(.*\)$/.test(t);
+      const n = isParen ? 1 : wrap(t, 35);
+      totalLines += n; cur.lines += n;
+      if (!isParen) { totalLines += 0; }
+      continue;
+    }
+    // action
+    const n = wrap(t.replace(/^!/, ''), 60);
+    totalLines += n; cur.lines += n;
+    if (wasBlank) { totalLines += 1; cur.lines += 1; }
+  }
+}
+
+const pages = Math.round((totalLines / 55) * 10) / 10;
+const target = Number(story['target-pages']) || null;
+if (target) {
+  if (pages > target * 1.2) add('page-count', '', 0, `Estimated ${pages} pages is more than 20% over target-pages ${target}`);
+  else if (flags.has('--final') && pages < target * 0.8) add('page-count', '', 0, `Estimated ${pages} pages is more than 20% under target-pages ${target}`);
+}
+const rows = scenes.map(s => ({ scene: s.n, file: s.file, line: s.line, slugline: s.slugline, characters: [...s.chars], seconds: Math.round(s.lines / 55 * 60) }));
+const report = { project: dir, format: story['screenplay-format'] || null, targetPages: target, estimatedPages: pages, estimatedMinutes: Math.round(pages), method: '55 lines/page, action wrapped at 60 cols, dialogue at 35; 1 page = 60 s', files, findings, scenes: rows };
+
+if (flags.has('--json')) console.log(JSON.stringify(report, null, 2));
+else {
+  console.log(`Project: ${dir}\nFiles: ${files.join(', ')}\nEstimated pages: ${pages}${target ? ` (target ${target})` : ''}  ~${Math.round(pages)} min`);
+  console.log('\n#  | Slugline | Characters | ~sec');
+  for (const r of rows) console.log(`${String(r.scene).padEnd(2)} | ${r.slugline} | ${r.characters.join(', ') || '-'} | ${r.seconds}`);
+  console.log(findings.length ? `\n${findings.length} finding(s):` : '\nNo findings.');
+  for (const f of findings) console.log(`  [${f.type}] ${f.file}${f.line ? ':' + f.line : ''} ${f.message}`);
+}
+process.exit(findings.length ? 1 : 0);

@@ -1,0 +1,6 @@
+{
+  "sets": {
+    "kitchen": { "location": "Kitchen", "description": "Small night kitchen, one table.", "props": ["Kettle"], "characters": ["Mara", "Odd"], "shots": ["S01", "S02"] },
+    "yard": { "location": "Yard", "description": "Back yard at dawn, gate and bicycle.", "props": ["Bicycle", "Gate"], "characters": ["Mara"], "shots": ["S03"] }
+  }
+}

@@ -1,0 +1,93 @@
+#!/usr/bin/env node
+// Validates the project's EXTENDED shots.json fields (the cinecode fields are checked by
+// vendor/cinecode/validate_shots.py, which ignores unknown keys). Zero dependencies.
+//
+//   node tools/validate_shots_ext.mjs films/<title>/direction/shots.json [--sets films/<title>/direction/sets.json]
+//
+// Per shot:   scene {number, slugline}, set (slug), camera_object "CAM_<id>", characters[], props[],
+//             dialogue[{cue, line, start, end}]  (start/end = global frames inside the shot)
+// Cross-check (if sets.json sits next to shots.json or --sets is given): every shot's set exists in sets.json and
+//             sets.json[set].shots lists exactly the shots that use it.
+// Exit 1 on errors; warnings do not fail.
+import { existsSync, readFileSync } from 'node:fs';
+import { dirname, join, resolve } from 'node:path';
+
+const argv = process.argv.slice(2);
+const file = argv.find((a) => !a.startsWith('--'));
+if (!file) { console.error('usage: node tools/validate_shots_ext.mjs shots.json [--sets sets.json]'); process.exit(2); }
+const si = argv.indexOf('--sets');
+const setsFile = si >= 0 ? argv[si + 1] : join(dirname(resolve(file)), 'sets.json');
+
+const errors = [], warnings = [];
+const err = (m) => errors.push(m), warn = (m) => warnings.push(m);
+const SLUG = /^[a-z0-9][a-z0-9_-]*$/;
+const MAX_WPS = 3.4;   // words per second of spoken dialogue (about 200 wpm is the hard ceiling; 150-170 is natural)
+
+let film;
+try { film = JSON.parse(readFileSync(file, 'utf8')); } catch (e) { console.error(`FAILED: ${file}: ${e.message}`); process.exit(1); }
+const fps = Number(film.fps) || 24;
+const shots = Array.isArray(film.shots) ? film.shots : [];
+if (!shots.length) err('no shots');
+
+const strList = (v) => Array.isArray(v) && v.every((x) => typeof x === 'string' && x.trim());
+let lastScene = 0, nDialogue = 0;
+const bySet = new Map();
+for (const s of shots) {
+  const id = s.id ?? '?';
+  if (!/^[A-Za-z0-9_]+$/.test(String(id))) err(`${id}: id must be letters, digits, underscore (it becomes the Blender camera name CAM_<id>)`);
+  const sc = s.scene;
+  if (!sc || typeof sc !== 'object' || !Number.isInteger(sc.number) || sc.number < 1 || typeof sc.slugline !== 'string' || !sc.slugline.trim()) {
+    err(`${id}: 'scene' must be {number: <int >= 1>, slugline: "INT. PLACE - TIME"}`);
+  } else {
+    if (sc.number < lastScene) warn(`${id}: scene ${sc.number} comes after scene ${lastScene}; shots normally follow the screenplay order`);
+    lastScene = Math.max(lastScene, sc.number);
+    if (!/^(INT|EXT|INT\.?\/EXT|EXT\.?\/INT|I\/E)[. ]/i.test(sc.slugline)) warn(`${id}: slugline "${sc.slugline}" does not start with INT./EXT.`);
+  }
+  if (typeof s.set !== 'string' || !SLUG.test(s.set)) err(`${id}: 'set' must be a lowercase slug (the .glb name): ${JSON.stringify(s.set)}`);
+  else { if (!bySet.has(s.set)) bySet.set(s.set, []); bySet.get(s.set).push(id); }
+  if (s.camera_object !== `CAM_${id}`) err(`${id}: 'camera_object' must be "CAM_${id}", got ${JSON.stringify(s.camera_object)}`);
+  if (!strList(s.characters ?? [])) err(`${id}: 'characters' must be a list of names`);
+  else if (s.characters === undefined) err(`${id}: missing 'characters' (use [] for none)`);
+  if (!strList(s.props ?? [])) err(`${id}: 'props' must be a list of names`);
+  else if (s.props === undefined) err(`${id}: missing 'props' (use [] for none)`);
+
+  if (!Array.isArray(s.dialogue)) { err(`${id}: 'dialogue' must be a list (use [] for none)`); continue; }
+  let prevEnd = s.start;
+  for (const [i, d] of s.dialogue.entries()) {
+    nDialogue++;
+    const w = `${id} dialogue[${i}]`;
+    if (typeof d.cue !== 'string' || !d.cue.trim()) err(`${w}: 'cue' (speaker) missing`);
+    else if (Array.isArray(s.characters) && !s.characters.some((c) => c.toLowerCase() === d.cue.replace(/\s*\(.*\)$/, '').trim().toLowerCase())) {
+      warn(`${w}: speaker "${d.cue}" is not in this shot's characters[] (off-screen voice? then add "(O.S.)" or "(V.O.)" to the cue)`);
+    }
+    if (typeof d.line !== 'string' || !d.line.trim()) { err(`${w}: 'line' missing`); continue; }
+    if (!Number.isInteger(d.start) || !Number.isInteger(d.end) || d.end <= d.start) { err(`${w}: start/end must be integer frames with end > start`); continue; }
+    if (d.start < s.start || d.end > s.end) err(`${w}: frames ${d.start}-${d.end} fall outside the shot (${s.start}-${s.end})`);
+    if (d.start < prevEnd) err(`${w}: starts at ${d.start} before the previous line ends (${prevEnd})`);
+    prevEnd = d.end;
+    const words = d.line.trim().split(/\s+/).length, secs = (d.end - d.start) / fps;
+    if (words / secs > MAX_WPS) warn(`${w}: ${words} words in ${secs.toFixed(2)} s (${(words / secs).toFixed(1)} words/s) is too fast to read aloud; allow ~${(words / 2.8).toFixed(1)} s`);
+  }
+}
+
+if (existsSync(setsFile)) {
+  let sets;
+  try { sets = JSON.parse(readFileSync(setsFile, 'utf8')); } catch (e) { err(`${setsFile}: ${e.message}`); }
+  if (sets) {
+    const table = sets.sets ?? sets;
+    for (const [name, ids] of bySet) {
+      const e = table[name];
+      if (!e) { err(`sets.json has no entry for set "${name}" (used by ${ids.join(', ')})`); continue; }
+      for (const k of ['location', 'description', 'props', 'characters', 'shots']) if (!(k in e)) err(`sets.json "${name}": missing '${k}'`);
+      const a = [...(e.shots ?? [])].sort().join(','), b = [...ids].sort().join(',');
+      if (a !== b) err(`sets.json "${name}".shots (${a}) differs from the shots that use it (${b})`);
+    }
+    for (const name of Object.keys(table)) if (!bySet.has(name)) warn(`sets.json lists "${name}" but no shot uses it`);
+  }
+} else warn(`no sets.json at ${setsFile} (the Blender stage needs it)`);
+
+console.log(`${film.title ?? '?'}: ${shots.length} shots, ${bySet.size} sets, ${nDialogue} dialogue lines (extended fields)`);
+for (const w of warnings) console.log(`WARNING  ${w}`);
+for (const e of errors) console.log(`ERROR    ${e}`);
+console.log(`${errors.length} error(s), ${warnings.length} warning(s)`);
+process.exit(errors.length ? 1 : 0);

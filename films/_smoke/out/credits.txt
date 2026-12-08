@@ -1,0 +1,19 @@
+_SMOKE
+
+A Claude Movie Studio production
+
+CAST
+
+MARA — voice: Kore (Gemini TTS)
+
+SOUND
+
+"crickets-test" by test — CC0
+"click-test" by test — CC0
+
+MADE WITH
+
+cinecode (MIT) — Sarp Yıldız
+escapement (MIT) — Leon Lin
+three.js (MIT)
+FFmpeg

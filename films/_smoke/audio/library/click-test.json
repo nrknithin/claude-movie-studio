@@ -1,0 +1,14 @@
+{
+  "source": "other",
+  "id": null,
+  "name": "click-test",
+  "author": "test",
+  "source_url": null,
+  "licence": "CC0",
+  "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+  "original_file": "audio/library/_src/click.wav",
+  "credit": "\"click-test\" by test — CC0",
+  "sha256": "0c63bb955333efe08bf41e7c706d7e96dc08bbd38d29dbf442a2e74fcfe604bf",
+  "downloaded": "2026-12-08T11:49:10.696Z",
+  "file": "audio/library/click-test.wav"
+}

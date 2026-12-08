@@ -1,0 +1,46 @@
+{
+  "title": "_smoke",
+  "version": 1,
+  "fps": 24,
+  "width": 640,
+  "height": 360,
+  "duration_frames": 144,
+  "seed": 7,
+  "look": "smoke-neutral",
+  "look_params": { "tone_mapping": "AgX", "exposure": 1.0, "contrast": 1.08, "saturation": 1.05, "vignette": 0.3, "grain": 0.01, "background": "#1b2230" },
+  "shots": [
+    {
+      "id": "S01", "start": 0, "end": 48,
+      "scene": { "number": 1, "slugline": "INT. KITCHEN - NIGHT" }, "set": "kitchen", "camera_object": "CAM_S01",
+      "characters": ["Mara", "Odd"], "props": ["Kettle"],
+      "dialogue": [{ "cue": "Mara", "line": "You are late.", "start": 12, "end": 36 }],
+      "location": "Kitchen", "description": "Wide on two figures at a table, the camera already drifting in.",
+      "action": "Mara sets the kettle down hard.",
+      "reads": [{ "t": [0, 1], "read": "two people, one kettle" }, { "t": [1, 2], "read": "tension" }],
+      "camera": { "size": "WS", "angle": "eye", "lens_mm": 28, "move": { "line": "dolly in, 2 s, slow ease-out, toward the table", "type": "dolly-in", "speed": "slow", "moving_at_start": true } },
+      "hook": "motion from frame 1: steam from the kettle", "action_from_frame_1": true, "transition": "cut", "status": "planned", "vo": "", "text_on_screen": []
+    },
+    {
+      "id": "S02", "start": 48, "end": 96,
+      "scene": { "number": 1, "slugline": "INT. KITCHEN - NIGHT" }, "set": "kitchen", "camera_object": "CAM_S02",
+      "characters": ["Odd"], "props": [],
+      "dialogue": [],
+      "location": "Kitchen", "description": "Close on Odd, looking away.",
+      "action": "Odd turns his cup a quarter turn.",
+      "reads": [{ "t": [0, 2], "read": "he will not answer" }],
+      "camera": { "size": "CU", "angle": "low", "lens_mm": 85, "move": { "line": "orbit, 2 s, slow linear, around Odd", "type": "orbit", "speed": "slow", "moving_at_start": true } },
+      "transition": "cut", "status": "planned", "vo": "", "text_on_screen": []
+    },
+    {
+      "id": "S03", "start": 96, "end": 144,
+      "scene": { "number": 2, "slugline": "EXT. YARD - DAWN" }, "set": "yard", "camera_object": "CAM_S03",
+      "characters": ["Mara"], "props": ["Bicycle", "Gate"],
+      "dialogue": [],
+      "location": "Yard", "description": "Mara walks out past a bicycle.",
+      "action": "Mara walks to the gate.",
+      "reads": [{ "t": [0, 2], "read": "morning, she leaves" }],
+      "camera": { "size": "MS", "angle": "high", "lens_mm": 40, "move": { "line": "tracking, 2 s, medium linear, with Mara", "type": "tracking", "speed": "medium", "moving_at_start": true } },
+      "transition": "cut", "status": "planned", "vo": "", "text_on_screen": []
+    }
+  ]
+}

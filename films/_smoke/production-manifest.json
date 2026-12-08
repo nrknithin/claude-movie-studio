@@ -1,0 +1,395 @@
+{
+  "version": 1,
+  "title": "_smoke",
+  "format": "short",
+  "fps": 24,
+  "width": 640,
+  "height": 360,
+  "created": "2026-12-08T11:42:17.829Z",
+  "updated": "2026-12-08T12:06:44.802Z",
+  "stages": {
+    "plot": {
+      "status": "todo",
+      "updated": "2026-12-08T11:42:17.828Z",
+      "outputs": [],
+      "note": ""
+    },
+    "screenplay": {
+      "status": "todo",
+      "updated": "2026-12-08T11:42:17.829Z",
+      "outputs": [],
+      "note": ""
+    },
+    "preproduction": {
+      "status": "done",
+      "updated": "2026-12-08T11:42:17.833Z",
+      "outputs": [
+        "direction/sets.json"
+      ],
+      "note": ""
+    },
+    "shots": {
+      "status": "done",
+      "updated": "2026-12-08T12:06:44.198Z",
+      "outputs": [
+        "direction/shots.json"
+      ],
+      "note": ""
+    },
+    "voices": {
+      "status": "todo",
+      "updated": "2026-12-08T11:42:17.829Z",
+      "outputs": [],
+      "note": ""
+    },
+    "sound": {
+      "status": "done",
+      "updated": "2026-12-08T12:05:01.617Z",
+      "outputs": [
+        "audio/mix.wav",
+        "audio/sound-plan.md"
+      ],
+      "note": "mix 18.40 s, 3 cues (1 dialogue, 1 ambience, 1 sfx, 0 music), target -14 LUFS / -1 dBTP"
+    },
+    "edit": {
+      "status": "done",
+      "updated": "2026-12-08T12:06:44.802Z",
+      "outputs": [
+        "out/_smoke-draft.mp4"
+      ],
+      "note": "draft composed 2026-12-08T12:06:44.801Z (442 frames, mix audio/mix.wav)"
+    },
+    "final": {
+      "status": "todo",
+      "updated": "2026-12-08T11:42:17.829Z",
+      "outputs": [],
+      "note": ""
+    }
+  },
+  "reviews": {
+    "plot": {
+      "status": "pending",
+      "date": "2026-12-08",
+      "note": ""
+    },
+    "screenplay": {
+      "status": "pending",
+      "date": null,
+      "note": ""
+    },
+    "director": {
+      "status": "pending",
+      "date": null,
+      "note": ""
+    },
+    "final_cut": {
+      "status": "pending",
+      "date": null,
+      "note": ""
+    }
+  },
+  "story": {
+    "story_md": "story.md",
+    "screenplay": null,
+    "plot_check": null
+  },
+  "scenes": [
+    {
+      "number": 1,
+      "slugline": "INT. KITCHEN - NIGHT",
+      "set": "kitchen",
+      "time_of_day": "night",
+      "renderer": "three",
+      "assets": [
+        "Kettle"
+      ],
+      "characters": [
+        "Mara",
+        "Odd"
+      ],
+      "status": "planned"
+    },
+    {
+      "number": 2,
+      "slugline": "EXT. YARD - DAWN",
+      "set": "yard",
+      "time_of_day": "dawn",
+      "renderer": "three",
+      "assets": [
+        "Bicycle",
+        "Gate"
+      ],
+      "characters": [
+        "Mara"
+      ],
+      "status": "planned"
+    }
+  ],
+  "direction": {
+    "director_card": null,
+    "shots_json": "direction/shots.json",
+    "sets_json": "direction/sets.json"
+  },
+  "sets": {
+    "kitchen": {
+      "blend": null,
+      "glb": null,
+      "status": "planned",
+      "hash": null
+    },
+    "yard": {
+      "blend": null,
+      "glb": null,
+      "status": "planned",
+      "hash": null
+    }
+  },
+  "shots": [
+    {
+      "id": "S01",
+      "scene": 1,
+      "slugline": "INT. KITCHEN - NIGHT",
+      "set": "kitchen",
+      "start": 0,
+      "end": 48,
+      "renderer": "three",
+      "renderer_scene": "three",
+      "status": "rendered",
+      "inputs_hash": "7a423649e36e306b",
+      "dialogue_hash": "2814bca70a6fd8af",
+      "clips": {
+        "draft": {
+          "path": "render/clips/draft/S01.mp4",
+          "hash": "529e4e8bc5bc60e7",
+          "variant": "",
+          "status": "rendered",
+          "frames": 48,
+          "rendered_at": "2026-12-08T12:04:51.193Z"
+        }
+      },
+      "error": null
+    },
+    {
+      "id": "S02",
+      "scene": 1,
+      "slugline": "INT. KITCHEN - NIGHT",
+      "set": "kitchen",
+      "start": 48,
+      "end": 96,
+      "renderer": "three",
+      "renderer_scene": "three",
+      "status": "rendered",
+      "inputs_hash": "7663daa21e9aac20",
+      "dialogue_hash": "4f53cda18c2baa0c",
+      "clips": {
+        "draft": {
+          "path": "render/clips/draft/S02.mp4",
+          "hash": "4727d0ca4fdf71a0",
+          "variant": "",
+          "status": "rendered",
+          "frames": 48,
+          "rendered_at": "2026-12-08T12:04:53.391Z"
+        }
+      },
+      "error": null
+    },
+    {
+      "id": "S03",
+      "scene": 2,
+      "slugline": "EXT. YARD - DAWN",
+      "set": "yard",
+      "start": 96,
+      "end": 144,
+      "renderer": "three",
+      "renderer_scene": "three",
+      "status": "rendered",
+      "inputs_hash": "94157bb877ff8c7f",
+      "dialogue_hash": "4f53cda18c2baa0c",
+      "clips": {
+        "draft": {
+          "path": "render/clips/draft/S03.mp4",
+          "hash": "f6e3433f024f3418",
+          "variant": "",
+          "status": "rendered",
+          "frames": 48,
+          "rendered_at": "2026-12-08T12:04:55.736Z"
+        }
+      },
+      "error": null
+    }
+  ],
+  "cast_voices": {
+    "Mara": {
+      "voice": "Kore"
+    }
+  },
+  "audio": {
+    "dialogue": [
+      {
+        "shot": "S01",
+        "cue": "Mara",
+        "line": "You are late.",
+        "voice": "Kore",
+        "file": "audio/dialogue/S01_01_Mara.wav",
+        "start": 0.5,
+        "status": "ok",
+        "dur": 1.5,
+        "end": 1.5
+      }
+    ],
+    "ambience": [
+      {
+        "file": "audio/library/crickets-test.wav",
+        "scene": 1,
+        "label": "room tone",
+        "query": "room tone indoor quiet",
+        "volume": 0.35,
+        "status": "done",
+        "source_url": null,
+        "licence": "CC0",
+        "source": "other",
+        "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "credit": "\"crickets-test\" by test — CC0"
+      },
+      {
+        "file": null,
+        "scene": 1,
+        "label": "fridge hum",
+        "query": "refrigerator hum",
+        "volume": 0.25,
+        "status": "needed",
+        "source_url": null,
+        "licence": null
+      },
+      {
+        "file": null,
+        "scene": 2,
+        "label": "light wind",
+        "query": "light wind outdoors",
+        "volume": 0.3,
+        "status": "needed",
+        "source_url": null,
+        "licence": null
+      },
+      {
+        "file": null,
+        "scene": 2,
+        "label": "dawn birds",
+        "query": "dawn chorus birds",
+        "volume": 0.4,
+        "status": "needed",
+        "source_url": null,
+        "licence": null
+      }
+    ],
+    "sfx": [
+      {
+        "file": "audio/library/click-test.wav",
+        "shot": "S01",
+        "start": 0,
+        "label": "kettle",
+        "query": "kettle set down metal",
+        "volume": 0.8,
+        "status": "done",
+        "source_url": null,
+        "licence": "CC0",
+        "source": "other",
+        "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "credit": "\"click-test\" by test — CC0"
+      },
+      {
+        "file": null,
+        "shot": "S02",
+        "start": 0,
+        "label": "glass/cup",
+        "query": "cup set down ceramic",
+        "volume": 0.7,
+        "status": "needed",
+        "source_url": null,
+        "licence": null
+      },
+      {
+        "file": null,
+        "shot": "S03",
+        "start": 0,
+        "label": "gate",
+        "query": "metal gate creak",
+        "volume": 0.8,
+        "status": "needed",
+        "source_url": null,
+        "licence": null
+      },
+      {
+        "file": null,
+        "shot": "S03",
+        "start": 0,
+        "label": "footsteps",
+        "query": "footsteps on floor",
+        "volume": 0.6,
+        "status": "needed",
+        "source_url": null,
+        "licence": null
+      },
+      {
+        "file": null,
+        "shot": "S03",
+        "start": 0,
+        "label": "bicycle",
+        "query": "bicycle bell wheel",
+        "volume": 0.6,
+        "status": "needed",
+        "source_url": null,
+        "licence": null
+      }
+    ],
+    "music": [],
+    "mix": "audio/mix.wav",
+    "status": "done",
+    "mix_hash": "6db0f8b62be6408b"
+  },
+  "timeline": {
+    "compositor": "hyperframes",
+    "items": [
+      {
+        "shot": "S01",
+        "in": 0,
+        "out": 48,
+        "transition": {
+          "type": "cut",
+          "frames": 0
+        }
+      },
+      {
+        "shot": "S02",
+        "in": 0,
+        "out": 48,
+        "transition": {
+          "type": "dissolve",
+          "frames": 24
+        }
+      },
+      {
+        "shot": "S03",
+        "in": 0,
+        "out": 48,
+        "transition": {
+          "type": "cut",
+          "frames": 0
+        }
+      }
+    ],
+    "titles": [
+      {
+        "text": "SMOKE TEST: Title",
+        "dur": 2,
+        "at": "start",
+        "style": {}
+      }
+    ],
+    "audio_tracks": []
+  },
+  "outputs": {
+    "draft": "out/_smoke-draft.mp4",
+    "final": null
+  }
+}

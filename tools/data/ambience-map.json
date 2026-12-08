@@ -1,0 +1,40 @@
+{
+  "_doc": "Editable mapping for tools/sound_plan.mjs. locations: first entries whose `match` words appear in the slugline/location/set and whose `ie` (INT|EXT|any) fits supply beds. time_of_day: beds added for EXT (and `any`) scenes. default: used when nothing matched. Each bed: {label, query, volume 0..1}. sfx: keywords found in shot `sound` / action / description text -> {label, query, volume}.",
+  "max_beds_per_scene": 3,
+  "max_sfx_per_shot": 3,
+  "locations": [
+    { "match": ["kitchen"], "ie": "INT", "beds": [{ "label": "room tone", "query": "room tone indoor quiet", "volume": 0.35 }, { "label": "fridge hum", "query": "refrigerator hum", "volume": 0.25 }] },
+    { "match": ["bedroom", "apartment", "living room", "house", "hall", "study", "office"], "ie": "INT", "beds": [{ "label": "room tone", "query": "room tone indoor quiet", "volume": 0.35 }] },
+    { "match": ["car", "truck", "van"], "ie": "INT", "beds": [{ "label": "car interior engine", "query": "car interior engine idle", "volume": 0.4 }] },
+    { "match": ["bar", "pub", "cafe", "restaurant", "diner"], "ie": "INT", "beds": [{ "label": "crowd murmur", "query": "restaurant crowd murmur walla", "volume": 0.4 }] },
+    { "match": ["street", "city", "alley", "road"], "ie": "EXT", "beds": [{ "label": "city traffic", "query": "distant city traffic ambience", "volume": 0.4 }] },
+    { "match": ["forest", "woods", "trail"], "ie": "EXT", "beds": [{ "label": "forest air", "query": "forest ambience wind leaves", "volume": 0.4 }] },
+    { "match": ["beach", "shore", "sea", "harbor", "harbour"], "ie": "EXT", "beds": [{ "label": "waves", "query": "ocean waves shore", "volume": 0.5 }] },
+    { "match": ["rural", "farm", "field", "yard", "garden", "barn"], "ie": "EXT", "beds": [{ "label": "light wind", "query": "light wind outdoors", "volume": 0.3 }] }
+  ],
+  "time_of_day": {
+    "night": { "ie": "EXT", "beds": [{ "label": "crickets", "query": "crickets night", "volume": 0.35 }, { "label": "distant dog", "query": "distant dog barking night", "volume": 0.2 }, { "label": "light wind", "query": "light wind night", "volume": 0.25 }] },
+    "dawn": { "ie": "EXT", "beds": [{ "label": "dawn birds", "query": "dawn chorus birds", "volume": 0.4 }, { "label": "light wind", "query": "light wind outdoors", "volume": 0.25 }] },
+    "morning": { "ie": "EXT", "beds": [{ "label": "birds", "query": "birds morning ambience", "volume": 0.4 }] },
+    "day": { "ie": "EXT", "beds": [{ "label": "birds", "query": "birds day ambience", "volume": 0.35 }, { "label": "light wind", "query": "light wind outdoors", "volume": 0.25 }] },
+    "dusk": { "ie": "EXT", "beds": [{ "label": "evening crickets", "query": "evening crickets dusk", "volume": 0.3 }, { "label": "light wind", "query": "light wind outdoors", "volume": 0.25 }] }
+  },
+  "default": {
+    "INT": [{ "label": "room tone", "query": "room tone indoor quiet", "volume": 0.35 }],
+    "EXT": [{ "label": "outdoor air", "query": "outdoor ambience quiet", "volume": 0.3 }]
+  },
+  "sfx": [
+    { "match": ["kettle"], "label": "kettle", "query": "kettle set down metal", "volume": 0.8 },
+    { "match": ["door"], "label": "door", "query": "door open close wooden", "volume": 0.8 },
+    { "match": ["gate"], "label": "gate", "query": "metal gate creak", "volume": 0.8 },
+    { "match": ["footstep", "walks", "steps", "runs"], "label": "footsteps", "query": "footsteps on floor", "volume": 0.6 },
+    { "match": ["bicycle", "bike"], "label": "bicycle", "query": "bicycle bell wheel", "volume": 0.6 },
+    { "match": ["phone", "rings"], "label": "phone", "query": "phone ring", "volume": 0.7 },
+    { "match": ["glass", "cup", "mug"], "label": "glass/cup", "query": "cup set down ceramic", "volume": 0.7 },
+    { "match": ["knock"], "label": "knock", "query": "knock on door", "volume": 0.8 },
+    { "match": ["car"], "label": "car", "query": "car door close", "volume": 0.7 },
+    { "match": ["rain"], "label": "rain", "query": "rain on window", "volume": 0.5 },
+    { "match": ["gun", "shot fired"], "label": "gunshot", "query": "gunshot single distant", "volume": 0.8 },
+    { "match": ["chair"], "label": "chair", "query": "chair scrape wooden floor", "volume": 0.7 }
+  ]
+}

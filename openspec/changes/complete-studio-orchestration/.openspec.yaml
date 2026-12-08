@@ -1,0 +1,4 @@
+schema: spec-driven
+created: 2026-12-08
+goal: Bring the studio skill and /film command into conformance with studio-orchestration (no requirement text changes)
+skip_specs: true

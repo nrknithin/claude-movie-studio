@@ -1,0 +1,119 @@
+---
+name: blender-build
+description: This skill should be used when the film pipeline reaches the Blender-build step of the shots stage ("build the sets", "blender build", "make the .glb", "block the shots in Blender", "export the set", "hero shot in EEVEE"), i.e. after direction/shots.json and direction/sets.json exist. It builds one Blender scene per set in the user's LIVE Blender through the Blender MCP, keys one camera CAM_<shotid> per shot, reviews stills, bakes materials and exports films/<title>/export/<set>.glb for the three.js player. NOT for writing the screenplay or shot list (cine-direction) or for rendering the MP4 (player stage).
+---
+
+# Blender build (shots stage)
+
+Input: `films/<title>/direction/shots.json`, `films/<title>/direction/sets.json`, `films/<title>/direction/director-card.md`.
+Output per set: `films/<title>/blender/<set>.blend`, `films/<title>/export/<set>.glb`, notes in
+`films/<title>/blender/build-log.md`. Optional: EEVEE hero frames in `films/<title>/render/hero/<shot>/`.
+
+## Hard rules (read first)
+
+- **Live Blender only, through the Blender MCP** (`execute_blender_code`, `look`, `get_scene_info`, ...).
+  Never `blender -b`, never launch blender.exe from a shell or subprocess, never run Python from the shell that
+  touches `bpy` or the vendored files (no py_compile/ast either). Subagents follow the same rule.
+- **Never call `common.reset()`** (it runs `read_factory_settings` and wipes the user's open file), nor
+  `finish()` / `arg()`. Use `S.new_set()`; it only creates or clears its own scene `SET_<set>`.
+- **Never call `desk_more.install_lock_fix()`**, never import or exec `vendor/escapement/reference-shots/*`
+  (they call `reset()` at import). Read them as recipes only.
+- **Avoid `tbillow` / `m_cloud_deck3` heavy clouds** unless the user asks: they froze the upstream GPU.
+- Never discard unsaved work: `S.open_set_file()` refuses if the open file is dirty; then ask the user.
+- `generate_3d` may cost the user money/credits: only with the user's go-ahead (see Characters).
+- Vendored `lib/` is unchanged upstream code: do not edit it. Fix things in your snippet or report them.
+
+## The import snippet (start of every `execute_blender_code`)
+
+```python
+import sys, importlib
+ESC = r"D:\claude-movie-studio\vendor\escapement"
+if ESC not in sys.path: sys.path.insert(0, ESC)
+import studio_live as S; importlib.reload(S)
+C = S.C                       # escapement common: prim, light, camera, NB, mat_* ...
+FILM = r"D:\claude-movie-studio\films\<title>"
+SET = "<set>"
+```
+
+Then do the work inside `with S.in_set(SET) as (sc, coll):` so escapement builders (which use
+`bpy.context.scene`) land in the set scene and `coll`. Work in small steps; print what you need.
+Shim API and signatures: `vendor/escapement/studio_live.py` (docstring at the top). Builders:
+`vendor/escapement/CATALOGUE.md`; quick picks with cost in `references/builders.md`.
+
+## Workflow (per set in sets.json, in order)
+
+1. **Status.** `get_addon_status` once per session (Blender version, addon up to date, libraries/generators).
+   If the addon is outdated, stop and tell the user to run `uvx mcp-for-blender install-addon` and restart it.
+   Read the set entry (location, description, props, characters, shots) and those shots from shots.json.
+2. **File.** `S.open_set_file(FILM + r"\blender\<set>.blend")` → "opened" | "created" | "already-open".
+   If it raises "unsaved changes", ask the user to save. If opening fails inside the MCP, fall back: build in the
+   current (clean) file and `S.save_set_file(FILM + r"\blender\<set>.blend")`. Re-run the import snippet after
+   any file load.
+3. **Set scene.** `S.new_set(SET, fps=film["fps"], res=(film["width"], film["height"]))`
+   (clears and rebuilds `SET_<set>` on re-runs; other scenes untouched).
+4. **Environment.** Pick escapement builders (`references/builders.md`) or build bespoke geometry inline with
+   `C.prim`, `C.mesh_obj`, `tgeo` + `C.NB` materials. Keep real scale (metres, Z up, ground at z = 0).
+   Pass `coll=coll` everywhere. World: `C.world_color` / `C.world_sky` / `C.world_hdri` (bundled HDRIs).
+5. **Characters and props.** `S.placeholder_character(name, height, loc, yaw_deg)` → `CHR_<NAME>` (capsule +
+   head + nose; the nose points to its facing, -Y at yaw 0) for every name in the set's characters;
+   `S.placeholder_prop(name, size, loc)` → `PROP_<NAME>` for props you do not build properly. Names go through
+   `S.obj_key` (upper-case, `_`), matching shots.json `characters` / `props`. Block movement by keying the
+   `CHR_` root (`C.key_vec(root, "location", [(f, (x, y, 0)), ...])`).
+   Upgrades (only when the placeholder is not enough): `search_assets` + `import_asset` (Poly Haven CC0,
+   Sketchfab licences vary, Poly Pizza CC0/CC-BY: record the credit in build-log.md) with `target_size`, or
+   `generate_3d` (one object per call, 1-3 min, **may cost the user money or Premium credits: ask first**).
+   Name the import `CHR_<NAME>` / `PROP_<NAME>`, scale it with the reported bounding box, put it on the ground,
+   set `obj["studio_height"]`, and delete the placeholder.
+6. **Lights.** `C.light(...)` key/fill/rim with colour contrast; moderate energies (see exposure criteria in
+   `references/director-review.md`). AREA/SPOT/POINT/SUN export to glTF (KHR_lights_punctual); emissive cards,
+   volumes and world fog do not.
+7. **Cameras.** `S.cameras_for_set(FILM + r"\direction\shots.json", SET)` or per shot
+   `S.add_shot_camera(shot, target=None, azimuth_deg=None, distance_scale=1.0)`. Each gets `CAM_<id>`, its own
+   action, keys over the shot's frames `[start, end)`, a timeline marker binding, and extras (shot_id,
+   frame_start/frame_end/frame_last, lens_mm_start/end, move). Framing and move mapping: `references/camera-heuristics.md`.
+   Adjust with `azimuth_deg` (which side), `distance_scale` (tighter/looser), `target` (who/what), re-run:
+   it replaces the camera.
+8. **Look per shot.** For each shot: `S.use_shot_camera(id, "start")` then `look(mode="camera", max_size=384)`;
+   add `"end"` for moving shots, or `look(mode="frames", view="camera", frames=[start, mid, end-1],
+   max_size=384)`. Shading: default `rendered` (seconds); `material` for a fast check. Keep `max_size` small.
+9. **Director review (gated, max 2 rounds)** – `references/director-review.md`.
+10. **Save.** `S.save_set_file()`.
+11. **Bake.** Inside `S.in_set(SET)`: `rep = S.bake_for_gltf(size=1024)` (Cycles; non-destructive: the
+    procedural materials stay for EEVEE, the baked `GLTF_<obj>` materials are swapped in only during export).
+    Plain Principled/image materials (placeholders) are skipped. Big merged meshes: bake at 2048 or accept
+    softness; failed objects get a flat colour fallback (listed in `rep["failed"]`). Save again.
+12. **Export.** `info = S.export_set_glb(SET, FILM + rf"\export\{SET}.glb", expect_shots=[...the set's shot ids])`.
+    Check `info["camera_nodes"]` contains every `CAM_<id>` and `info["animations"]` has one per camera
+    (named after `CAM_<id>_action`, targets `["CAM_<id>"]`);
+    `info["dropped"]` lists exporter options this Blender lacks (record them).
+13. **Log.** Append to `films/<title>/blender/build-log.md` (format below). Save.
+
+## Hero shot option (EEVEE in the live window)
+
+Only for shots the user or director-card marks as hero. Inside `S.in_set(SET)`:
+`S.setup_render_safe(samples=32)`, optionally `C.compositor()` (highlight shoulder, capped bloom; wrap in
+try/except), then `S.hero_render(shot_id, FILM + rf"\render\hero\{shot_id}", samples=32, pct=100)`.
+**This blocks the Blender window and the MCP until the sequence finishes**: tell the user first, estimate
+(frames x seconds per frame from one test still), and do short shots or `pct=50` drafts. Volumes, motion blur and
+raytracing look right here, not in the .glb.
+
+## build-log.md entry
+
+```
+## <set>  (<date>, Blender <version>)
+- shots: S03 S04 S07 · cameras: CAM_S03 (MCU 50mm push_in), ...
+- builders: act2lib.build_studio, car.build_car, bespoke: kitchen counter (C.prim) ...
+- characters: CHR_MARA placeholder 1.68 m ... · props: PROP_KETTLE (polyhaven <id>, CC0) ...
+- review: round 1 fixes ...; round 2 PASS | open: ...
+- bake: 23 baked / 4 reused / 9 skipped / 0 failed (1024) · export: export/<set>.glb 12.4 MB, mode ACTIONS,
+  7 cameras, 7 animations, 3 lights; dropped options: [...]
+- known issues for the player: ...
+```
+
+## References
+
+- `references/builders.md` – which escapement builder for which set, typical cost, glTF survival.
+- `references/camera-heuristics.md` – size → distance, angle → height/tilt, move → keys.
+- `references/director-review.md` – builder-agent + director-review loop and exposure criteria.
+- `references/live-test.md` – deferred smoke test of the shim (run once after the addon update).
+- `vendor/escapement/CATALOGUE.md` – all builder signatures; `vendor/escapement/UPSTREAM.md` – provenance, 5.2 API risks.

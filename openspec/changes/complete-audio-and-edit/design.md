@@ -1,0 +1,6 @@
+## Decisions
+
+1. **Credit check location.** `buildCredits` collects every audio item that is used (it has a `file` and is in the mix) and has no `credit` on the entry or its sidecar, then throws `missing credit: <kind> <label> (<file>)`. compose catches this, prints it and exits 1 before encoding. This applies to all licences, because MEMORY records the user decision that every used sound and music item is credited. `timeline.end_credits.enabled: false` is honoured only when no sound or music item is used; otherwise compose exits 1 saying credits are required.
+2. **Final gate guard.** This mirrors render.mjs: `--final` reads `reviews.final_cut.status`. If it is not `approved`, compose exits 1 and points to `--ignore-gate`. `--draft` is never gated.
+3. **voice_post.mjs.** Pass 1 measures with `loudnorm=print_format=json`. Pass 2 applies the measured values (`linear=true`). The result is checked with `ebur128=peak=true`. The tool prints `I=<lufs> TP=<dbtp> dur=<s>` and exits 1 when |I+16| > 1 or TP > −1.5. The voices skill uses the printed `dur`.
+4. **Search marker.** By default every row is printed with `allowed` or `rejected (<reason>)`. `--json` adds `allowed: bool` and `reason`. Fetch still refuses rejected ids.

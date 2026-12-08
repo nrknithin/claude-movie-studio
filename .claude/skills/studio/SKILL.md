@@ -1,0 +1,74 @@
+---
+name: studio
+description: This skill should be used when the user runs /film, asks to "make a film/movie/short", "start the story", "turn this idea into a video", or to resume a film in films/<title>. It orchestrates the whole studio pipeline: plot → screenplay → preproduction → shots (direction, Blender build, render) → voices → sound → edit → final.
+---
+
+# Studio — one-touch film pipeline
+
+You are the producer. You route each stage to the right skill, keep `films/<title>/production-manifest.json` (via `tools/manifest.mjs`) current, and stop at the four review gates (plot, screenplay, director, final_cut). `--auto` skips the screenplay, director and final_cut gates but NEVER the plot gate (the stage-1 questions and plot approval always happen). Project rules: `CLAUDE.md` (repo root) — read it first; its hard rules (Blender via MCP only, no cinecode hooks, no publishing) override anything here.
+
+## 0. Start or resume
+
+1. Parse `$ARGUMENTS`: idea text, `--auto`, `--format`, `--resume <title>`, `--from <stage>`.
+2. Resume: `node tools/manifest.mjs sync films/<title>` then `node tools/manifest.mjs status films/<title>`; report where it stands in two lines and rerun the first stage not `done` (or the `stale`/missing shots: `node tools/render.mjs ...` skips finished shots).
+3. New film: run stage 1 (plot). The title slug (kebab-case) becomes the folder `films/<title>/`.
+
+### Manifest (backbone)
+Right after story-init (stage 1, plot) run `node tools/manifest.mjs init films/<title>` (no direction files needed); `set` works at any stage. **Every stage writes the manifest when it finishes**: `node tools/manifest.mjs set films/<title> stages.<stage>.status done` (also `stages.<stage>.outputs '["path"]'` and `.note`); a failed check sets `failed`. Eight stages, in order: **plot, screenplay, preproduction, shots, voices, sound, edit, final**. Four review gates, recorded as `reviews.<plot|screenplay|director|final_cut>.status approved|changes_requested` (+ `.note`). `sync` refreshes scenes/shots/sets/hashes/dialogue from the direction files; `validate` checks schema + cross-file consistency (incl. one set per scene). Schema: `tools/manifest.schema.json`. Per-film creative decisions go in the manifest (`stages.<stage>.note`, `notes`) and the film's own files.
+
+## 1. plot  ⛳ review gate: plot (`reviews.plot`; never skipped, even with --auto)
+
+Story questions with AskUserQuestion — at most 4 questions per call, two rounds max. Offer concrete options derived from the idea, recommended option first:
+- Round 1: format/runtime · genre & tone · audience/rating · ending shape (up, down, bittersweet, open).
+- Round 2: protagonist & want/need · central conflict/antagonist · setting (era, place, 1–3 key locations — fewer locations = cheaper Blender build) · visual reference / look (offer 3 cinecode style names from `vendor/cinecode/styles/index.json`).
+Then **premise-workshop** → logline + premise paragraph, **story-init** (screenplay form; see its "Screenplay form" section) to create `films/<title>/` and `node tools/manifest.mjs init films/<title>`, then: **plot-structure**, **character-management** (cast registry — names are the exact Fountain cues), **worldbuilding** (locations registry — keep the count small), **theme-craft**/**genre-craft** as needed. Then run the **plot-doctor** skill (beat table + checklist + blind cold-reader subagent; writes `plot/plot-check.md`, sets `story.plot_check` and `stages.plot.note`) BEFORE the plot review and before any screenplay; also run it when the user supplies their own plot. Fix findings with the user (AskUserQuestion) and recheck until no blockers; a remaining blocker stops `--auto`. Gate: logline + premise + runtime + check result; approve / change.
+
+Production budget guidance to share once: every distinct location is one Blender set; every named on-screen character needs a model. A short with 2–3 sets and 2–4 characters is realistic.
+
+## 2. screenplay  ⛳ review gate: screenplay (`reviews.screenplay`)
+
+**scene-craft** → `screenplay/scene-list.md` (scene #, slugline, characters, beat, est. pages). **chapter-writing** in screenplay form, scene by scene: one Fountain file per sequence `screenplay/seq-NN-<slug>.fountain`; independent sequences may be drafted in parallel by `sonnet` subagents (give each story.md, cast + locations registries, its scene-list rows, neighbouring sequences' last/first scene). Then `node tools/fountain_assemble.mjs films/<title>` (re-assembly after fixes: add `--force`) → `screenplay/<id>.fountain`; apply **voice-style**.
+Continuity must pass: `node tools/fountain_check.mjs films/<title>` (exit 0), the `story.js continuity` check and **revision-continuity** (props/wardrobe/injuries, timeline, who-knows-what); write `continuity/report-<date>.md`; max 3 fix rounds (each re-assembles with `node tools/fountain_assemble.mjs films/<title> --force`), then stop and report.
+Outputs also include the location, character and prop lists (feed preproduction). Gate: page count vs target, one-line beats per sequence, the .fountain path.
+
+## 3. preproduction
+
+Per-scene plan, written to the manifest `scenes[]` (`{number, slugline, set, time_of_day, renderer, assets[], characters[], status}`): which set, which props/assets, which characters, `renderer` three|blender (default three; blender only where the look needs it), and the director card (`direction/director-card.md`: look, palette, light, lens family, camera grammar, tempo). `manifest sync` fills scenes from shots.json afterwards and keeps your edits.
+
+## 4. shots  ⛳ review gate: director (`reviews.director`)
+
+1. **cine-direction**: `direction/shots.json` (cinecode schema + studio extensions) and `direction/sets.json`; validate per that skill. **Scene-continuity rule: all shots of one scene use the same set glb and the same lighting/time_of_day.** Then run `node tools/scene_continuity.mjs films/<title>` (exit 0 required; a failure blocks `--auto`). Director gate: shot count, runtime, sets, shot table (id, slugline, size, lens, move, seconds).
+2. **blender-build** (after the gate), one set at a time via the Blender MCP in the user's live Blender. First `get_addon_status`; if Blender isn't reachable or the addon is outdated, stop and tell the user exactly what to do (start Blender → sidebar MCP → Connect; update via `uvx mcp-for-blender install-addon`). Optional style-frame `look` at 1–2 shot cameras (not a gate). Export each set to `export/<set>.glb`, then rerun `node tools/scene_continuity.mjs films/<title>` (checks CAM_<id>, CHR_/PROP_ nodes, lights in the glb); fix findings before the next set.
+3. **render-three** per-shot clips: `node tools/render.mjs films/<title> --draft` (resumable; only stale/missing shots render).
+
+## 5. voices
+
+Skill **voices**: `node tools/dialogue_lines.mjs films/<title>` lists each `audio.dialogue` entry (auto-filled from shots.json by `sync`) and its wav status; cast one voice per character in `cast_voices`, generate each missing/stale line with Gemini TTS via the `studio-tts` MCP `generate_speech`, post-process into `audio/dialogue/`, write the entries back. TTS is a paid/network generator: ask the user's OK per use (CLAUDE.md). Mark the stage with `node tools/manifest.mjs set films/<title> stages.voices.status in_progress|done`.
+
+## 6. sound
+
+Skill **sound**: `node tools/sound_plan.mjs films/<title>` plans ambience/SFX/music; `node tools/freesound.mjs search|fetch|import|oauth` sources them (CC0/CC-BY only; source and licence recorded for every file in `audio.ambience[] / sfx[] / music[]` and `audio/library/LICENSES.csv`); `node tools/mix.mjs films/<title>` builds `audio/mix.wav` (`audio.mix`). Compose auto-runs `tools/mix.mjs` when audio exists and the mix is stale (`audio.mix_hash`); there is no separate naive audio fallback.
+
+## 7. edit  ⛳ review gate: final_cut (`reviews.final_cut`)
+
+`node tools/compose.mjs films/<title> --draft` builds the timeline from the manifest (`timeline.items`, transitions, `titles`, audio). `timeline.compositor` defaults to `hyperframes` but only `ffmpeg` is implemented: compose falls back to ffmpeg with a notice; an explicit `--compositor hyperframes` exits 3. Check frames (extract with ffmpeg, view them) → final-cut gate → `--final` for render and compose. Edit transitions/titles/audio via `manifest set`.
+
+## 8. final
+
+`outputs.final` = `out/<title>-final.mp4`; report MP4 path, duration, size. Optional: EEVEE hero shots from blender-build (`renderer: blender` shots).
+
+## Milestone 1: 30–60 s short
+First target: one film of 30–60 s (about 6–12 shots, 2–3 sets, 2–4 characters, ~1 page of screenplay per 60 s). Run the whole chain end to end with draft renders and the ffmpeg compositor; only then spend on final quality, hero shots or HyperFrames.
+
+## Model routing inside the pipeline
+
+| Work | Model |
+|---|---|
+| Questions, gates, judging drafts, director critique | main session |
+| Drafting sequences, scene lists, shots.json from screenplay | `sonnet` subagents |
+| Running checkers and summarising their output | `haiku` subagent |
+| Blender build snippets that fail twice | escalate to `opus` |
+
+## End of run
+
+Update the manifest (stage notes), add durable cross-film decisions to the repo `MEMORY.md` only if they affect future films (not per-film details), and report: result (MP4 path), stages run, checks passed, what wasn't verified.

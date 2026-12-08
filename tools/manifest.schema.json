@@ -1,0 +1,924 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://claude-movie-studio.local/manifest.schema.json",
+  "title": "production-manifest.json",
+  "description": "Shared index + status ledger for one film (films/<t>/production-manifest.json). Detailed direction data stays in direction/shots.json and direction/sets.json. All paths are relative to the film folder.",
+  "type": "object",
+  "required": [
+    "version",
+    "title",
+    "fps",
+    "width",
+    "height",
+    "stages",
+    "reviews",
+    "scenes",
+    "shots",
+    "sets",
+    "timeline",
+    "outputs"
+  ],
+  "properties": {
+    "version": {
+      "const": 1
+    },
+    "title": {
+      "type": "string"
+    },
+    "format": {
+      "type": "string"
+    },
+    "fps": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "width": {
+      "type": "integer",
+      "minimum": 2
+    },
+    "height": {
+      "type": "integer",
+      "minimum": 2
+    },
+    "created": {
+      "type": "string"
+    },
+    "updated": {
+      "type": "string"
+    },
+    "stages": {
+      "type": "object",
+      "required": [
+        "plot",
+        "screenplay",
+        "preproduction",
+        "shots",
+        "voices",
+        "sound",
+        "edit",
+        "final"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "plot": {
+          "$ref": "#/$defs/stage"
+        },
+        "screenplay": {
+          "$ref": "#/$defs/stage"
+        },
+        "preproduction": {
+          "$ref": "#/$defs/stage"
+        },
+        "shots": {
+          "$ref": "#/$defs/stage"
+        },
+        "voices": {
+          "$ref": "#/$defs/stage"
+        },
+        "sound": {
+          "$ref": "#/$defs/stage"
+        },
+        "edit": {
+          "$ref": "#/$defs/stage"
+        },
+        "final": {
+          "$ref": "#/$defs/stage"
+        }
+      }
+    },
+    "reviews": {
+      "type": "object",
+      "required": [
+        "plot",
+        "screenplay",
+        "director",
+        "final_cut"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "plot": {
+          "$ref": "#/$defs/review"
+        },
+        "screenplay": {
+          "$ref": "#/$defs/review"
+        },
+        "director": {
+          "$ref": "#/$defs/review"
+        },
+        "final_cut": {
+          "$ref": "#/$defs/review"
+        }
+      }
+    },
+    "story": {
+      "type": "object",
+      "properties": {
+        "story_md": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "screenplay": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "assembled .fountain"
+        },
+        "plot_check": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "plot-doctor report path"
+        }
+      }
+    },
+    "direction": {
+      "type": "object",
+      "properties": {
+        "director_card": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "shots_json": {
+          "type": "string"
+        },
+        "sets_json": {
+          "type": "string"
+        }
+      }
+    },
+    "sets": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "required": [
+          "status"
+        ],
+        "properties": {
+          "blend": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "glb": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "status": {
+            "enum": [
+              "planned",
+              "built",
+              "exported",
+              "failed"
+            ]
+          },
+          "hash": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "sha256[:16] of the glb"
+          }
+        }
+      }
+    },
+    "shots": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "id",
+          "start",
+          "end",
+          "renderer",
+          "status",
+          "inputs_hash"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "scene": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "slugline": {
+            "type": "string"
+          },
+          "set": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "start": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "end": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "renderer": {
+            "enum": [
+              "three",
+              "blender"
+            ]
+          },
+          "status": {
+            "enum": [
+              "planned",
+              "built",
+              "rendered",
+              "stale",
+              "failed"
+            ],
+            "description": "stale = a clip exists but its inputs changed"
+          },
+          "inputs_hash": {
+            "type": "string",
+            "description": "H(shot JSON minus status and dialogue, set glb hash, look + look_params + seed, fps, size, player version) - see manifest_lib.mjs"
+          },
+          "clips": {
+            "type": "object",
+            "properties": {
+              "draft": {
+                "$ref": "#/$defs/clip"
+              },
+              "final": {
+                "$ref": "#/$defs/clip"
+              }
+            },
+            "additionalProperties": false
+          },
+          "error": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      }
+    },
+    "audio": {
+      "type": "object",
+      "properties": {
+        "dialogue": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "shot",
+              "line"
+            ],
+            "properties": {
+              "shot": {
+                "type": "string"
+              },
+              "cue": {
+                "type": "string"
+              },
+              "line": {
+                "type": "string"
+              },
+              "voice": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "file": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "start": {
+                "type": "number",
+                "description": "seconds"
+              },
+              "status": {
+                "enum": [
+                  "todo",
+                  "done",
+                  "failed",
+                  "ok",
+                  "overrun"
+                ]
+              }
+            }
+          }
+        },
+        "ambience": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "file"
+            ],
+            "properties": {
+              "file": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "source_url": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "licence": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "start": {
+                "type": "number",
+                "description": "seconds: offset into its shot (shot set), into its scene span (scene set), else composed-timeline seconds"
+              },
+              "dur": {
+                "type": "number"
+              },
+              "volume": {
+                "type": "number"
+              },
+              "scene": {
+                "type": "integer"
+              },
+              "shot": {
+                "type": "string"
+              },
+              "label": {
+                "type": "string"
+              },
+              "source": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "freesound|sonniss|kenney|incompetech|mixkit|other"
+              },
+              "licence_url": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "licence deed URL"
+              },
+              "credit": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "exact credit text shown in the end-credits roll"
+              },
+              "query": {
+                "type": "string",
+                "description": "search query suggested by sound_plan"
+              },
+              "status": {
+                "enum": [
+                  "needed",
+                  "done",
+                  "skipped"
+                ],
+                "description": "needed = cue planned, no file yet"
+              }
+            }
+          }
+        },
+        "sfx": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "file"
+            ],
+            "properties": {
+              "file": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "source_url": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "licence": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "start": {
+                "type": "number",
+                "description": "seconds: offset into its shot (shot set), into its scene span (scene set), else composed-timeline seconds"
+              },
+              "dur": {
+                "type": "number"
+              },
+              "volume": {
+                "type": "number"
+              },
+              "scene": {
+                "type": "integer"
+              },
+              "shot": {
+                "type": "string"
+              },
+              "label": {
+                "type": "string"
+              },
+              "source": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "freesound|sonniss|kenney|incompetech|mixkit|other"
+              },
+              "licence_url": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "licence deed URL"
+              },
+              "credit": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "exact credit text shown in the end-credits roll"
+              },
+              "query": {
+                "type": "string",
+                "description": "search query suggested by sound_plan"
+              },
+              "status": {
+                "enum": [
+                  "needed",
+                  "done",
+                  "skipped"
+                ],
+                "description": "needed = cue planned, no file yet"
+              }
+            }
+          }
+        },
+        "music": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "file"
+            ],
+            "properties": {
+              "file": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "source_url": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "licence": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "start": {
+                "type": "number",
+                "description": "seconds: offset into its shot (shot set), into its scene span (scene set), else composed-timeline seconds"
+              },
+              "dur": {
+                "type": "number"
+              },
+              "volume": {
+                "type": "number"
+              },
+              "scene": {
+                "type": "integer"
+              },
+              "shot": {
+                "type": "string"
+              },
+              "label": {
+                "type": "string"
+              },
+              "source": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "freesound|sonniss|kenney|incompetech|mixkit|other"
+              },
+              "licence_url": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "licence deed URL"
+              },
+              "credit": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "exact credit text shown in the end-credits roll"
+              },
+              "query": {
+                "type": "string",
+                "description": "search query suggested by sound_plan"
+              },
+              "status": {
+                "enum": [
+                  "needed",
+                  "done",
+                  "skipped"
+                ],
+                "description": "needed = cue planned, no file yet"
+              }
+            }
+          }
+        },
+        "mix": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "finished WAV; compose uses it when it exists and mix_hash is current, otherwise it re-runs tools/mix.mjs"
+        },
+        "mix_hash": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "mixHash() (tools/lib/timeline.mjs) of the audio items + timeline structure + credits duration the mix was built from; written by mix.mjs"
+        },
+        "status": {
+          "enum": [
+            "todo",
+            "in_progress",
+            "done",
+            "failed"
+          ]
+        }
+      }
+    },
+    "timeline": {
+      "type": "object",
+      "required": [
+        "compositor",
+        "items"
+      ],
+      "properties": {
+        "compositor": {
+          "enum": [
+            "ffmpeg",
+            "hyperframes"
+          ],
+          "description": "default hyperframes; compose falls back to ffmpeg (only ffmpeg implemented)"
+        },
+        "items": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "shot"
+            ],
+            "properties": {
+              "shot": {
+                "type": "string"
+              },
+              "in": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "first frame used, shot-local"
+              },
+              "out": {
+                "type": "integer",
+                "minimum": 1,
+                "description": "frame after the last used, shot-local"
+              },
+              "transition": {
+                "type": "object",
+                "description": "transition INTO this item from the previous one (on the first item: fade_black = fade in); frames overlap",
+                "properties": {
+                  "type": {
+                    "enum": [
+                      "cut",
+                      "dissolve",
+                      "fade_black"
+                    ]
+                  },
+                  "frames": {
+                    "type": "integer",
+                    "minimum": 0
+                  }
+                }
+              }
+            }
+          }
+        },
+        "titles": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "text",
+              "dur"
+            ],
+            "properties": {
+              "text": {
+                "type": "string"
+              },
+              "dur": {
+                "type": "number",
+                "description": "seconds"
+              },
+              "at": {
+                "type": "string",
+                "description": "start | end | before:<shotId> (card is inserted at that cut); default start"
+              },
+              "style": {
+                "type": "object",
+                "properties": {
+                  "size": {
+                    "type": "integer"
+                  },
+                  "color": {
+                    "type": "string"
+                  },
+                  "bg": {
+                    "type": "string"
+                  },
+                  "font": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "audio_tracks": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/audioFile"
+          }
+        },
+        "end_credits": {
+          "type": "object",
+          "description": "auto end-credits roll after the last item; enabled defaults to true when audio/library sidecars exist or manifest.credits is set",
+          "properties": {
+            "enabled": {
+              "type": "boolean"
+            },
+            "dur": {
+              "type": "number",
+              "description": "seconds; default max(5, lines*0.6)"
+            }
+          }
+        }
+      }
+    },
+    "outputs": {
+      "type": "object",
+      "properties": {
+        "draft": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "final": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      }
+    },
+    "scenes": {
+      "type": "array",
+      "description": "preproduction plan, one record per scene. All shots of a scene use the same set glb + lighting/time_of_day.",
+      "items": {
+        "type": "object",
+        "required": [
+          "number",
+          "renderer",
+          "status"
+        ],
+        "properties": {
+          "number": {
+            "type": "integer"
+          },
+          "slugline": {
+            "type": "string"
+          },
+          "set": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "time_of_day": {
+            "type": "string"
+          },
+          "renderer": {
+            "enum": [
+              "three",
+              "blender"
+            ]
+          },
+          "assets": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "characters": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "status": {
+            "enum": [
+              "planned",
+              "built",
+              "rendered",
+              "failed"
+            ]
+          }
+        }
+      }
+    },
+    "cast_voices": {
+      "type": "object",
+      "description": "character -> TTS voice",
+      "additionalProperties": {
+        "type": "object",
+        "properties": {
+          "voice": {
+            "type": "string"
+          },
+          "style": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "credits": {
+      "type": "object",
+      "description": "extra end-credits content",
+      "properties": {
+        "crew": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "name"
+            ],
+            "properties": {
+              "role": {
+                "type": "string"
+              },
+              "name": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "stage": {
+      "type": "object",
+      "required": [
+        "status"
+      ],
+      "properties": {
+        "status": {
+          "enum": [
+            "todo",
+            "in_progress",
+            "done",
+            "failed"
+          ]
+        },
+        "updated": {
+          "type": "string"
+        },
+        "outputs": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "note": {
+          "type": "string"
+        }
+      }
+    },
+    "review": {
+      "type": "object",
+      "required": [
+        "status"
+      ],
+      "properties": {
+        "status": {
+          "enum": [
+            "pending",
+            "approved",
+            "changes_requested"
+          ]
+        },
+        "date": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "note": {
+          "type": "string"
+        }
+      }
+    },
+    "clip": {
+      "type": "object",
+      "required": [
+        "path",
+        "hash",
+        "status"
+      ],
+      "properties": {
+        "path": {
+          "type": "string"
+        },
+        "hash": {
+          "type": "string",
+          "description": "H(shot.inputs_hash, mode, pixel size, variant, dialogue hash when debug) at render time; differs from the current value => stale"
+        },
+        "status": {
+          "enum": [
+            "rendered",
+            "stale"
+          ]
+        },
+        "frames": {
+          "type": "integer"
+        },
+        "variant": {
+          "type": "string",
+          "description": "'' (normal) or debug / fallback / debug+fallback; part of the clip hash"
+        },
+        "rendered_at": {
+          "type": "string"
+        }
+      }
+    },
+    "audioFile": {
+      "type": "object",
+      "required": [
+        "file"
+      ],
+      "properties": {
+        "file": {
+          "type": "string"
+        },
+        "start": {
+          "type": "number",
+          "description": "seconds on the final timeline"
+        },
+        "gain": {
+          "type": "number"
+        },
+        "label": {
+          "type": "string"
+        }
+      }
+    }
+  }
+}
