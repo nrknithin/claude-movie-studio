@@ -64,7 +64,8 @@ export function touchStage(m, name, patch) {
 //     variant   = '' for a normal render, else '+'-joined subset of 'debug','fallback' (render.mjs --debug / --fallback), so burn-in or
 //                 placeholder clips are never treated as up to date for a normal render (and vice versa); the variant is stored on the clip record.
 //     dlg       = dialogueHash(shot) when variant includes 'debug' (the burn-in shows the line), else null.
-// Blender hero shots: inputs_hash = H({hero: signature of render/hero/<shot>/ files, shot: [start,end]}); clip hash = H({i, mode}).
+// Blender hero shots: inputs_hash = H({hero: signature of the complete render/hero/<shot>/ frame set (null if incomplete), shot: [start,end]});
+//   clip hash = the same clipHash rule with variant ''.
 export function shotInputsHash(shot, film, glbHash, pv) {
   const { status, dialogue, ...shotJson } = shot;
   return hashOf({ shot: shotJson, glb: glbHash || 'none', look: film.look || null, look_params: film.look_params || null,
@@ -86,16 +87,26 @@ export function glbFor(filmDir, setSlug) {
   const f = join(filmDir, 'export', `${setSlug}.glb`);
   return existsSync(f) ? f : null;
 }
-export function heroInfo(filmDir, shotId) {
+// Blender hero frames: render/hero/<shot>/ holds PNGs named by ABSOLUTE frame number, zero-padded to 4-6 digits (Blender's
+// "####" gives 0096.png; the shim writes 000096.png). Only frames start..end-1 count. Returns null when the folder has no
+// such PNG, else { dir, pattern ("%0Nd.png"), digits, frames: [names], missing: [frame numbers], sig (null unless complete) }.
+// mp4 files are not adopted (their completeness cannot be checked).
+export function heroInfo(filmDir, shotId, start, end) {
   const d = join(filmDir, 'render', 'hero', shotId);
   if (!existsSync(d)) return null;
-  const files = readdirSync(d);
-  const mp4 = files.find((f) => /\.mp4$/i.test(f));
-  const pngs = files.filter((f) => /\.(png|jpe?g)$/i.test(f)).sort();
-  const pick = mp4 ? [mp4] : pngs;
-  if (!pick.length) return null;
-  const sig = hashOf(pick.map((f) => { const s = statSync(join(d, f)); return [f, s.size, Math.round(s.mtimeMs)]; }));
-  return { dir: d, mp4: mp4 ? join(d, mp4) : null, frames: mp4 ? [] : pngs, sig };
+  const pngs = readdirSync(d).filter((f) => /^\d{4,6}\.png$/.test(f));
+  if (!pngs.length) return null;
+  const want = []; for (let f = start; f < end; f++) want.push(f);
+  let best = null;
+  const have = new Set(pngs);
+  for (const digits of [4, 5, 6]) {
+    const names = want.map((f) => String(f).padStart(digits, '0') + '.png');
+    const missing = want.filter((f, i) => !have.has(names[i]));
+    if (!best || missing.length < best.missing.length) best = { digits, names, missing };
+  }
+  const sig = best.missing.length ? null
+    : hashOf(best.names.map((f) => { const s = statSync(join(d, f)); return [f, s.size, Math.round(s.mtimeMs)]; }));
+  return { dir: d, pattern: `%0${best.digits}d.png`, digits: best.digits, frames: best.missing.length ? [] : best.names, missing: best.missing, sig };
 }
 
 export function clipPath(filmDir, mode, shotId) { return join(filmDir, 'render', 'clips', mode, `${shotId}.mp4`); }
@@ -193,7 +204,7 @@ export function syncManifest(filmDir, m) {
     // renderer: scenes[].renderer is the default; a per-shot value that differs from what the scene dictated at the last sync is an explicit override and stays
     const sceneR = m.scenes.find((x) => x.number === sh.scene?.number)?.renderer || 'three';
     const renderer = old.renderer && old.renderer !== (old.renderer_scene ?? 'three') ? old.renderer : sceneR;
-    const hero = renderer === 'blender' ? heroInfo(filmDir, sh.id) : null;
+    const hero = renderer === 'blender' ? heroInfo(filmDir, sh.id, sh.start, sh.end) : null;
     const inputs = renderer === 'blender' ? hashOf({ hero: hero?.sig || null, shot: [sh.start, sh.end] })
       : shotInputsHash(sh, film, sets[sh.set]?.hash, pv);
     const rec = { id: sh.id, scene: sh.scene?.number ?? null, slugline: sh.scene?.slugline ?? '', set: sh.set ?? null,
@@ -203,11 +214,11 @@ export function syncManifest(filmDir, m) {
       const o = old.clips?.[mode], f = clipPath(filmDir, mode, sh.id);
       const path = o?.path ? join(filmDir, o.path) : f;
       if (!o || !existsSync(path)) continue;
-      const ok = o.hash === (renderer === 'blender' ? hashOf({ i: inputs, mode }) : clipHash(inputs, mode, m, o.variant || '', rec.dialogue_hash));
+      const ok = o.hash === clipHash(inputs, mode, m, o.variant || '', rec.dialogue_hash);   // same rule for hero clips (variant '')
       rec.clips[mode] = { ...o, status: ok ? 'rendered' : 'stale' };
       ok ? (anyOk = true) : (anyStale = true);
     }
-    rec.status = anyOk ? 'rendered' : anyStale ? 'stale' : rec.error ? 'failed' : (sets[sh.set]?.status === 'exported' ? 'built' : 'planned');
+    rec.status = anyOk ? 'rendered' : rec.error ? 'failed' : anyStale ? 'stale' : (sets[sh.set]?.status === 'exported' ? 'built' : 'planned');
     if (anyOk) rec.error = null;
     return rec;
   });

@@ -21,7 +21,7 @@ Approved, still to build — **in this order** (`npx openspec list`):
 |---|---|---|
 | 3 | complete-story-and-screenplay | Done — archived and pushed (see git log). |
 | 4 | complete-preproduction | Done — archived and pushed (see git log). |
-| 5 | complete-shot-direction-and-rendering | Mostly. Rendering verify tasks need Chrome + ffmpeg in the container (see §3). |
+| 5 | complete-shot-direction-and-rendering | Done — archived and pushed (see git log). |
 | 6 | complete-audio-and-edit | Mostly. ffmpeg needed; Freesound OAuth task needs the maintainer; real Freesound/Gemini calls need keys + the maintainer's OK. |
 | 7 | validate-blender-live-path | **No** — needs the maintainer's live Blender 5.3 + updated MCP add-on on the laptop. Skip. |
 | 8 | milestone-1-short-film | **No** — needs live Blender, paid TTS approval and gate answers. Skip. |
@@ -53,7 +53,7 @@ Always set `OPENSPEC_TELEMETRY=0 DO_NOT_TRACK=1` (the project `.claude/settings.
 - **Binaries:** the render/compose/mix tools need `ffmpeg`/`ffprobe` and Google Chrome/Chromium (`CHROME_PATH` env var if not on a standard path). If the container lacks them, implement and unit-check what you can and mark render-dependent verify tasks FAIL with reason "needs ffmpeg/Chrome — rerun on laptop", don't archive that change.
 - **Secrets:** there is no `.env` in git (by design). If a task truly needs keys, they must be set as environment variables in the cloud environment settings by the maintainer — never write them into files. `tools/lib/env.mjs` reads real env vars first. Without keys, use the mock paths (`FREESOUND_MOCK=<fixture dir>`), never real paid calls.
 - **MCP:** `.mcp.json` uses absolute Windows paths (`D:/claude-movie-studio/...`), so the `studio-tts` server will not start in a Linux container; the Blender MCP is laptop-only. Don't "fix" `.mcp.json` for the cloud — it is the laptop's working config.
-- **WebGL in the container:** no GPU, so set `CAPTURE_FLAGS="--enable-unsafe-swiftshader"` for `tools/render.mjs`; `films/_smoke` draft clips are git-ignored, so render them (`node tools/render.mjs films/_smoke --draft`) before `manifest validate films/_smoke`, then `git checkout films/_smoke/production-manifest.json` (only `rendered_at` changes; clip hashes match).
+- **WebGL in the container:** no GPU, so set `CAPTURE_FLAGS="--enable-unsafe-swiftshader"` for `tools/render.mjs`; `films/_smoke` draft clips are git-ignored, so render them (`node tools/render.mjs films/_smoke --draft --fallback --ignore-gate`: `_smoke` has no glbs and a pending director gate) before `manifest validate films/_smoke`, then `git checkout films/_smoke/production-manifest.json` (only `rendered_at` and `updated` change; clip hashes match).
 - **Paths:** `films/_smoke/` is the test fixture film (no Blender; placeholder sets). Keep it passing: `node tools/manifest.mjs validate films/_smoke`.
 
 ## 4. Rules that normally come from the maintainer's global config (not in the repo)

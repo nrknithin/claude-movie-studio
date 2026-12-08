@@ -72,9 +72,15 @@ Once the check passes, run `node tools/fountain_breakdown.mjs films/<title>` (ex
 
 ## 4. shots  ⛳ review gate: director (`reviews.director`)
 
-1. **cine-direction**: `direction/shots.json` (cinecode schema + studio extensions) and `direction/sets.json`; validate per that skill. **Scene-continuity rule: all shots of one scene use the same set glb and the same lighting/time_of_day.** Then run `node tools/scene_continuity.mjs films/<title>` (exit 0 required; a failure blocks `--auto`). Director gate: shot count, runtime, sets, shot table (id, slugline, size, lens, move, seconds).
+1. **cine-direction**: `direction/shots.json` (cinecode schema + studio extensions) and the `shots` lists in `direction/sets.json`; validate per that skill (`validate_shots.py`, `validate_shots_ext.mjs … --manifest films/<title>/production-manifest.json`, `node tools/dialogue_coverage.mjs films/<title>`; kept warnings recorded in `stages.shots.note`). **Scene-continuity rule: all shots of one scene use the same set glb and the same lighting/time_of_day.** Then run `node tools/scene_continuity.mjs films/<title>` (exit 0 required; a failure blocks `--auto`).
+   **Director gate** (AskUserQuestion; under `--auto` recorded `approved` with note `auto`): shot count, runtime, sets, and the shot table
+
+   | id | scene | set | size / angle / move | duration (s) | dialogue |
+   |---|---|---|---|---|---|
+
+   plus the output of both validators, `scene_continuity.mjs` and `dialogue_coverage.mjs`. Nothing is built or rendered before `reviews.director.status` is `approved`: blender-build stops at its step 0, and `tools/render.mjs` exits 1 (`--ignore-gate` only for fixtures/debugging).
 2. **blender-build** (after the gate), one set at a time via the Blender MCP in the user's live Blender. First `get_addon_status`; if Blender isn't reachable or the addon is outdated, stop and tell the user exactly what to do (start Blender → sidebar MCP → Connect; update via `uvx mcp-for-blender install-addon`). Optional style-frame `look` at 1–2 shot cameras (not a gate). Export each set to `export/<set>.glb`, then rerun `node tools/scene_continuity.mjs films/<title>` (checks CAM_<id>, CHR_/PROP_ nodes, lights in the glb); fix findings before the next set.
-3. **render-three** per-shot clips: `node tools/render.mjs films/<title> --draft` (resumable; only stale/missing shots render).
+3. **render-three** per-shot clips: `node tools/render.mjs films/<title> --draft` (resumable; only stale/missing shots render). A missing glb or camera fails that shot (no silent placeholder); `--fallback` fills only the missing items and is recorded as variant `fallback`.
 
 ## 5. voices
 

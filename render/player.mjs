@@ -8,7 +8,9 @@
 //   w, h          output size (default: shots.json width/height). Draft = half size.
 //   seed          grain seed (default: shots.json seed or 7)
 //   debug=1       burn in shot id, frame, timecode, camera source and the current dialogue line
-//   fallback=1    ignore every .glb, always use the placeholder set + derived camera
+//   fallback=1    fill only what is missing: a set without export/<set>.glb gets the placeholder set, a shot without its
+//                 CAM_<id> node gets the derived camera, a character/prop without its CHR_/PROP_ node gets a labelled
+//                 placeholder inside the glb set. An existing glb is always used.
 //   capture=1     added by capture.mjs, ignored
 //
 // Per shot: set -> export/<set>.glb (cached per set). Camera = object CAM_<shotid> in the glb, animated by its own clip
@@ -20,14 +22,16 @@
 // Focal length is not carried by glTF animation: when node extras lens_mm_start/lens_mm_end differ, fov is interpolated linearly
 // start -> end over frame_start..frame_last (sensor width 36 mm, same formula as the shim's _vfov, current aspect).
 // All non-camera clips (set/character animation) run on global time, play ONCE and hold their last pose (no looping).
-// FALLBACK (no glb, or glb without that camera): placeholder set (ground, labelled capsules for characters, boxes
-// for props) and a camera derived from shots.json camera{size, angle, lens_mm, move.line}.
+// MISSING ITEMS: without fallback=1, a frame of a shot whose export/<set>.glb is missing (or unreadable) throws
+// "missing export/<set>.glb", and one whose glb lacks the camera throws "missing node CAM_<id> in export/<set>.glb", so
+// tools/render.mjs fails that shot instead of recording a placeholder clip. With fallback=1: placeholder set (ground,
+// labelled capsules for characters, boxes for props) and a camera derived from shots.json camera{size, angle, lens_mm, move.line}.
 // Nothing reads the wall clock or Math.random: every frame is a function of its index.
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 
 const q = new URLSearchParams(location.search);
-const DEBUG = q.get('debug') === '1', NO_GLB = q.get('fallback') === '1';
+const DEBUG = q.get('debug') === '1', FALLBACK = q.get('fallback') === '1';
 const filmParam = q.get('film');
 if (!filmParam) throw new Error('missing ?film=<path to films/<title>>');
 
@@ -111,7 +115,7 @@ async function main() {
   for (const name of setNames) {
     const used = shots.filter((s) => s.set === name);
     let entry = null;
-    if (!NO_GLB) {
+    {
       try {
         const gltf = await loader.loadAsync(`${FILM}export/${name}.glb`);
         entry = { name, glb: true, scene: gltf.scene, clips: gltf.animations || [], used };
@@ -124,7 +128,12 @@ async function main() {
         gltf.scene.traverse((o) => { if (o.isLight) hasLight = true; if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
         entry.scene.userData.needsLights = !hasLight;
         buildEnv(entry);
-      } catch (e) { console.warn(`set "${name}": no usable glb (${e.message || e}); using placeholder`); entry = null; }
+        if (FALLBACK) addMissingNodes(entry);
+      } catch (e) {
+        const why = `missing export/${name}.glb (${String(e.message || e).split('\n')[0]})`;
+        if (!FALLBACK) entry = { name, missing: why };
+        else { console.warn(`set "${name}": ${why}; using placeholder`); entry = null; }
+      }
     }
     if (!entry) entry = buildPlaceholder(name, used);
     sets.set(name, entry);
@@ -222,6 +231,31 @@ async function main() {
     return e;
   }
 
+  // fallback with a glb: labelled placeholders only for characters/props whose CHR_<KEY>/PROP_<KEY> node is missing
+  // (KEY like the shim's obj_key; a Blender duplicate suffix ".001" also counts as present)
+  function addMissingNodes(e) {
+    const key = (n) => String(n).replace(/[^A-Za-z0-9]+/g, '_').replace(/^_+|_+$/g, '').toUpperCase();
+    const names = new Set(); e.scene.traverse((o) => names.add(String(o.name).replace(/\.\d{3}$/, '').toUpperCase()));
+    e.chars = new Map(); e.props = new Map(); e.pos = new Map();
+    const chars = [...new Set(e.used.flatMap((s) => s.characters || []))].filter((c) => !names.has(`CHR_${key(c)}`)).sort();
+    const props = [...new Set(e.used.flatMap((s) => s.props || []))].filter((p) => !names.has(`PROP_${key(p)}`)).sort();
+    chars.forEach((cn, i) => {
+      const x = (i - (chars.length - 1) / 2) * 1.3, g = new THREE.Group(); g.position.set(x, 0, 0.5);
+      const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.28, 1.1, 4, 16), new THREE.MeshStandardMaterial({ color: colorFor(cn), roughness: 0.6 }));
+      body.position.y = 0.83; body.castShadow = true; g.add(body);
+      const lb = label(cn, '#ffe9a8'); lb.position.y = 2.15; g.add(lb);
+      e.scene.add(g); e.chars.set(cn, g);
+    });
+    props.forEach((pn, i) => {
+      const x = (i - (props.length - 1) / 2) * 1.6, g = new THREE.Group(); g.position.set(x, 0, -1.5);
+      const box = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.7, 0.7), new THREE.MeshStandardMaterial({ color: colorFor(pn, 0.4, 0.45), roughness: 0.7 }));
+      box.position.y = 0.35; box.castShadow = true; g.add(box);
+      const lb = label(pn, '#b8e6ff'); lb.position.y = 1.2; g.add(lb);
+      e.scene.add(g); e.props.set(pn, g);
+    });
+    if (chars.length || props.length) console.warn(`set "${e.name}": fallback placeholders for ${[...chars.map((c) => 'CHR ' + c), ...props.map((p) => 'PROP ' + p)].join(', ')}`);
+  }
+
   // ---- derived camera (fallback) -------------------------------------------------------------------------------
   const SIZE_H = { ECU: 0.3, BCU: 0.3, XCU: 0.3, CU: 0.55, MCU: 0.9, MS: 1.6, MWS: 2.4, MLS: 2.4, COWBOY: 2.0, WS: 5, LS: 5, EWS: 14, ELS: 14, OTS: 1.4, '2S': 2.2 };
   const ease = (kind, p) => {
@@ -246,7 +280,7 @@ async function main() {
 
     // subject point: centroid of this shot's characters in the placeholder set, else the set's centre
     let target = new THREE.Vector3(0, 1.0, -0.5);
-    if (set && set.pos && (shot.characters || []).length) {
+    if (set && set.pos?.size && (shot.characters || []).length) {
       const ps = shot.characters.map((n) => set.pos.get(n)).filter(Boolean);
       if (ps.length) { target = ps.reduce((a, b) => a.add(b), new THREE.Vector3()).multiplyScalar(1 / ps.length); target.y = Math.min(target.y, 1.3); }
     } else if (set && set.glb) {
@@ -306,6 +340,7 @@ async function main() {
     const f = Math.max(0, Math.min(FRAMES - 1, Math.round(i)));
     const shot = shotAt(f), local = f - shot.start, t = local / FPS, gt = f / FPS;
     const set = sets.get(shot.set);
+    if (set.missing) throw new Error(`${shot.id}: ${set.missing}`);
     const look = mergeLook(baseLook, shot.look_params);
     const scene = set.scene;
     let cam = null, source = 'derived';
@@ -328,7 +363,10 @@ async function main() {
           obj.updateProjectionMatrix();
         }
         cam = obj; source = ci.clip ? `glb+clip:${ci.base}${ci.lens ? '+lens' : ''}` : 'glb';
-      } else scene.updateMatrixWorld(true);
+      } else if (!FALLBACK) throw new Error(`${shot.id}: missing node ${camName} in export/${shot.set}.glb`);
+      else scene.updateMatrixWorld(true);
+      for (const [n, g] of set.chars || []) g.visible = (shot.characters || []).includes(n);
+      for (const [n, g] of set.props || []) g.visible = (shot.props || []).includes(n);
     } else {
       for (const [n, g] of set.chars) g.visible = (shot.characters || []).includes(n);
       for (const [n, g] of set.props) g.visible = (shot.props || []).includes(n);

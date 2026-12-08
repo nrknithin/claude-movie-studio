@@ -3,21 +3,27 @@
 // vendor/cinecode/validate_shots.py, which ignores unknown keys). Zero dependencies.
 //
 //   node tools/validate_shots_ext.mjs films/<title>/direction/shots.json [--sets films/<title>/direction/sets.json]
+//                                     [--manifest films/<title>/production-manifest.json]
 //
 // Per shot:   scene {number, slugline}, set (slug), camera_object "CAM_<id>", characters[], props[],
-//             dialogue[{cue, line, start, end}]  (start/end = global frames inside the shot)
+//             dialogue[{cue, line, start, end}]  (start/end = global frames inside the shot; any other key is an error:
+//             delivery direction lives in the manifest audio.dialogue, not in shots.json)
 // Cross-check (if sets.json sits next to shots.json or --sets is given): every shot's set exists in sets.json with
 //             location, description, time_of_day, lighting, props, characters, shots; sets.json[set].shots lists exactly
 //             the shots that use it; a sets.json entry no shot uses is an error.
-// Exit 1 on errors; warnings do not fail.
+// --manifest: a warning that names a shot id becomes an error unless stages.shots.note has a line "<id>: <warning> kept because ..."
+//             (the reason a kept warning was accepted).
+// Exit 1 on errors; warnings do not fail (except unexplained ones under --manifest).
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 
 const argv = process.argv.slice(2);
-const file = argv.find((a) => !a.startsWith('--'));
+const file = argv.find((a, i) => !a.startsWith('--') && !['--sets', '--manifest'].includes(argv[i - 1]));
 if (!file) { console.error('usage: node tools/validate_shots_ext.mjs shots.json [--sets sets.json]'); process.exit(2); }
 const si = argv.indexOf('--sets');
 const setsFile = si >= 0 ? argv[si + 1] : join(dirname(resolve(file)), 'sets.json');
+const mi = argv.indexOf('--manifest');
+if (mi >= 0 && (!argv[mi + 1] || argv[mi + 1].startsWith('--'))) { console.error('--manifest needs a path'); process.exit(2); }
 
 const errors = [], warnings = [];
 const err = (m) => errors.push(m), warn = (m) => warnings.push(m);
@@ -57,6 +63,8 @@ for (const s of shots) {
   for (const [i, d] of s.dialogue.entries()) {
     nDialogue++;
     const w = `${id} dialogue[${i}]`;
+    const extra = Object.keys(d || {}).filter((k) => !['cue', 'line', 'start', 'end'].includes(k));
+    if (extra.length) err(`${w}: key(s) ${extra.map((k) => `'${k}'`).join(', ')} not allowed (only cue, line, start, end; delivery direction goes in the manifest audio.dialogue)`);
     if (typeof d.cue !== 'string' || !d.cue.trim()) err(`${w}: 'cue' (speaker) missing`);
     else if (Array.isArray(s.characters) && !s.characters.some((c) => c.toLowerCase() === d.cue.replace(/\s*\(.*\)$/, '').trim().toLowerCase())) {
       warn(`${w}: speaker "${d.cue}" is not in this shot's characters[] (off-screen voice? then add "(O.S.)" or "(V.O.)" to the cue)`);
@@ -86,6 +94,17 @@ if (existsSync(setsFile)) {
     for (const name of Object.keys(table)) if (!bySet.has(name)) err(`sets.json lists "${name}" but no shot uses it (remove unused sets)`);
   }
 } else warn(`no sets.json at ${setsFile} (the Blender stage needs it)`);
+
+if (mi >= 0) {
+  let note = '';
+  try { note = JSON.parse(readFileSync(argv[mi + 1], 'utf8')).stages?.shots?.note || ''; } catch (e) { console.error(`--manifest ${argv[mi + 1]}: ${e.message}`); process.exit(2); }
+  const explained = new Set([...note.matchAll(/(?:^|[\n;])\s*([A-Za-z0-9_]+):/g)].map((x) => x[1]));
+  const ids = new Set(shots.map((s) => String(s.id)));
+  for (let k = warnings.length - 1; k >= 0; k--) {
+    const id = /^([A-Za-z0-9_]+)[ :]/.exec(warnings[k])?.[1];
+    if (id && ids.has(id) && !explained.has(id)) { err(`${warnings[k]} [unexplained: add "${id}: <warning> kept because ..." to stages.shots.note]`); warnings.splice(k, 1); }
+  }
+}
 
 console.log(`${film.title ?? '?'}: ${shots.length} shots, ${bySet.size} sets, ${nDialogue} dialogue lines (extended fields)`);
 for (const w of warnings) console.log(`WARNING  ${w}`);

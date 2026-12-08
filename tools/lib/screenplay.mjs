@@ -69,3 +69,31 @@ export function readBreakdown(filmDir) {
 }
 
 export const hasName = (list, name) => (list || []).some((x) => String(x).toLowerCase() === String(name).toLowerCase());
+
+// Dialogue blocks in screenplay order: [{scene, cue, text}]. cue = character name without extensions ((V.O.), (O.S.),
+// (CONT'D) ...), "@" and the dual-dialogue "^"; text = the dialogue lines without parentheticals, whitespace collapsed.
+const TRANSITION = /^(?:[A-Z ]+ TO:|FADE (?:IN|OUT)\.?|FADE TO BLACK\.?|THE END\.?|FADE IN:)$/;
+export const cueName = (s) => String(s).replace(/^@/, '').replace(/\s*\^$/, '').replace(/\s*\([^)]*\)/g, '').replace(/\s+/g, ' ').trim();
+export const collapse = (s) => String(s).replace(/\s+/g, ' ').trim();
+export function readDialogue(file) {
+  const raw = readFileSync(file, 'utf8').replace(/^﻿/, '').replace(/\/\*[\s\S]*?\*\//g, (m) => m.replace(/[^\n]/g, ''));
+  const lines = raw.replace(/\[\[[\s\S]*?\]\]/g, (m) => m.replace(/[^\n]/g, '')).split(/\r?\n/);
+  const out = [];
+  let i = 0, prevBlank = true, scene = 0, cur = null;
+  if (/^(Title|Credit|Author|Authors|Source|Draft date|Date|Contact|Copyright|Notes):/i.test(lines[0] || '')) while (i < lines.length && lines[i].trim() !== '') i++;
+  const close = () => { if (cur && cur.parts.length) out.push({ scene: cur.scene, cue: cur.cue, text: collapse(cur.parts.join(' ')) }); cur = null; };
+  for (; i < lines.length; i++) {
+    const t = lines[i].trim();
+    if (t === '') { close(); prevBlank = true; continue; }
+    const wasBlank = prevBlank; prevBlank = false;
+    if (cur) { if (!/^\(.*\)$/.test(t)) cur.parts.push(t.replace(/^~\s*/, '')); continue; }
+    if (/^(#+\s|=\s)/.test(t) || /^={3,}$/.test(t)) continue;
+    const forced = t.startsWith('.') && !t.startsWith('..');
+    if (forced || (wasBlank && (HEAD_START.test(t) || (t === t.toUpperCase() && TIME_HEAD.test(t))))) { scene++; continue; }
+    if (TRANSITION.test(t) || (t.startsWith('>') && !t.endsWith('<'))) continue;
+    const next = (lines[i + 1] || '').trim();
+    if (wasBlank && next !== '' && (t.startsWith('@') || (t === t.toUpperCase() && /[A-Z]/.test(t) && !/^[!>]/.test(t)))) cur = { scene: scene || 1, cue: cueName(t), parts: [] };
+  }
+  close();
+  return out;
+}

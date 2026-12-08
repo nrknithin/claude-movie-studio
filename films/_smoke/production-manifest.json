@@ -6,7 +6,7 @@
   "width": 640,
   "height": 360,
   "created": "2026-12-08T11:42:17.829Z",
-  "updated": "2026-12-08T12:40:08.826Z",
+  "updated": "2026-12-08T13:22:38.859Z",
   "stages": {
     "plot": {
       "status": "done",
@@ -30,7 +30,7 @@
     },
     "shots": {
       "status": "in_progress",
-      "updated": "2026-12-08T12:40:08.233Z",
+      "updated": "2026-12-08T13:22:31.351Z",
       "outputs": [
         "direction/shots.json"
       ],
@@ -155,16 +155,16 @@
       "renderer": "three",
       "renderer_scene": "three",
       "status": "rendered",
-      "inputs_hash": "7a423649e36e306b",
+      "inputs_hash": "59e2512a35494bb1",
       "dialogue_hash": "2814bca70a6fd8af",
       "clips": {
         "draft": {
           "path": "render/clips/draft/S01.mp4",
-          "hash": "529e4e8bc5bc60e7",
-          "variant": "",
+          "hash": "42e20e3de897fd3d",
+          "variant": "fallback",
           "status": "rendered",
           "frames": 48,
-          "rendered_at": "2026-12-08T12:04:51.193Z"
+          "rendered_at": "2026-12-08T13:22:33.915Z"
         }
       },
       "error": null
@@ -179,16 +179,16 @@
       "renderer": "three",
       "renderer_scene": "three",
       "status": "rendered",
-      "inputs_hash": "7663daa21e9aac20",
+      "inputs_hash": "770f5be5da7ad501",
       "dialogue_hash": "4f53cda18c2baa0c",
       "clips": {
         "draft": {
           "path": "render/clips/draft/S02.mp4",
-          "hash": "4727d0ca4fdf71a0",
-          "variant": "",
+          "hash": "4a96f4f5afe36110",
+          "variant": "fallback",
           "status": "rendered",
           "frames": 48,
-          "rendered_at": "2026-12-08T12:04:53.391Z"
+          "rendered_at": "2026-12-08T13:22:36.327Z"
         }
       },
       "error": null
@@ -203,16 +203,16 @@
       "renderer": "three",
       "renderer_scene": "three",
       "status": "rendered",
-      "inputs_hash": "94157bb877ff8c7f",
+      "inputs_hash": "cae7af98ee145755",
       "dialogue_hash": "4f53cda18c2baa0c",
       "clips": {
         "draft": {
           "path": "render/clips/draft/S03.mp4",
-          "hash": "f6e3433f024f3418",
-          "variant": "",
+          "hash": "0782ae7959bffb80",
+          "variant": "fallback",
           "status": "rendered",
           "frames": 48,
-          "rendered_at": "2026-12-08T12:04:55.736Z"
+          "rendered_at": "2026-12-08T13:22:38.856Z"
         }
       },
       "error": null

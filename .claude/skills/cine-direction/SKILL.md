@@ -29,7 +29,14 @@ Screenplay in, direction out. Method and vocabulary come from the vendored cinec
    python vendor/cinecode/validate_shots.py films/<title>/direction/shots.json
    node tools/validate_shots_ext.mjs films/<title>/direction/shots.json
    ```
-   The Python validator ignores the extension fields; the Node one checks them and cross-checks sets.json.
+   The Python validator ignores the extension fields; the Node one checks them and cross-checks sets.json. Then check that every screenplay line lands in exactly one shot:
+   ```
+   node tools/dialogue_coverage.mjs films/<title>
+   ```
+   (exit 0 required; findings: missing, duplicate, text differs, extra). shots.json dialogue entries carry only `cue`, `line`, `start`, `end`; delivery direction goes in the manifest `audio.dialogue`, not here.
+   A warning you keep needs a recorded reason, one line per shot in `stages.shots.note`:
+   `node tools/manifest.mjs set films/<title> stages.shots.note "S03: <warning> kept because <reason>"` (several shots: separate lines with `\n` or `; `). Then re-run
+   `node tools/validate_shots_ext.mjs films/<title>/direction/shots.json --manifest films/<title>/production-manifest.json`: every warning naming a shot without such a line is an error.
 7. **Preview** without Blender: `node tools/render.mjs films/<title> --draft --debug` (placeholder sets, derived cameras) and look at a few frames. Fix pacing here, before anyone builds sets.
 8. Record per-film decisions (look id, fps/size, average shot length, set list) in the film's manifest/notes; add to MEMORY.md only decisions that affect other films. Do not paste the card there.
 

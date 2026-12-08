@@ -1,0 +1,25 @@
+# Verification: complete-shot-direction-and-rendering
+
+Run 2026-12-08 in a Linux cloud container (Node 22.23, ffmpeg, Chrome with software WebGL: `CAPTURE_FLAGS="--enable-unsafe-swiftshader"` for every render). `R` = `<scratch>/_smoke`, a copy of `films/_smoke` with `export/kitchen.glb` and `export/yard.glb` from `node tools/fixtures/make_fixture_glb.mjs` (task 1.4), clips rendered once with `--ignore-gate`, then `node tools/manifest.mjs set "$R" reviews.director.status approved`.
+
+Task 1.4 check: `node tools/scene_continuity.mjs "$R"` with both generated glbs → `0 finding(s)`, exit 0 (no missing-node finding; the generator adds a KHR_lights_punctual key so there is no GLB_NO_LIGHTS warning either).
+
+| task | command | expected | actual | result |
+|---|---|---|---|---|
+| 3.1 | copy of `_smoke` shots.json with S03 `set` = `cellar`; `node tools/validate_shots_ext.mjs <copy>/shots.json` | exit 1 naming the shot and `cellar` | exit 1: `sets.json has no entry for set "cellar" (used by S03)` (plus `yard` now unused) | PASS |
+| 3.2 | S02 given a 10-word line in 6 frames (warning); `validate_shots_ext.mjs "$R"/direction/shots.json --manifest "$R"/production-manifest.json` with empty note; then `set "$R" stages.shots.note "S02: dialogue too fast kept because test"` and re-run | exit 1 naming S02; then exit 0 | plain run exit 0 with 1 warning; `--manifest` exit 1: `S02 dialogue[0]: … [unexplained: …]`; after the note: exit 0 (warning stays a warning) | PASS |
+| 3.3 | `<scratch>/_lint` + shots.json carrying both MARA lines; `node tools/dialogue_coverage.mjs`; then S02's dialogue emptied | exit 0; then exit 1 naming cue and line | `2 screenplay line(s), 2 shot line(s)` `OK` exit 0; then exit 1: `[missing] MARA: "Still burning." (scene 2) is in no shot` | PASS |
+| 3.4 | `"direction":"quietly"` on S01 dialogue[0] (copy); `validate_shots_ext.mjs` | exit 1 naming the shot and `direction` | exit 1: `S01 dialogue[0]: key(s) 'direction' not allowed …` | PASS |
+| 3.5 | `grep -n "reviews.director" .claude/skills/blender-build/SKILL.md` | step-0 stop, exit 0 | line 45 `0. **Director gate.** Read reviews.director.status … Stop unless it is approved …`; exit 0 | PASS |
+| 3.6 | `set "$R" reviews.director.status pending`; sha256 of manifest; `node tools/render.mjs "$R" --draft`; sha256 again | exit 1 naming the gate; hash unchanged | `director gate is pending; approve it or pass --ignore-gate`, exit 1; hashes equal | PASS |
+| 3.7 | S01 clip deleted; `render.mjs "$R" --draft --ignore-gate --shots S01` | exit 0, `render/clips/draft/S01.mp4` exists | `rendered=[S01]`, exit 0; file exists | PASS |
+| 3.8 | gate approved; `export/yard.glb` deleted; `render.mjs "$R" --draft --force --shots S01,S03` | exit 1; S03 `failed`, error names `export/yard.glb`; S01 `rendered` | exit 1; `[["S01","rendered",null],["S02","rendered",null],["S03","failed","draft: missing export/yard.glb"]]` | PASS |
+| 3.9 | `yard.glb` regenerated with `--omit CAM_S03`; `render.mjs "$R" --draft --shots S03` | S03 `failed`, error names `CAM_S03` | exit 1; status `"failed"`, error `"draft: missing node CAM_S03 in export/yard.glb"` | PASS |
+| 3.10 | `render.mjs "$R" --draft --fallback --shots S03`; then `yard.glb` regenerated with `--omit PROP_GATE`, `--debug --fallback --shots S03 --keep-frames`, frame 120 viewed | exit 0, variant `fallback`; burn-in source `glb` | exit 0, `"fallback"`; frame 120 burn-in reads `S03  yard  [glb]` and shows only the labelled `Gate` placeholder box (glb used, missing prop filled) | PASS |
+| 3.11 | same glb (`--omit PROP_GATE`): S03 rendered without and with `--fallback` | clip hashes differ | inputs_hash `d84b004e2404d13e` both; clip hash normal `a534ab9de67927bc`, fallback `d717af15f5032e3d` | PASS |
+| 3.12 | scene 2 renderer `blender`; 48 PNGs `000096.png`…`000143.png` in `R/render/hero/S03/`; `render.mjs "$R" --draft --shots S03` | `adopted hero clip`; 48 frames; no capture | `[S03] adopted hero clip -> render/clips/draft/S03.mp4`; 0 `[capture]` lines; ffprobe `48`; clip record variant `''` | PASS |
+| 3.13 | frames renamed `0096.png`…`0143.png`; same command with `--force` | adopted, 48 frames | `encoding 48 hero frames (%04d.png from 96)`, adopted; ffprobe `48` | PASS |
+| 3.14 | `0100.png`, `0101.png`, `0120.png` deleted; same command | names the 3 missing frames; not adopted | `missing frame(s) 100, 101, 120 (3 of 48); not adopted`; no clip file written; status `built` | PASS |
+| 3.15 | scene 2 back to `three`, both glbs regenerated, gate approved: `render.mjs "$R" --draft --force`; `manifest validate "$R"`; `npm run spec:validate` | exit 0 ×3 | `rendered=[S01,S02,S03]` exit 0; `manifest valid` exit 0; `16 passed, 0 failed` exit 0 | PASS |
+
+Fixture update: the player version changed, so `films/_smoke` clip records were stale; `_smoke` has no glbs and a pending director gate, so it was re-rendered with `node tools/render.mjs films/_smoke --draft --fallback --ignore-gate` (variant `fallback`, new hashes committed); `node tools/manifest.mjs validate films/_smoke` → valid.

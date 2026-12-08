@@ -42,6 +42,7 @@ Shim API and signatures: `vendor/escapement/studio_live.py` (docstring at the to
 
 ## Workflow (per set in sets.json, in order)
 
+0. **Director gate.** Read `reviews.director.status` (`node tools/manifest.mjs status films/<title>`). Stop unless it is `approved` (under `--auto` the studio records `approved` with note `auto`): no Blender call, no build, no render until the gate is approved.
 1. **Status.** `get_addon_status` once per session (Blender version, addon up to date, libraries/generators).
    If the addon is outdated, stop and tell the user to run `uvx mcp-for-blender install-addon` and restart it.
    Read the set entry (location, description, props, characters, shots) and those shots from shots.json.
@@ -92,7 +93,7 @@ Shim API and signatures: `vendor/escapement/studio_live.py` (docstring at the to
 
 Only for shots the user or director-card marks as hero. Inside `S.in_set(SET)`:
 `S.setup_render_safe(samples=32)`, optionally `C.compositor()` (highlight shoulder, capped bloom; wrap in
-try/except), then `S.hero_render(shot_id, FILM + rf"\render\hero\{shot_id}", samples=32, pct=100)`.
+try/except), then `S.hero_render(shot_id, FILM + rf"\render\hero\{shot_id}", samples=32, pct=100)`. render.mjs adopts only a complete PNG set named by absolute frame number (4–6 digits, frames `start..end-1`) and reports missing frame numbers.
 **This blocks the Blender window and the MCP until the sequence finishes**: tell the user first, estimate
 (frames x seconds per frame from one test still), and do short shots or `pct=50` drafts. Volumes, motion blur and
 raytracing look right here, not in the .glb.

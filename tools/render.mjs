@@ -2,13 +2,20 @@
 // Per-shot, resumable render. Each shot that is not up to date is rendered to films/<t>/render/clips/<mode>/<shot>.mp4
 // and recorded in films/<t>/production-manifest.json. Joining the clips (+ audio, titles, transitions) is tools/compose.mjs.
 //
-//   node tools/render.mjs films/<t> --draft|--final [--shots S01,S03] [--force] [--workers N] [--verify] [--debug] [--fallback] [--keep-frames]
+//   node tools/render.mjs films/<t> --draft|--final [--shots S01,S03] [--force] [--workers N] [--verify] [--debug] [--fallback]
+//                         [--keep-frames] [--ignore-gate]
 //
+//   Director gate: exits 1 before touching anything while manifest reviews.director.status is not "approved"
+//   (--ignore-gate for fixtures and debugging; its clips are recorded like any other).
 //   draft: half size, crf 23, maxrate 4M          final: full size, crf 17, runs capture --verify first
 //   A shot is skipped when manifest clip hash == H(shot.inputs_hash, mode, size) and the clip file exists.
 //   Partial frames of an interrupted shot stay in render/frames/<mode>/<shot>/ and capture resumes them.
-//   renderer=blender shots are not rendered here: render/hero/<shot>/*.mp4 (or a PNG frame dir, encoded) is adopted if present,
-//   otherwise the shot stays `planned` and is reported (blender-build hero step).
+//   Missing items: without --fallback a shot whose export/<set>.glb or CAM_<id> node is missing is marked failed with that
+//   error, the run continues with the next shot and exits 1 at the end. --fallback fills only what is missing (placeholder
+//   set, derived camera, labelled CHR_/PROP_ placeholders) and keeps every glb that exists; its clips carry variant "fallback".
+//   renderer=blender shots are not rendered here: a complete PNG frame set in render/hero/<shot>/ named by absolute frame
+//   number (4-6 digits, e.g. 0096.png or 000096.png, frames start..end-1) is encoded to render/clips/<mode>/<shot>.mp4;
+//   an incomplete set is reported with its missing frame numbers and not adopted; otherwise the shot stays `planned`.
 // The page is render/player.html opened from file:// by vendor/cinecode/capture.mjs; three.js comes from node_modules.
 // Env CAPTURE_FLAGS: extra Chrome flags passed to capture --flags (e.g. "--enable-unsafe-swiftshader" for software WebGL in a
 //   GPU-less Linux container). Flags change how pixels are produced, not the shot inputs, so they are not part of any hash.
@@ -24,12 +31,18 @@ const val = (n) => { const i = argv.indexOf(`--${n}`); return i >= 0 && argv[i +
 const filmArg = argv.find((a, i) => !a.startsWith('--') && !['--workers', '--shots'].includes(argv[i - 1]));
 const mode = flag('final') ? 'final' : flag('draft') ? 'draft' : null;
 if (!filmArg || !mode) {
-  console.error('usage: node tools/render.mjs films/<title> --draft|--final [--shots S01,S03] [--force] [--workers N] [--verify] [--debug] [--fallback] [--keep-frames]');
+  console.error('usage: node tools/render.mjs films/<title> --draft|--final [--shots S01,S03] [--force] [--workers N] [--verify] [--debug] [--fallback] [--keep-frames] [--ignore-gate]');
   process.exit(2);
 }
 const filmDir = resolve(filmArg);
 if (!existsSync(join(filmDir, 'direction', 'shots.json'))) { console.error(`missing ${join(filmDir, 'direction', 'shots.json')}`); process.exit(2); }
 const log = (s) => console.log(s);
+
+// director gate: checked before any manifest write or render
+if (!flag('ignore-gate')) {
+  const gate = existsSync(manifestPath(filmDir)) ? loadManifest(filmDir).reviews?.director?.status ?? 'pending' : 'pending';
+  if (gate !== 'approved') { console.error(`director gate is ${gate}; approve it or pass --ignore-gate`); process.exit(1); }
+}
 
 // manifest: create if needed, always refresh before deciding what is stale
 let m;
@@ -50,15 +63,23 @@ const capture = join(ROOT, 'vendor', 'cinecode', 'capture.mjs');
 const captureFlags = process.env.CAPTURE_FLAGS?.trim() ? ['--flags', process.env.CAPTURE_FLAGS.trim()] : [];
 const crf = mode === 'final' ? '17' : '23', maxrate = mode === 'final' ? '10M' : '4M';
 const run = (cmd, args, quiet) => { if (!quiet) log(`> ${cmd} ${args.join(' ')}`); return spawnSync(cmd, args, { stdio: quiet ? 'ignore' : 'inherit' }).status; };
+// capture run that keeps stderr (echoed) so a player error such as "missing export/<set>.glb" can be recorded on the shot
+const runCapture = (args) => {
+  log(`> node ${args.join(' ')}`);
+  const r = spawnSync('node', args, { stdio: ['ignore', 'inherit', 'pipe'], encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
+  if (r.stderr) process.stderr.write(r.stderr);
+  const miss = /missing (?:export\/\S+\.glb|node CAM_\S+ in export\/\S+\.glb)/.exec(r.stderr || '');
+  return { status: r.status, error: miss ? miss[0] : null };
+};
 
 // same encode settings as capture.mjs --video (H.264, BT.709 tags), from a numbered PNG sequence
-function encodeFrames(dir, startNumber, count, out, scaleTo) {
+function encodeFrames(dir, startNumber, count, out, scaleTo, pattern = '%06d.png') {
   const vf = (scaleTo ? `scale=${scaleTo[0]}:${scaleTo[1]}:flags=lanczos,` : '') + 'scale=out_color_matrix=bt709:out_range=tv,format=yuv420p,' +
     'setparams=color_primaries=bt709:color_trc=bt709:colorspace=bt709:range=tv';
   mkdirSync(dirname(out), { recursive: true });
   const tmp = out.replace(/\.mp4$/, '.part.mp4');
   const st = run('ffmpeg', ['-hide_banner', '-nostdin', '-loglevel', 'error', '-y', '-framerate', String(m.fps), '-start_number', String(startNumber),
-    '-i', join(dir, '%06d.png'), '-frames:v', String(count), '-vf', vf, '-c:v', 'libx264', '-preset', 'slow', '-crf', crf, '-g', String(m.fps * 2),
+    '-i', join(dir, pattern), '-frames:v', String(count), '-vf', vf, '-c:v', 'libx264', '-preset', 'slow', '-crf', crf, '-g', String(m.fps * 2),
     '-maxrate', maxrate, '-bufsize', maxrate.replace(/^\d+/, (n) => String(2 * n)), '-movflags', '+faststart', tmp], true);
   if (st !== 0) { rmSync(tmp, { force: true }); return false; }
   renameSync(tmp, out); return true;
@@ -80,17 +101,16 @@ for (const shot of m.shots) {
   if (fresh && !flag('force')) { log(`[${shot.id}] skip: ${mode} clip up to date (${clipRec.path})`); summary.skipped.push(shot.id); continue; }
 
   if (shot.renderer === 'blender') {
-    const hero = heroInfo(filmDir, shot.id);
-    if (!hero) { log(`[${shot.id}] needs blender-build hero step: no render/hero/${shot.id}/ clip or frames; left planned`); summary.needs_blender.push(shot.id); continue; }
-    let path = hero.mp4;
-    if (!path) {
-      log(`[${shot.id}] encoding ${hero.frames.length} hero frames`);
-      const first = parseInt(hero.frames[0], 10);
-      if (!Number.isFinite(first) || !encodeFrames(hero.dir, first, hero.frames.length, clipFile, [W, H])) { log(`[${shot.id}] FAILED encoding hero frames (expect %06d.png)`); summary.failed.push(shot.id); continue; }
-      path = clipFile;
+    const n = shot.end - shot.start, hero = heroInfo(filmDir, shot.id, shot.start, shot.end);
+    if (!hero) { log(`[${shot.id}] needs blender-build hero step: no hero frames in render/hero/${shot.id}/ (expect ${shot.start}..${shot.end - 1} as 0096.png or 000096.png); left planned`); summary.needs_blender.push(shot.id); continue; }
+    if (hero.missing.length) {
+      log(`[${shot.id}] hero frames incomplete in render/hero/${shot.id}/: missing frame(s) ${hero.missing.join(', ')} (${hero.missing.length} of ${n}); not adopted`);
+      summary.needs_blender.push(shot.id); continue;
     }
-    record(shot.id, (s) => { s.clips[mode] = { path: path.replace(filmDir, '').replace(/\\/g, '/').replace(/^\/+/, ''), hash: hashOf({ i: s.inputs_hash, mode }), status: 'rendered', frames: s.end - s.start, rendered_at: now() }; s.status = 'rendered'; s.error = null; });
-    log(`[${shot.id}] adopted hero clip`); summary.rendered.push(shot.id); continue;
+    log(`[${shot.id}] encoding ${n} hero frames (${hero.pattern} from ${shot.start})`);
+    if (!encodeFrames(hero.dir, shot.start, n, clipFile, [W, H], hero.pattern)) { log(`[${shot.id}] FAILED encoding hero frames`); summary.failed.push(shot.id); continue; }
+    record(shot.id, (s, cur) => { s.clips[mode] = { path: `render/clips/${mode}/${shot.id}.mp4`, hash: clipHash(s.inputs_hash, mode, cur, '', s.dialogue_hash), variant: '', status: 'rendered', frames: n, rendered_at: now() }; s.status = 'rendered'; s.error = null; });
+    log(`[${shot.id}] adopted hero clip -> render/clips/${mode}/${shot.id}.mp4`); summary.rendered.push(shot.id); continue;
   }
 
   if ((mode === 'final' || flag('verify')) && !verified) {
@@ -103,10 +123,11 @@ for (const shot of m.shots) {
   const args = [capture, '--url', player, '--params', params.toString(), '--out', dir, '--start', String(shot.start), '--end', String(shot.end - 1), '--workers', val('workers') ?? '1', ...captureFlags];
   if (flag('force')) args.push('--fresh');
   const t0 = Date.now();
-  let ok = run('node', args) === 0 && readdirSync(dir).filter((f) => /^\d{6}\.png$/.test(f)).length >= n && encodeFrames(dir, shot.start, n, clipFile, null);
+  const cap = runCapture(args);
+  const ok = cap.status === 0 && readdirSync(dir).filter((f) => /^\d{6}\.png$/.test(f)).length >= n && encodeFrames(dir, shot.start, n, clipFile, null);
   if (!ok) {
-    log(`[${shot.id}] FAILED (frames kept for resume)`); summary.failed.push(shot.id);
-    record(shot.id, (s) => { s.status = 'failed'; s.error = `${mode} render failed ${now()}`; }); continue;
+    log(`[${shot.id}] FAILED${cap.error ? ': ' + cap.error : ''} (frames kept for resume)`); summary.failed.push(shot.id);
+    record(shot.id, (s) => { s.status = 'failed'; s.error = cap.error ? `${mode}: ${cap.error}` : `${mode} render failed ${now()}`; }); continue;
   }
   record(shot.id, (s, cur) => {
     s.clips[mode] = { path: `render/clips/${mode}/${shot.id}.mp4`, hash: clipHash(s.inputs_hash, mode, cur, variant, s.dialogue_hash), variant, status: 'rendered', frames: n, rendered_at: now() };
