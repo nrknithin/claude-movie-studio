@@ -88,6 +88,8 @@ function crossCheck(m) {
     if (!sc.set) errs.push(`scene ${sc.number}: set is null (preproduction is done)`);
     if (!sc.time_of_day) errs.push(`scene ${sc.number}: time_of_day missing (preproduction is done)`);
   }
+  // the sound stage cannot be done while a cue is still needed
+  if (m.stages?.sound?.status === 'done') for (const k of ['ambience', 'sfx', 'music']) for (const a of au[k] || []) if (a.status === 'needed') errs.push(`stages.sound is done but audio.${k} "${a.label ?? '?'}" is still needed`);
   // licence fields on done audio items
   for (const k of ['ambience', 'sfx', 'music']) for (const a of au[k] || []) if (a.status === 'done')
     for (const f of ['source', 'source_url', 'licence', 'licence_url', 'credit']) if (typeof a[f] !== 'string' || !a[f].trim()) errs.push(`audio.${k} "${a.label ?? a.file}": done item lacks ${f}`);

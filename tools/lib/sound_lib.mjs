@@ -20,7 +20,7 @@ export function classifyLicence(text) {           // text = URL or name -> {ok, 
   if (u === 'attribution') return { ok: true, name: 'CC-BY', url: null };          // freesound filter-style name, version unknown
   const by = /cc[ -]?by(?:[ -]?(\d(?:\.\d)?))?|attribution(?: (\d(?:\.\d)?))?/.exec(u);
   if (by) return { ok: true, name: `CC-BY${by[1] || by[2] ? ' ' + (by[1] || by[2]) : ''}`, url: null };
-  return { ok: false, reason: `unrecognised licence "${t}" (allowed: CC0, CC-BY, or a named source licence via --source sonniss|mixkit)` };
+  return { ok: false, reason: `unrecognised licence "${t}" (allowed: CC0 and CC-BY only)` };
 }
 export const slugify = (s) => String(s).toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 48) || 'sound';
 export const sha256File = (f) => createHash('sha256').update(readFileSync(f)).digest('hex');

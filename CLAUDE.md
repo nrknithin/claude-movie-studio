@@ -45,8 +45,9 @@ Review gates are FOUR: plot, screenplay, director, final_cut (recorded in `produ
 - Dialogue coverage (every screenplay line in exactly one shot; shots stage): `node tools/dialogue_coverage.mjs films/<title> [--json]`
 - Validate shot extensions (kept warnings need `stages.shots.note` lines `S03: … kept because …`): `node tools/validate_shots_ext.mjs films/<title>/direction/shots.json --manifest films/<title>/production-manifest.json`
 - Render per-shot clips (resumable; exits 1 while the director gate is not approved unless `--ignore-gate`; missing glb/camera fails the shot unless `--fallback`): `node tools/render.mjs films/<title> --draft` / `--final` [`--shots S01,S03` `--force` `--workers N`] (env `CAPTURE_FLAGS="--enable-unsafe-swiftshader"` for software WebGL on a GPU-less Linux box)
-- Compose final film: `node tools/compose.mjs films/<title> --draft` / `--final` [`--compositor ffmpeg`] (auto-runs `tools/mix.mjs` when audio exists and `audio.mix_hash` is stale)
+- Compose final film: `node tools/compose.mjs films/<title> --draft` / `--final` [`--compositor ffmpeg`] (`--final` exits 1 until `reviews.final_cut` is approved, `--ignore-gate` for fixtures; every used sound needs credit text) (auto-runs `tools/mix.mjs` when audio exists and `audio.mix_hash` is stale)
+- Voice post-processing (trim, two-pass loudnorm −16 LUFS / −1.5 dBTP, 48 kHz mono; exit 1 when off target): `node tools/voice_post.mjs <raw.wav> <out.wav>`
 - Dialogue lines/status (voices stage): `node tools/dialogue_lines.mjs films/<title> [--json]`; TTS via the `studio-tts` MCP `generate_speech`
-- Sound (sound stage): `node tools/sound_plan.mjs films/<title>`; `node tools/freesound.mjs search|fetch|import|oauth`; `node tools/mix.mjs films/<title>` (-14 LUFS, ducking)
+- Sound (sound stage): `node tools/sound_plan.mjs films/<title>`; `node tools/freesound.mjs search|fetch|import|oauth` (`FREESOUND_MOCK=1` = offline fixtures); `node tools/mix.mjs films/<title>` (-14 LUFS, ducking)
 - Env key parity (names only, never values; exit 1 lists keys in `.env` missing from `.env.example`): `node tools/env_keys_check.mjs`
 - Story CLI: `node .claude/skills/story-maintenance/scripts/story.js <cmd>`

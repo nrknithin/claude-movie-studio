@@ -1,0 +1,19 @@
+{
+ "id": 101,
+ "name": "rain on window.wav",
+ "username": "fixture-a",
+ "license": "http://creativecommons.org/publicdomain/zero/1.0/",
+ "duration": 0.5,
+ "url": "https://freesound.org/s/101/",
+ "tags": [
+  "rain",
+  "window"
+ ],
+ "avg_rating": 4.5,
+ "num_downloads": 900,
+ "type": "wav",
+ "filesize": 48000,
+ "previews": {
+  "preview-hq-mp3": "https://cdn.freesound.org/previews/0/101-hq.mp3"
+ }
+}

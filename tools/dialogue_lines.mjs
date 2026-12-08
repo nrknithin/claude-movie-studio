@@ -2,6 +2,7 @@
 // List every dialogue line of a film: shot, cue, frame window, seconds available, WAV status.
 // Usage: node tools/dialogue_lines.mjs films/<t> [--json]
 // WAV status: missing | stale | ok. "ok" = manifest audio.dialogue[] entry has same hash and file exists.
+// hash = H(line, voice, direction of the manifest entry or ""), so a direction edit makes the line stale.
 import fs from "node:fs";
 import path from "node:path";
 import crypto from "node:crypto";
@@ -36,10 +37,11 @@ for (const s of shots.shots || []) {
   (s.dialogue || []).forEach((d, i) => {
     const nn = String(i + 1).padStart(2, "0");
     const voice = voices[d.cue]?.voice || voices[d.cue] || "";
-    const direction = d.direction || d.parenthetical || "";
     const file = findWav(s.id, nn, d.cue) || `audio/dialogue/${s.id}_${nn}_${slug(d.cue)}.wav`;
-    const hash = lineHash(d.line, voice, direction);
+    // delivery direction lives on the manifest entry (shots.json dialogue carries only cue/line/start/end)
     const e = entries.find((x) => x.shot === s.id && x.cue === d.cue && x.line === d.line) || entries.find((x) => x.file === file);
+    const direction = e?.direction ?? "";
+    const hash = lineHash(d.line, voice, direction);
     const exists = fs.existsSync(path.join(dir, file));
     const status = !exists ? "missing" : e && e.hash === hash ? "ok" : "stale";
     const window = d.start != null && d.end != null ? d.end - d.start : s.end - s.start;
