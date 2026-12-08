@@ -63,12 +63,12 @@ const capture = join(ROOT, 'vendor', 'cinecode', 'capture.mjs');
 const captureFlags = process.env.CAPTURE_FLAGS?.trim() ? ['--flags', process.env.CAPTURE_FLAGS.trim()] : [];
 const crf = mode === 'final' ? '17' : '23', maxrate = mode === 'final' ? '10M' : '4M';
 const run = (cmd, args, quiet) => { if (!quiet) log(`> ${cmd} ${args.join(' ')}`); return spawnSync(cmd, args, { stdio: quiet ? 'ignore' : 'inherit' }).status; };
-// capture run that keeps stderr (echoed) so a player error such as "missing export/<set>.glb" can be recorded on the shot
+// capture run that keeps stderr (echoed) so a player error ("missing export/<set>.glb", a missing camera, a slid camera clip) can be recorded on the shot
 const runCapture = (args) => {
   log(`> node ${args.join(' ')}`);
   const r = spawnSync('node', args, { stdio: ['ignore', 'inherit', 'pipe'], encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
   if (r.stderr) process.stderr.write(r.stderr);
-  const miss = /missing (?:export\/\S+\.glb|node CAM_\S+ in export\/\S+\.glb)/.exec(r.stderr || '');
+  const miss = /missing (?:export\/\S+\.glb|node CAM_\S+ in export\/\S+\.glb)|CAM_\S+ keyed from 0, expected frame_start \d+ \(re-export with slide_to_zero off\)/.exec(r.stderr || '');
   return { status: r.status, error: miss ? miss[0] : null };
 };
 

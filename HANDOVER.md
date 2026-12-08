@@ -14,19 +14,25 @@ Archived (built, verified against their scenarios, pushed):
 | harden-manifest-tooling | 12b25b9 |
 | open-source-release | 12b25b9 |
 | complete-studio-orchestration | 7ae3eda |
+| complete-story-and-screenplay | cbf423c |
+| complete-preproduction | e29fdf2 |
+| complete-shot-direction-and-rendering | 3f11148 |
 
-Approved, still to build — **in this order** (`npx openspec list`):
+Still open — **in this order** (`npx openspec list`):
 
-| # | Change | Can run in the cloud? |
+| # | Change | State |
 |---|---|---|
-| 3 | complete-story-and-screenplay | Done — archived and pushed (see git log). |
-| 4 | complete-preproduction | Done — archived and pushed (see git log). |
-| 5 | complete-shot-direction-and-rendering | Done — archived and pushed (see git log). |
-| 6 | complete-audio-and-edit | Built and verified in the cloud, **not archived**: 3 tasks need the maintainer — 4.1 live `list_voices` with `studio-tts` approved, 4.2 `diff -r` against the laptop origin of `mcp/gemini-tts`, 4.10 Freesound OAuth code exchange. Record them in its `verification.md`, then archive and merge. |
-| 7 | validate-blender-live-path | **No** — needs the maintainer's live Blender 5.3 + updated MCP add-on on the laptop. Skip. |
-| 8 | milestone-1-short-film | **No** — needs live Blender, paid TTS approval and gate answers. Skip. |
+| 6 | complete-audio-and-edit | Built, verified in the cloud and merged to `main` (PR #1, 79edd71); **not archived** (maintainer's choice, 2026-12-08): 28/31 tasks. Open, laptop only: 4.1 live `list_voices` with `studio-tts` approved; 4.2 `diff -r mcp/gemini-tts/src <laptop origin>/src`; 4.10 `node tools/freesound.mjs oauth` then `oauth --code <code>` in the browser. Record them in its `verification.md`, then `npx openspec archive complete-audio-and-edit -y`. |
+| 7 | validate-blender-live-path | Group 1 static fixes (1.1–1.5) and the Blender-free verify tasks (3.10, 3.13–3.16) are done in the cloud (see its `verification.md`; 3.14 found and fixed a player bug: finished character/set clips showed their first pose instead of holding the last). Not archived, on branch `ccr-570bd97c-bhb4yz` via a draft PR. Open, laptop only: 1.6 approve the `.claude/settings.json` deny rules; group 2 live session (update the MCP add-on with `uvx mcp-for-blender install-addon`, start Blender 5.3, Connect; run `references/live-test.md`); the LIVE verify tasks; record `shim-live-test: PASS …` in MEMORY.md. |
+| 8 | milestone-1-short-film | Laptop only: needs live Blender, the maintainer's OK for paid Gemini TTS, and gate answers. |
 
-The maintainer approved all of these on 2026-12-08, so build 4 → 6 without asking again; stop at 7.
+## Next steps (when the maintainer is back at the laptop)
+
+1. Change 6: run 4.1, 4.2, 4.10 → record in `verification.md` → archive → commit + push.
+2. Change 7: approve task 1.6 deny rules; update the add-on, start Blender 5.3, connect the MCP; run the LIVE tasks; archive.
+3. Change 8: Milestone 1 (approve paid TTS per use, answer the gates). After it is archived every change goes through a pull request.
+
+The maintainer approved all of these on 2026-12-08. Changes 4–5 are archived; 6–8 wait on the laptop steps above.
 
 ## 2. How to work each change (same loop every time)
 

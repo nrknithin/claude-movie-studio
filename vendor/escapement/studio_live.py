@@ -1163,7 +1163,7 @@ def export_set_glb(set_name, path, expect_shots=None, **overrides):
 # ============================================================================ hero render (EEVEE, live window)
 
 def hero_render(shot_or_id, out_dir, samples=32, pct=100):
-    """Render ONE shot as a PNG sequence with EEVEE in the live window: out_dir/####.png.
+    """Render ONE shot as a PNG sequence with EEVEE in the live window: out_dir/######.png (absolute frames).
     BLOCKS the Blender UI (and the MCP) until done. Restores frame range, camera and output path after."""
     sid = shot_or_id.get("id") if isinstance(shot_or_id, dict) else str(shot_or_id)
     cam = bpy.data.objects.get("CAM_" + sid)
@@ -1185,7 +1185,7 @@ def hero_render(shot_or_id, out_dir, samples=32, pct=100):
         sc.frame_end = int(cam.get("frame_last", max(f0, int(cam["frame_end"]) - 1)))
         sc.camera = cam
         sc.render.image_settings.file_format = "PNG"
-        sc.render.filepath = os.path.join(os.path.abspath(out_dir), "")
+        sc.render.filepath = os.path.join(os.path.abspath(out_dir), "######")  # 000048.png: absolute frame, 6 digits
         win = _window()
         with bpy.context.temp_override(**({"window": win} if win is not None else {})):
             bpy.ops.render.render(animation=True)

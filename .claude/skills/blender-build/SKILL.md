@@ -42,9 +42,17 @@ Shim API and signatures: `vendor/escapement/studio_live.py` (docstring at the to
 
 ## Workflow (per set in sets.json, in order)
 
-0. **Director gate.** Read `reviews.director.status` (`node tools/manifest.mjs status films/<title>`). Stop unless it is `approved` (under `--auto` the studio records `approved` with note `auto`): no Blender call, no build, no render until the gate is approved.
-1. **Status.** `get_addon_status` once per session (Blender version, addon up to date, libraries/generators).
-   If the addon is outdated, stop and tell the user to run `uvx mcp-for-blender install-addon` and restart it.
+0. **Gates.** (a) Director gate: read `reviews.director.status` (`node tools/manifest.mjs status films/<title>`).
+   Stop unless it is `approved` (under `--auto` the studio records `approved` with note `auto`): no Blender call,
+   no build, no render until the gate is approved. (b) Shim test: `grep -n "shim-live-test: PASS" MEMORY.md`.
+   No marker → run `references/live-test.md` steps 0-10 first (on `films/_smoke`, not the film) and record the
+   result in MEMORY.md (`shim-live-test: PASS <date> Blender <5.3.x>, addon <ver>; steps 0-10 (11 optional)` or
+   `shim-live-test: FAIL <date> step <n>: <error>`). On FAIL refuse production builds: report the failing step
+   and stop.
+1. **Status.** `get_addon_status` once per session (Blender version, addon up to date, libraries/generators),
+   then `get_scene_info` (which file and scenes are open, unsaved state) before the first `execute_blender_code`.
+   If Blender is not reachable, stop and tell the user: start Blender, sidebar MCP tab, Connect. If the addon is
+   outdated, stop and tell the user to run `uvx mcp-for-blender install-addon` and restart Blender.
    Read the set entry (location, description, props, characters, shots) and those shots from shots.json.
 2. **File.** `S.open_set_file(FILM + r"\blender\<set>.blend")` → "opened" | "created" | "already-open".
    If it raises "unsaved changes", ask the user to save. If opening fails inside the MCP, fall back: build in the
@@ -77,7 +85,8 @@ Shim API and signatures: `vendor/escapement/studio_live.py` (docstring at the to
 8. **Look per shot.** For each shot: `S.use_shot_camera(id, "start")` then `look(mode="camera", max_size=384)`;
    add `"end"` for moving shots, or `look(mode="frames", view="camera", frames=[start, mid, end-1],
    max_size=384)`. Shading: default `rendered` (seconds); `material` for a fast check. Keep `max_size` small.
-9. **Director review (gated, max 2 rounds)** – `references/director-review.md`.
+9. **Director review (gated, max 2 rounds, no round 3)** – `references/director-review.md`. Every fix goes into
+   build-log.md as `review: <shot> r<N>: <problem> -> <fix>` (one line per shot and round).
 10. **Save.** `S.save_set_file()`.
 11. **Bake.** Inside `S.in_set(SET)`: `rep = S.bake_for_gltf(size=1024)` (Cycles; non-destructive: the
     procedural materials stay for EEVEE, the baked `GLTF_<obj>` materials are swapped in only during export).
@@ -87,6 +96,11 @@ Shim API and signatures: `vendor/escapement/studio_live.py` (docstring at the to
     Check `info["camera_nodes"]` contains every `CAM_<id>` and `info["animations"]` has one per camera
     (named after `CAM_<id>_action`, targets `["CAM_<id>"]`);
     `info["dropped"]` lists exporter options this Blender lacks (record them).
+    **Failure** (the call raises, e.g. an expected `CAM_<id>` missing, or a check above fails):
+    `node tools/manifest.mjs set films/<title> sets.<set>.status failed`, log the error in build-log.md, and
+    stop under `--auto` (report the set and the error; do not start the next set). Interactive: fix and re-export.
+    **Success:** `node tools/manifest.mjs sync films/<title>` (records `sets.<set>.status exported`, `glb`, `hash`),
+    then `node tools/scene_continuity.mjs films/<title>` (exit 0 required; fix findings before the next set).
 13. **Log.** Append to `films/<title>/blender/build-log.md` (format below). Save.
 
 ## Hero shot option (EEVEE in the live window)
@@ -105,7 +119,9 @@ raytracing look right here, not in the .glb.
 - shots: S03 S04 S07 · cameras: CAM_S03 (MCU 50mm push_in), ...
 - builders: act2lib.build_studio, car.build_car, bespoke: kitchen counter (C.prim) ...
 - characters: CHR_MARA placeholder 1.68 m ... · props: PROP_KETTLE (polyhaven <id>, CC0) ...
-- review: round 1 fixes ...; round 2 PASS | open: ...
+- review: S03 r1: face unreadable -> key +40 W, fill warmer
+- review: S04 r1: horizon tilted -> camera roll 0; S04 r2: PASS
+- review: round 2 PASS | open (DRAFT, user decides): ...
 - bake: 23 baked / 4 reused / 9 skipped / 0 failed (1024) · export: export/<set>.glb 12.4 MB, mode ACTIONS,
   7 cameras, 7 animations, 3 lights; dropped options: [...]
 - known issues for the player: ...
