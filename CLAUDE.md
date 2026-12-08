@@ -1,7 +1,7 @@
 # CLAUDE.md — Claude Movie Studio (project rules)
 
 This repo turns an idea into a rendered film. Entry point: `/film "<idea>"` (see `.claude/commands/film.md`), which runs the `studio` skill.
-The global CLAUDE.md (routing, MEMORY.md, verification, reporting) still applies; these rules add to it.
+The global CLAUDE.md (routing, MEMORY.md, verification, reporting) still applies; these rules add to it. In a cloud session without the maintainer's global config, read `HANDOVER.md` §4 for the rules that normally come from it (no AI attribution, proof before "done", Blender only via MCP).
 
 ## Pipeline (never skip a stage; each writes into `films/<title>/`)
 
