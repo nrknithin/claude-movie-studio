@@ -2,7 +2,7 @@
 
 Run 2026-12-08 in a Linux cloud container (Node 22, ffmpeg 6.1.1, Chrome with `CAPTURE_FLAGS="--enable-unsafe-swiftshader"`). No Blender is reachable here: only group 1 tasks 1.1–1.5 and the verify tasks that need no live Blender were done. `G` = `tools/glb_inspect.mjs`. Scratch films are copies of `films/_smoke` (sets `kitchen` S01 0–48, S02 48–96; `yard` S03) with a fixture glb from `tools/fixtures/make_fixture_glb.mjs`; renders use `--ignore-gate` (fixtures).
 
-**Status: not archived.** 1.6 needs the maintainer's approval of the deny rules; group 2 and verify tasks 3.1 (live part), 3.2–3.9, 3.11, 3.12 need the live Blender session on the laptop.
+**Status: not archived.** 1.6 was approved by the maintainer on 2026-12-08 and the rules were added; group 2 and verify tasks 3.1 (live part), 3.2–3.9, 3.11, 3.12 need the live Blender session on the laptop.
 
 ## Found and fixed while verifying
 
@@ -14,6 +14,7 @@ Run 2026-12-08 in a Linux cloud container (Node 22, ffmpeg 6.1.1, Chrome with `C
 |---|---|---|---|---|
 | 3.1 (static part) | `grep -n "get_scene_info" .claude/skills/blender-build/SKILL.md` | in step 1 after `get_addon_status` | line 52 `get_addon_status …`, line 53 `then get_scene_info …` (step 1) | PASS; live part (Blender 5.3.x, addon current) OPEN |
 | 3.3 (pre part) | `grep -c "shim-live-test: PASS" MEMORY.md`; `grep -n "live-test.md first" .claude/skills/blender-build/SKILL.md` | 0; match | `0`; line 48 `No marker → run references/live-test.md steps 0-10 first …` exit 0 | PASS; post-2.3 part OPEN |
+| 3.2 (first part) | `node -p "require('./.claude/settings.json').permissions.deny"` | the three blender patterns | `[ 'Bash(blender*)', 'Bash(*blender.exe*)', 'PowerShell(*blender*)' ]` | PASS. Observed in the cloud session right after the edit: a Bash call whose text contained the `.exe` pattern was refused by the harness (permission denied), so the rules load. The `blender -b` refusal itself is left for the laptop (not attempted here: it would breach the no-headless rule if the rule did not match) |
 | 3.8 (non-live part) | `node tools/manifest.mjs set <slid> sets.kitchen.status failed`; `manifest sync <slid>` | exit 0; `failed` kept | `set sets.kitchen.status = "failed"` exit 0; after sync `status: 'failed'`, `glb: 'export/kitchen.glb'` | PASS; live export raising for `CAM_S03` OPEN |
 | 3.10 | `grep -n "no round 3\|at most 2" .claude/skills/blender-build/references/director-review.md` | exit 0; DRAFT export + ask the user | exit 0 (lines 28, 31); text: "export anyway as DRAFT … ask the user for a decision (no round 3)", "At most 2 rounds per set … the user is asked (AskUserQuestion …)" | PASS |
 | 3.13 | `make_fixture_glb.mjs … kitchen … --animate abs --lens 35:50`; `render.mjs <zoom> --draft --debug --shots S01,S02 --keep-frames` | burn-in 35 mm first frame, between on middle, 50 mm last | exit 0; burn-in f0 `35.0 mm`, f24 `42.7 mm`, f47 `50.0 mm`; S02 f48 `35.0 mm`; source `glb+clip:global+lens` | PASS |
@@ -28,6 +29,5 @@ Additional checks:
 
 ## Open (maintainer, laptop)
 
-- 1.6: approve the `permissions.deny` entries `Bash(blender*)`, `Bash(*blender.exe*)`, `PowerShell(*blender*)` for `.claude/settings.json`.
 - 2.1–2.3: live-test.md steps 0–10 (11 optional) in Blender 5.3 through the MCP; record the result in MEMORY.md.
-- 3.1 live part, 3.2, 3.3 post part, 3.4–3.9, 3.11, 3.12.
+- 3.1 live part, 3.2 refusal part, 3.3 post part, 3.4–3.9, 3.11, 3.12.

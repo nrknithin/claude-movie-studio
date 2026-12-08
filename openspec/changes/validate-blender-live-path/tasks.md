@@ -7,7 +7,7 @@ Conventions: "LIVE" tasks need the user's Blender 5.3 with the updated MCP addon
 - [x] 1.3 `vendor/escapement/studio_live.py` `hero_render`: `sc.render.filepath = os.path.join(out_dir, "######")`; record the change in `vendor/escapement/UPSTREAM.md`.
 - [x] 1.4 `render/player.mjs`: slid camera error outside fallback (design decision 2); lens mm in the `--debug` burn-in.
 - [x] 1.5 `tools/fixtures/make_fixture_glb.mjs`: `--animate abs|slid` (camera translation keyed over the shot), `--lens 35:50` extras; write `tools/glb_inspect.mjs <glb> [--json]` (nodes, extras, per-animation channel targets and min/max key time).
-- [ ] 1.6 USER ACTION: approve adding `permissions.deny` `Bash(blender*)`, `Bash(*blender.exe*)`, `PowerShell(*blender*)` to `.claude/settings.json`, then add them.
+- [x] 1.6 USER ACTION: approve adding `permissions.deny` `Bash(blender*)`, `Bash(*blender.exe*)`, `PowerShell(*blender*)` to `.claude/settings.json`, then add them.
 
 ## 2. Live session (USER ACTION: update addon, start Blender 5.3, connect MCP)
 
