@@ -61,6 +61,6 @@ Step 9 first exported every camera channel as `KHR_animation_pointer` (channel `
 
 ### Open
 
-- 3.2 (above).
+- 3.2 (above). Follow-up 2026-12-09 (maintainer approved the fix): added `Bash(blender:*)`, `Bash(blender *)` and `PowerShell(blender:*)` to the deny list. A retest in the same desktop session was still not refused, and `OPENSPEC_TELEMETRY`/`DO_NOT_TRACK` from the same settings file were unset in the shell: this session does not load the project `.claude/settings.json` at all. 3.2 can only be checked in a session that does (e.g. `claude` started in the repo folder).
 - `node tools/manifest.mjs set <film> shots.S01.renderer blender` printed success and exit 0, but the value was gone after the next `sync`; only `scenes[].renderer` took effect. Not in this change's scope.
 - The ~2.5 % horizontal offset in 3.12 is not explained (handheld noise sampling is a candidate).

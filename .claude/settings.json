@@ -6,8 +6,11 @@
   "permissions": {
     "deny": [
       "Bash(blender*)",
+      "Bash(blender:*)",
+      "Bash(blender *)",
       "Bash(*blender.exe*)",
-      "PowerShell(*blender*)"
+      "PowerShell(*blender*)",
+      "PowerShell(blender:*)"
     ]
   }
 }
