@@ -1061,6 +1061,10 @@ GLTF_WANT = {
     "export_force_sampling": True,           # bakes common.shake() F-curve noise modifiers into the keys
     "export_optimize_animation_keep_anim_object": True,   # locked cameras keep their (constant) animation
     "export_bake_animation": False,
+    # No KHR_animation_pointer: three.js GLTFLoader skips channels without a node target, so camera moves
+    # would be lost. Lens zoom travels as node extras lens_mm_start/lens_mm_end instead (live test 2026-12-09).
+    "export_pointer_animation": False,
+    "export_convert_animation_pointer": False,
 }
 
 
@@ -1079,6 +1083,9 @@ def gltf_export_kwargs(path, **overrides):
         if p.type == "ENUM":
             ids = [i.identifier for i in p.enum_items]
             cands = v if isinstance(v, (list, tuple)) else [v]
+            if not ids:                         # dynamic enum (items from a callback, e.g. export_format on 5.3)
+                kw[k] = cands[0]
+                continue
             pick = next((c for c in cands if c in ids), None)
             if pick is None:
                 dropped.append(f"{k}={cands} (valid {ids})")
@@ -1086,9 +1093,6 @@ def gltf_export_kwargs(path, **overrides):
             kw[k] = pick
         else:
             kw[k] = v
-    for k in props.keys():                      # animated lens (zoom / dolly zoom) needs animation pointers
-        if "pointer" in k and props[k].type == "BOOLEAN" and k not in kw:
-            kw[k] = True
     return kw, dropped
 
 

@@ -13,6 +13,7 @@
 | Date | Change | Why |
 |---|---|---|
 | 2026-12-08 | `hero_render`: `sc.render.filepath = os.path.join(out_dir, "######")` (was `os.path.join(out_dir, "")`) | Blender's default name is 4-digit `0048.png`; render.mjs adopts 4–6 digit absolute frame names, 6 digits keeps long films unambiguous (change validate-blender-live-path 1.3) |
+| 2026-12-09 | `GLTF_WANT`: `export_pointer_animation` and `export_convert_animation_pointer` False; removed the loop that switched on every `*pointer*` exporter option; dynamic enums with no readable items (`export_format` on 5.3) are passed through | Live test on 5.3: all camera channels came out as `KHR_animation_pointer`, which three.js GLTFLoader skips (static cameras in the player); lens zoom already travels as extras |
 
 ## Kept
 

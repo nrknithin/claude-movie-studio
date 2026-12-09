@@ -2,7 +2,7 @@
 
 Run 2026-12-08 in a Linux cloud container (Node 22, ffmpeg 6.1.1, Chrome with `CAPTURE_FLAGS="--enable-unsafe-swiftshader"`). No Blender is reachable here: only group 1 tasks 1.1–1.5 and the verify tasks that need no live Blender were done. `G` = `tools/glb_inspect.mjs`. Scratch films are copies of `films/_smoke` (sets `kitchen` S01 0–48, S02 48–96; `yard` S03) with a fixture glb from `tools/fixtures/make_fixture_glb.mjs`; renders use `--ignore-gate` (fixtures).
 
-**Status: not archived.** 1.6 was approved by the maintainer on 2026-12-08 and the rules were added; group 2 and verify tasks 3.1 (live part), 3.2–3.9, 3.11, 3.12 need the live Blender session on the laptop.
+**Status: not archived.** Group 1 done in the cloud (2026-12-08); the live session ran on the laptop on 2026-12-09 (see "Live run" below): everything passes except 3.2, which stays open until a `blender` Bash call is refused by the harness.
 
 ## Found and fixed while verifying
 
@@ -31,3 +31,36 @@ Additional checks:
 
 - 2.1–2.3: live-test.md steps 0–10 (11 optional) in Blender 5.3 through the MCP; record the result in MEMORY.md.
 - 3.1 live part, 3.2 refusal part, 3.3 post part, 3.4–3.9, 3.11, 3.12.
+
+## Live run (2026-12-09, laptop)
+
+Windows 11, Blender 5.3.0, MCP for Blender addon 2.3 (protocol 19, up to date), Node 24.22, all calls through the Blender MCP (`execute_blender_code`, `look`, `get_addon_status`, `get_scene_info`). Step outputs are in `films/_smoke/blender/build-log.md` (git-ignored). `LS` = a scratch copy of `films/_smoke` whose `direction/` holds the two live-test shots (set `smoke`) and whose `export/smoke.glb` is the live export.
+
+### Found and fixed
+
+Step 9 first exported every camera channel as `KHR_animation_pointer` (channel `target` without `node`). `gltf_export_kwargs` switched on every boolean exporter option containing "pointer", which on 5.3 includes `export_convert_animation_pointer`. three.js `GLTFLoader` skips channels without `target.node` (GLTFLoader.js:4147), so the player would have shown static cameras. Fix in `vendor/escapement/studio_live.py`: `GLTF_WANT` sets `export_pointer_animation` and `export_convert_animation_pointer` to False and the auto-enable loop is gone (lens zoom already travels as node extras `lens_mm_start`/`lens_mm_end`). Also: a dynamic enum with no readable items (`export_format` on 5.3) is now passed through instead of dropped. Re-run: `dropped []`, each animation targets its own camera.
+
+### Results
+
+| Task | Check | Expected | Actual | Result |
+|---|---|---|---|---|
+| 2.1 | live-test.md steps 0–10 | each step as listed | all steps as listed after the shim fix (step 2: untitled default scene discarded with the maintainer's OK); log in build-log.md | PASS |
+| 2.2 | step 11 hero render S01 (maintainer told first) | 48 PNGs | 48 PNGs `000000.png`..`000047.png`, 6.8 s | PASS |
+| 2.3 | MEMORY.md line | PASS or FAIL marker | `shim-live-test: PASS 2026-12-09 …` | PASS |
+| 3.1 (live part) | step 0 output | Blender 5.3.x, addon current | 5.3.0, protocol 19/19, `up_to_date: true` | PASS |
+| 3.2 (live part) | a `blender -b --version` Bash call | refused by the harness | **not refused**: the call ran and failed only because `blender` is not on PATH (exit 127). The deny rules are in `.claude/settings.json` but did not block in this session (session started before the rules landed, or the pattern does not match). Needs the maintainer: re-check in a fresh session; if still not refused, fix the pattern | **OPEN** |
+| 3.3 (post part) | `grep -n "shim-live-test: PASS" MEMORY.md` | exit 0 | match | PASS |
+| 3.4 | step 10 | `['KEEP_ME']` | `['KEEP_ME']` | PASS |
+| 3.5 | step 5 keys; `node tools/glb_inspect.mjs films/_smoke/export/smoke.glb --json` | S01 0→47, S02 48→119; CAM_S02 t ≈ [2.0, 4.96] s; extras frame_start 48, lens_mm_start/end | 0→47 and 48→119 (NOISE on S02); CAM_S02_action t 2..4.958 s targeting CAM_S02; extras `frame_start` 48, `lens_mm_start` 50, `lens_mm_end` 50 | PASS |
+| 3.6 | brass_box active material after step 9 | procedural, not `GLTF_` | `Brass` | PASS |
+| 3.7 | `node tools/manifest.mjs sync LS` | `sets.smoke` exported, glb, hash = sha256[:16] | `{"glb":"export/smoke.glb","status":"exported","hash":"4c62d02d24ceb28a"}`; sha256 starts `4c62d02d24ceb28a` | PASS |
+| 3.8 | `export_set_glb(..., expect_shots=["S01","S02","S03"])`; `manifest set LS sets.smoke.status failed`; `sync` | raises naming the missing camera; exit 0; stays failed | `RuntimeError: set smoke: no camera for shots ['S03']; run add_shot_camera first` (names shot S03, not the literal `CAM_S03`), no file written; set exit 0; after sync `failed` | PASS |
+| 3.9 | key 3.0 → 0.02, look, fix, look | review line in build-log | face unreadable, then readable; `review: S01 r1: face unreadable -> key +2.98 (0.02 -> 3.0); r2 readable` | PASS |
+| 3.11 | hero files; `render.mjs LS --draft --shots S01 --ignore-gate` with scene 1 renderer `blender` | 48 files, first `000000.png`; adopted, 48 frames | 48 files, first `000000.png`; `adopted hero clip`, ffprobe 48 frames | PASS |
+| 3.12 | `render.mjs LS --draft --debug --shots S02 --ignore-gate --keep-frames`; frame 100 vs `look(mode="camera")` at frame 100 | exit 0; burn-in `glb+clip`; same framing | exit 0; burn-in `S02 smoke [glb+clip:global] f100 local 52/72 50.0 mm`; silhouettes at 320×180: head rows 9–71 vs 12–74, body top 90 vs 91, body columns 103–221 vs 99–213 (≤ 3 px vertical, ≤ 8 px ≈ 2.5 % horizontal) | PASS (small horizontal offset noted) |
+
+### Open
+
+- 3.2 (above).
+- `node tools/manifest.mjs set <film> shots.S01.renderer blender` printed success and exit 0, but the value was gone after the next `sync`; only `scenes[].renderer` took effect. Not in this change's scope.
+- The ~2.5 % horizontal offset in 3.12 is not explained (handheld noise sampling is a candidate).

@@ -23,8 +23,8 @@ Conventions: `A` = a scratch copy of `films/_smoke` with stages plot..voices `do
 
 ## 4. Verify
 
-- [ ] 4.1 Server available: `grep -n "gemini-tts__" .claude/skills/voices/SKILL.md` → no match; `grep -c "GEMINI_API_KEY=" .mcp.json` → 0; in a session where `studio-tts` is approved, `list_voices` returns voices (user session check, no cost).
-- [ ] 4.2 Server unmodified (regression): `diff -r mcp/gemini-tts/src <origin path from mcp/gemini-tts/ORIGIN.md>/src` → no output.
+- [x] 4.1 Server available: `grep -n "gemini-tts__" .claude/skills/voices/SKILL.md` → no match; `grep -c "GEMINI_API_KEY=" .mcp.json` → 0; in a session where `studio-tts` is approved, `list_voices` returns voices (user session check, no cost).
+- [x] 4.2 Server unmodified (regression): `diff -r mcp/gemini-tts/src <origin path from mcp/gemini-tts/ORIGIN.md>/src` → no output.
 - [x] 4.3 Line file: `node tools/dialogue_lines.mjs "$A" --json` lists S01 line 1 with `file` `audio/dialogue/S01_01_mara.wav` and `wav` `ok`.
 - [x] 4.4 Normalised file / Normalised output: make a 24 kHz mono test WAV with `ffmpeg -f lavfi -i "sine=f=220:d=2.5" -ar 24000 -ac 1 t.wav` (with 0.4 s of silence padding), run `node tools/voice_post.mjs t.wav o.wav` → exit 0; `ffprobe` shows 48000 Hz and 1 channel; `ffmpeg -i o.wav -af ebur128=peak=true -f null -` shows I within −17…−15 LUFS and true peak ≤ −1.5 dBFS.
 - [x] 4.5 Unchanged rerun (regression): run `dialogue_lines.mjs "$A" --json` twice → every line's `wav` and `hash` are identical; no line `stale`.
