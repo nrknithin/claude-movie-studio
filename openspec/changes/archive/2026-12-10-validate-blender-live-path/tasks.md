@@ -18,7 +18,7 @@ Conventions: "LIVE" tasks need the user's Blender 5.3 with the updated MCP addon
 ## 3. Verify
 
 - [x] 3.1 Build session start: `grep -n "get_scene_info" .claude/skills/blender-build/SKILL.md` shows it in step 1 after `get_addon_status`; LIVE 2.1 step 0 output shows Blender 5.3.x and addon current (with an outdated addon the session stops and prints `uvx mcp-for-blender install-addon`).
-- [ ] 3.2 No headless process: `node -p "require('./.claude/settings.json').permissions.deny"` lists the three blender patterns; a `blender -b` Bash call is refused by the harness (check once, expect a permission denial).
+- [x] 3.2 No headless process: `node -p "require('./.claude/settings.json').permissions.deny"` lists the three blender patterns; a `blender -b` Bash call is refused by the harness (check once, expect a permission denial).
 - [x] 3.3 Untested shim: before 2.3, MEMORY.md has no `shim-live-test: PASS` and blender-build step 0 says to run live-test.md first (grep → exit 0); after 2.3, `grep -n "shim-live-test: PASS" MEMORY.md` → exit 0.
 - [x] 3.4 Other scenes untouched: LIVE step 10 prints `['KEEP_ME']`.
 - [x] 3.5 Keys at film time: LIVE step 5 prints first/last keys 0→47 for S01 and 48→119 for S02 (shots per live-test.md); `node G FILM/export/smoke.glb --json` shows CAM_S02 animation key range ≈ [2.0, 4.96] s and node extras `frame_start` 48, `lens_mm_start`, `lens_mm_end`.

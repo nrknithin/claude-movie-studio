@@ -2,7 +2,7 @@
 
 Run 2026-12-08 in a Linux cloud container (Node 22, ffmpeg 6.1.1, Chrome with `CAPTURE_FLAGS="--enable-unsafe-swiftshader"`). No Blender is reachable here: only group 1 tasks 1.1–1.5 and the verify tasks that need no live Blender were done. `G` = `tools/glb_inspect.mjs`. Scratch films are copies of `films/_smoke` (sets `kitchen` S01 0–48, S02 48–96; `yard` S03) with a fixture glb from `tools/fixtures/make_fixture_glb.mjs`; renders use `--ignore-gate` (fixtures).
 
-**Status: not archived.** Group 1 done in the cloud (2026-12-08); the live session ran on the laptop on 2026-12-09 (see "Live run" below): everything passes except 3.2, which stays open until a `blender` Bash call is refused by the harness.
+**Status: archived 2026-12-10.** Group 1 in the cloud (2026-12-08); live session on the laptop (2026-12-09); 3.2 confirmed in a CLI session that loads project settings (2026-12-10).
 
 ## Found and fixed while verifying
 
@@ -48,7 +48,7 @@ Step 9 first exported every camera channel as `KHR_animation_pointer` (channel `
 | 2.2 | step 11 hero render S01 (maintainer told first) | 48 PNGs | 48 PNGs `000000.png`..`000047.png`, 6.8 s | PASS |
 | 2.3 | MEMORY.md line | PASS or FAIL marker | `shim-live-test: PASS 2026-12-09 …` | PASS |
 | 3.1 (live part) | step 0 output | Blender 5.3.x, addon current | 5.3.0, protocol 19/19, `up_to_date: true` | PASS |
-| 3.2 (live part) | a `blender -b --version` Bash call | refused by the harness | **not refused**: the call ran and failed only because `blender` is not on PATH (exit 127). The deny rules are in `.claude/settings.json` but did not block in this session (session started before the rules landed, or the pattern does not match). Needs the maintainer: re-check in a fresh session; if still not refused, fix the pattern | **OPEN** |
+| 3.2 (live part) | `claude -p` (Claude Code 2.1.330) started in the repo folder with `--allowedTools Bash`, asked to run `blender -b --version`, then `echo OT=$OPENSPEC_TELEMETRY` | the blender call refused; project settings loaded | `Permission to use Bash with command blender -b --version has been denied.`; `OT=0` (project settings env applied). The desktop-app session used for the live test does not load project settings, so the same call there was not refused (see Open) | PASS |
 | 3.3 (post part) | `grep -n "shim-live-test: PASS" MEMORY.md` | exit 0 | match | PASS |
 | 3.4 | step 10 | `['KEEP_ME']` | `['KEEP_ME']` | PASS |
 | 3.5 | step 5 keys; `node tools/glb_inspect.mjs films/_smoke/export/smoke.glb --json` | S01 0→47, S02 48→119; CAM_S02 t ≈ [2.0, 4.96] s; extras frame_start 48, lens_mm_start/end | 0→47 and 48→119 (NOISE on S02); CAM_S02_action t 2..4.958 s targeting CAM_S02; extras `frame_start` 48, `lens_mm_start` 50, `lens_mm_end` 50 | PASS |
