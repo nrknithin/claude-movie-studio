@@ -1,6 +1,6 @@
 ## Why
 
-Sets are built in Blender: on the laptop through the Blender MCP, in the cloud through the headless `bpy` module (about 1 GB). Sculta is a small (about 1.7 MB) headless 3D/CAD engine for AI agents, written in Rust, with a CLI, a WASM build and an MCP server. If it can build the Estate House rooms and export glb, sets could be built anywhere quickly, and Blender would become optional. The claims are from the project and reviews, not tested by us, so this change starts with a spike and only continues if it passes.
+Sets are built in Blender: on the laptop through the Blender MCP, in the cloud through the headless `bpy` module (about 1 GB). Sculta is a small (about 1.7 MB) headless 3D/CAD engine for AI agents, written in Rust, with a CLI, a WASM build and an MCP server. If it can build the Estate House rooms and export glb, sets could be built anywhere quickly, and Blender would become optional. The claims are from the project and reviews, not tested by us, so this change starts with a spike and only continues if it passes. The spike ran on 2026-12-11 and passed (`feasibility.md`).
 
 ## What Changes
 
@@ -25,3 +25,5 @@ Sets are built in Blender: on the laptop through the Blender MCP, in the cloud t
 - Spike only: scratchpad install, one test set, no repo code. Full change: `sets.json` schema, player camera builder, blender-build skill, `.mcp.json` optional `sculta` server entry, `workflow.json`, `films/_e2e` set built with Sculta.
 - Depends on: `add-end-to-end-workflow-check`. Spike can run any time (no capability change); the rest after Milestone 1 (scope gate).
 - Risk: medium. Unverified tool; GPL boundary.
+
+Feasibility test runs: see `feasibility.md` in this change.

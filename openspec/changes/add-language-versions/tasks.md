@@ -1,5 +1,7 @@
 ## 1. Screenplay and voices
 
+- [ ] 1.0 With the user's OK: one paid Gemini TTS call for one Malayalam line; record the voice and the result in `feasibility.md`.
+
 - [ ] 1.1 `--langs`; manifest `languages[]`; studio skill asks the language question in round 1.
 - [ ] 1.2 Per-language fountain files with matching line ids; `fountain_check --lang`.
 - [ ] 1.3 voices: per-language casting and folders; cost shown per language.

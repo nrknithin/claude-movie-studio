@@ -24,3 +24,5 @@ The Estate House exists in English and Malayalam. The pipeline makes one languag
 - `fountain_check`, `dialogue_lines`, `mix`, `compose`, the voices skill, manifest schema (`languages[]`, `cast_voices.<lang>`, `outputs.languages`), `workflow.json` (`when: langs`), `films/_e2e` (second language with mock voices).
 - Paid: one TTS call per line per language.
 - After Milestone 1 (scope gate).
+
+Feasibility test runs: see `feasibility.md` in this change.

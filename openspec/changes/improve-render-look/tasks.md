@@ -2,11 +2,11 @@
 
 - [ ] 1.1 blender-build skill and the shim build path: convert light W to three.js units at export (KHR_lights_punctual); record the factor in `sets.json`.
 - [ ] 1.2 Player: ACES tone mapping, `exposure` per scene from `look.json`.
-- [ ] 1.3 `render.mjs --check-exposure`: middle frame per set, fail above 5 % clipped pixels.
+- [ ] 1.3 `render.mjs --check-exposure`: middle frame per set, measured after post effects, fail above 5 % clipped pixels.
 
 ## 2. Look
 
-- [ ] 2.1 Vendor `postprocessing` into `node_modules` (offline, like three.js); add it to NOTICE.md.
+- [ ] 2.1 Use three.js add-ons only (EffectComposer, UnrealBloomPass, BokehPass, LUTPass, OutputPass); keep the existing `look_params`.
 - [ ] 2.2 Player post chain: bloom, vignette, grain, LUT, depth of field (final only).
 - [ ] 2.3 cine-direction: `look` block in the director card → `direction/look.json`; preproduction_check validates it.
 

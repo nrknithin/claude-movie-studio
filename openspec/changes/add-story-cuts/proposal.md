@@ -30,3 +30,5 @@ One story should give both a short film or movie and a set of Reels and Shorts. 
 - Changed: `render.mjs`, `mix.mjs`, `compose.mjs`, `plot_lint.mjs`, `validate_shots_ext.mjs`, `manifest.schema.json` (`cuts[]`, `outputs.reels[]`), studio, story-loops, cine-direction and sound skills, `workflow.json` (`when: cuts:reels`), `films/_e2e` (two 30 s reels from its 3 shots plus one reel-only shot).
 - Render time: every reel shot is rendered a second time at 9:16. That's fine on the 2-core box, just slower.
 - Depends on: `add-end-to-end-workflow-check`. After Milestone 1 (scope gate).
+
+Feasibility test runs: see `feasibility.md` in this change.

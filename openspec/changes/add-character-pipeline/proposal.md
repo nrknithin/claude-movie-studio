@@ -26,6 +26,8 @@ The sets and cameras work, but the cast doesn't appear as moving people: the pip
 ## Impact
 
 - New: `tools/rig.mjs`, `glb_inspect --rig`, `export/characters/`, `assets/library/motions/` with `LICENSES.csv`, a `character-build` skill, player character loader, retargeting and lip sync.
-- Paid and GPU: generation is paid per use; UniRig needs a GPU, the cloud box has none. The hosted backend needs its host allowed in the cloud environment.
+- Paid and GPU: generation is paid per use. UniRig needs a GPU, and the cloud box has none. The hosted Make-It-Animatable backend needs a Hugging Face token (`HF_TOKEN`, a `<token>` line in `.env.example`, saved through the environment's credential form) and is limited by ZeroGPU quota: anonymous calls from the cloud are rate-limited (HTTP 429, see `feasibility.md`).
 - `workflow.json`: character build inside the shots stage. `films/_e2e` gets one character (a small CC0 rigged model, no generation in e2e).
 - Depends on: `add-end-to-end-workflow-check`, `improve-render-look`. After Milestone 1 (scope gate). Largest change of the set; risk high.
+
+Feasibility test runs: see `feasibility.md` in this change.

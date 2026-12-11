@@ -27,3 +27,5 @@ The studio is meant to run as one workflow: `/film "<idea>"` goes from the idea 
 - Runs in the cloud (Linux, software WebGL) and on the laptop. No paid calls, no network.
 - Scope gate: this adds tests, not a capability, so it can be built before Milestone 1 closes. It is built first, so that Milestone 1 and every later change are checked against it.
 - Risk: low. The e2e run takes a few minutes on 2 cores (3 short draft shots).
+
+Feasibility test runs: see `feasibility.md` in this change.
