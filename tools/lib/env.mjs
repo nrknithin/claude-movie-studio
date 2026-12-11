@@ -22,9 +22,11 @@ function parse(text) {
 }
 
 export function loadEnv() {
-  if (!existsSync(ENV_FILE)) return;
-  for (const [k, v] of Object.entries(parse(readFileSync(ENV_FILE, 'utf8')))) {
-    if (process.env[k] === undefined || process.env[k] === '') process.env[k] = v;
+  // A missing .env is fine: keys may come from the real environment (e.g. cloud environment variables).
+  if (existsSync(ENV_FILE)) {
+    for (const [k, v] of Object.entries(parse(readFileSync(ENV_FILE, 'utf8')))) {
+      if (process.env[k] === undefined || process.env[k] === '') process.env[k] = v;
+    }
   }
   // Freesound: the app's "Client secret / API key" is the token-auth key.
   if (!process.env.FREESOUND_API_KEY && process.env.FREESOUND_CLIENT_SECRET) process.env.FREESOUND_API_KEY = process.env.FREESOUND_CLIENT_SECRET;
