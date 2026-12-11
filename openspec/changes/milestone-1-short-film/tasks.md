@@ -2,9 +2,9 @@ Conventions: `T` = `films/<title>` chosen at the plot stage; `M` = `T/production
 
 ## 1. Preconditions
 
-- [ ] 1.1 Changes 1–8 are built and their Verify groups are green; `npm run spec:validate` → exit 0.
-- [ ] 1.2 `grep -n "shim-live-test: PASS" MEMORY.md` → exit 0.
-- [ ] 1.3 Make a no-global-writes marker: `touch "$SCRATCH/m1-start"`; `ls ~/.cinecode` → "No such file".
+- [x] 1.1 Changes 1–8 are built and their Verify groups are green; `npm run spec:validate` → exit 0.
+- [x] 1.2 `grep -n "shim-live-test: PASS" MEMORY.md` → exit 0.
+- [x] 1.3 Make a no-global-writes marker: `touch "$SCRATCH/m1-start"`; `ls ~/.cinecode` → "No such file".
 - [ ] 1.4 USER ACTION: the user picks the idea and confirms the budget (2–3 sets, 2–4 characters, about 6–12 shots) and that TTS calls may be made after the count is shown.
 
 ## 2. Production run
