@@ -67,7 +67,7 @@ Always set `OPENSPEC_TELEMETRY=0 DO_NOT_TRACK=1` (the project `.claude/settings.
 - Never add `Co-Authored-By`, "Generated with Claude Code" or any AI attribution to commits or PRs.
 - Never claim done/fixed without command output proving it; say what was not verified.
 - Irreversible actions (force-push, deleting branches/history, publishing elsewhere) need the maintainer's explicit go-ahead. Normal pushes to `main` for archived changes are pre-approved until Milestone 1.
-- Blender work only through the Blender MCP in the maintainer's live Blender — never headless `blender -b`, never shell Python touching bpy.
+- Blender work only through the Blender MCP in the maintainer's live Blender — never headless `blender -b`, never shell Python touching bpy. Cloud-only exception (user-approved 2026-12-11): in a Linux cloud session with no live Blender, the `bpy` Python module (PyPI `bpy==5.3.0`, same version as the laptop) may be installed in a scratchpad venv and run headless to import the shim and build/export sets; never on the laptop, never the `blender` binary, and the shim's `reset()`/`finish()`/`arg()`/`install_lock_fix()` ban still holds.
 - Keep the main context lean: delegate heavy reading to subagents; decisions go to `MEMORY.md`, rules to `CLAUDE.md`.
 - End each work session with: Result · Verified (and not verified) · Memory lines added · Next step.
 
