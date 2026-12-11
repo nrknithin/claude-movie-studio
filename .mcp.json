@@ -2,13 +2,7 @@
   "mcpServers": {
     "studio-tts": {
       "command": "node",
-      "args": [
-        "--env-file-if-exists=D:/claude-movie-studio/.env",
-        "D:/claude-movie-studio/mcp/gemini-tts/src/server.js"
-      ],
-      "env": {
-        "TTS_OUTPUT_DIR": "D:/claude-movie-studio/films/_tts-out"
-      }
+      "args": ["mcp/gemini-tts/start.mjs"]
     }
   }
 }

@@ -82,3 +82,11 @@ AI Studio's *Generate speech* uses).
 - Register: project `.mcp.json` already points at it; or `claude mcp add gemini-tts -e GEMINI_API_KEY=$GEMINI_API_KEY -- node /abs/path/src/server.js`
 
 AI Studio's web UI has no public API, so this calls the Gemini API directly (same models/voices).
+
+## In this repo (studio-tts)
+
+`.mcp.json` starts the server with `node mcp/gemini-tts/start.mjs`. It's the same command on every OS. The launcher:
+- installs the dependencies on first run;
+- loads the repo-root `.env` without overriding variables that are already set;
+- defaults `TTS_OUTPUT_DIR` to `films/_tts-out`;
+- starts `src/server.js`.

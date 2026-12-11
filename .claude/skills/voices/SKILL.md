@@ -10,7 +10,7 @@ Outputs: `films/<t>/audio/dialogue/<shot>_<nn>_<cue-slug>.wav` (`<cue-slug>` = t
 
 ## Cost and safety
 - Each line is ONE paid Gemini API call on the user's key. Run `node tools/dialogue_lines.mjs films/<t>` first, tell the user how many lines need generating (wav = missing|stale), and get their OK before the first call of a session. Prefer a one-line test before a batch.
-- Never read, print or write the API key. It lives only in the repo-root `.env` (git-ignored); the `studio-tts` server gets it via `node --env-file-if-exists` in `.mcp.json`.
+- Never read, print or write the API key. It lives only in the repo-root `.env` (git-ignored); the `studio-tts` server gets it through its launcher `mcp/gemini-tts/start.mjs` (in `.mcp.json`), which loads `.env` without overriding real environment variables (in the cloud the key is an environment variable).
 - Do not regenerate lines whose hash (text + voice + direction) is unchanged: `dialogue_lines.mjs` reports `ok` only when the manifest entry's `hash` matches and the file exists. Use `--force`-style regeneration only when the user asks.
 
 ## Tool
