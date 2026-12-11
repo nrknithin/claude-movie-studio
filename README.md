@@ -264,12 +264,13 @@ Everything below runs inside `/film` as one workflow. No stage depends on a tool
 | Order | Change | What it adds | When |
 |---|---|---|---|
 | 1 | `add-end-to-end-workflow-check` | Stage input and output contract (`tools/workflow.json`), `workflow_check`, and `npm run e2e`, which runs every stage offline on a fixture film, including an interrupted and resumed render | now (tests only) |
-| 2 | `milestone-1-short-film` | The first real short through every stage | now |
-| 3 | `improve-render-look` | Correct exposure, ACES tone mapping, post effects (bloom, grain, grade, depth of field), Poly Haven CC0 HDRIs and textures | after Milestone 1 |
-| 4 | `add-story-cuts` | One story, several cuts: the full film (16:9) and 30-60 s reels (9:16) that are each a complete story loop, re-rendered rather than cropped, with captions and a mix per part | after Milestone 1 |
-| 5 | `add-language-versions` | One picture, several languages (English and Malayalam first): dialogue, mix and captions per language | after Milestone 1 |
-| 6 | `add-sculta-set-builder` | Spike Sculta as a light headless set builder; if it passes, choose the builder per set and build the cameras in three.js from `shots.json` | spike any time, rest after Milestone 1 |
-| 7 | `add-character-pipeline` | Characters on screen: generated or supplied models, automatic rigging, a licensed motion library, animation and lip sync in three.js | after Milestone 1 |
+| 2 | `add-voice-qa` | Every voice line checked automatically: words said (local Whisper), voice direction read aloud, length, pauses, pitch per character | before the Milestone 1 restart |
+| 3 | `milestone-1-short-film` | The first real short through every stage (paused 2026-12-11, restarts after the specs) | after 1-2 |
+| 4 | `improve-render-look` | Correct exposure, ACES tone mapping, post effects (bloom, grain, grade, depth of field), Poly Haven CC0 HDRIs and textures | after Milestone 1 |
+| 5 | `add-story-cuts` | One story, several cuts: the full film (16:9) and 30-60 s reels (9:16) that are each a complete story loop, re-rendered rather than cropped, with captions and a mix per part | after Milestone 1 |
+| 6 | `add-language-versions` | One picture, several languages (English and Malayalam first): dialogue, mix and captions per language | after Milestone 1 |
+| 7 | `add-sculta-set-builder` | Spike Sculta as a light headless set builder; if it passes, choose the builder per set and build the cameras in three.js from `shots.json` | spike any time, rest after Milestone 1 |
+| 8 | `add-character-pipeline` | Characters on screen: generated or supplied models, automatic rigging, a licensed motion library, animation and lip sync in three.js | after Milestone 1 |
 
 Known limitations:
 

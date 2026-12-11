@@ -1,0 +1,8 @@
+## Decisions
+
+1. **Why local Whisper.** It is free, offline after the first download, supports Malayalam and English, and runs on the CPU. The `small` model took about 7 s for a 9 s line on the 4-core cloud box, including loading. A hosted speech API would add cost and a network dependency to every line.
+2. **Comparing Malayalam.** On the test line, Whisper gave `Shunyam, Nindya prethan naanakari anu.` for `ശൂന്യം. നിന്റെ പ്രേതം നാണക്കാരിയാണ്.`: right words, Latin letters. So the expected text is transliterated (ISO 15919 through `indic-transliteration`, then lowercased and stripped of diacritics), and both sides are compared by character error rate. The threshold is loose (CER ≤ 0.45 for Indic, ≤ 0.25 for English), because the goal is to catch wrong or extra speech, not spelling.
+3. **Leak check.** Normalise both sides; leak = at least 60 % of the direction's content words appear in the transcript, in order. This is independent of the language of the line.
+4. **Speech-rate estimates.** Syllables per second: English 4-6, Malayalam 5-8 (counted from vowel signs and independent vowels). Speech time comes from `librosa.effects.split` at 35 dB.
+5. **Per-character pitch baseline.** The median of that character's passing lines so far. The first line of a character sets it and is checked only against a broad range for the cast voice's gender and age (65-500 Hz pyin window).
+6. **Venv management.** `voice_qa.mjs` creates `tools/py/.venv` with `python3 -m venv` and `pip install -r requirements.txt` when it's missing or the requirements hash changed, printing to stderr (the TTS launcher pattern). If Python isn't available it exits 3 with an install hint. The voices stage then stops: it doesn't skip QA silently.
