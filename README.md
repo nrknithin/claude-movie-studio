@@ -13,7 +13,7 @@ You type `/film "<idea>"`. The `studio` skill walks eight stages in order and re
 
 What is in the box:
 
-- 38 project skills (the studio, 24 story-craft skills, 6 production skills, 7 OpenSpec skills) and one slash command, `/film`.
+- 39 project skills (the studio, 24 story-craft skills, 7 production skills, 7 OpenSpec skills) and one slash command, `/film`.
 - 12 Node tools in `tools/` (manifest, validation, render, compose, mix, Freesound).
 - Vendored subsets of two MIT projects: cinecode (direction, headless capture) and escapement (Blender scene builders).
 - A project-scoped MCP server for Gemini text-to-speech.
@@ -89,6 +89,7 @@ All skills live in `.claude/skills/<name>/SKILL.md` and are project-scoped.
 | `render-three` | Renders shots to MP4 from `shots.json` and the glb files with the three.js player and headless Chrome capture; draft and final modes |
 | `voices` | Casts Gemini TTS voices per character, generates, normalises and times every dialogue line, records them in the manifest |
 | `sound` | Plans, sources, licence-checks and mixes ambience, SFX and music; feeds the end credits |
+| `story-loops` | Checks that a story keeps people watching: stakes, big question, head fake, rehook, and loops that cascade. Splits a long story into 30-60 s reels that each carry all four steps |
 
 ### Story pack (24 skills, the repo owner's own work, with a Story CLI)
 
@@ -163,7 +164,7 @@ All tools are zero-dependency Node ESM scripts in `tools/` (run from the repo ro
 ```text
 .claude/
   commands/film.md     /film entry point
-  skills/              38 project skills
+  skills/              39 project skills
   settings.json        telemetry off for OpenSpec
 .github/               issue and pull request templates
 films/<title>/         one folder per film (story, screenplay, direction, audio, out)
@@ -212,6 +213,28 @@ node tools/render.mjs films/<title> --draft
 node tools/compose.mjs films/<title> --draft
 node tools/manifest.mjs report films/<title>
 ```
+
+### Story loops for shorts and reels
+
+The `story-loops` skill checks the four steps that keep a viewer watching:
+
+1. **Stakes**: a character to root for, something at risk, and a clock.
+2. **Big question**: one question the viewer wants answered.
+3. **Head fake**: the viewer expects outcome A, and the story reveals B.
+4. **Rehook**: a new question opens before the last one closes.
+
+It runs on its own inside `/film` (plot-doctor checklist item 13, reported in `plot/plot-check.md` under `## Story-loops`). You can also ask for it directly:
+
+```text
+Run a story loop check on films/<title>
+Split films/<title> into 30-60 second reels, each with all four steps
+Make a reel cut of films/<title> with a cold open
+Is this idea hooky? "<logline>"
+```
+
+It writes `films/<title>/plot/loop-check.md` and, for reels, `films/<title>/plot/reel-split.md`: one block per part with its scenes, length and four steps. Each part's rehook is the next part's question. For short formats the shot plan follows its timing rules: stakes or the question in the first 3 seconds, a new beat every 5 to 10 seconds, the head fake at least 5 seconds before the end, and the rehook in the last 2 seconds. A worked example (The Estate House) is in `.claude/skills/story-loops/references/examples.md`.
+
+Loop findings are warnings or notes, never blockers: they make a film less gripping, not broken. The render and compose tools still make one film per folder, so a reel series is cut from one render using the shot ranges in `reel-split.md`.
 
 ## Sound licensing and credits
 

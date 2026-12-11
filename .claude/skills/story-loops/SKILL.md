@@ -1,0 +1,73 @@
+---
+name: story-loops
+description: This skill should be used when the user asks to "split the story into reels", "make it a series of parts", "hook the viewer", "make it addictive", "story loop", "open loop", "dopamine loop", "head fake", "plot twist", "rehook", "retention", "keep them watching", "first 3 seconds", "make a reel", "make a short", "cold open", or wants a premise, plot, screenplay or shot plan checked for whether it pulls the viewer to the next moment. It tests and strengthens four steps (stakes, big question, head fake, rehook) and maps the cascading loops; the plot-doctor and studio skills call it at the plot stage, and cine-direction uses its timing rules for short formats. NOT for plot holes or continuity (use plot-doctor or revision-continuity) or book-level pacing (use plot-structure).
+---
+
+# Story Loops
+
+A story keeps people watching the way a card table keeps people playing: they want to see the next card. One loop has four steps; a good story has one loop, a great one has loops that start before the last one closes.
+
+| # | Step | The viewer's feeling | It needs |
+|---|---|---|---|
+| 1 | **Stakes** | "I care." | a **character** to root for, something **at risk**, and **urgency** (a clock) |
+| 2 | **Big question** | "What happens next?" | just enough context that one specific question forms on its own, without being asked aloud |
+| 3 | **Head fake** | "I knew it... wait, what?" | the viewer is led to expect outcome **A** (the obvious ending), then **B** is revealed, and B is fair (set up earlier, see plot-doctor's setups and payoffs) |
+| 4 | **Rehook** | "One more." | before the twist settles, a new question opens: the next loop starts at once |
+
+Worked example and a filled-in check: `references/examples.md` (The Estate House). Report template: `references/loop-check-template.md`.
+
+## When it runs
+
+- **Premise** (with premise-workshop, before story-init): test the logline on the four steps. A premise that can't name its stakes and big question in one line each isn't ready.
+- **Plot stage** (studio stage 1, called by plot-doctor at its checklist step): write `films/<t>/plot/loop-check.md` and copy the findings into a `## Story-loops` section of `plot/plot-check.md`.
+- **Screenplay stage**: check that the stakes and big question land on the first page, the head fake's setup is on the page before the reveal, and the last scene carries the rehook.
+- **Reels from a longer story**: split it into 30-60 s parts, each a full loop (see "Splitting a story into reels").
+- **Shots stage** (short formats: `micro`, `short`, reels): apply the timing rules below to `direction/shots.json`.
+- **On request** for any existing film, script or idea ("is this hooky?", "make a reel of this").
+
+## Method
+
+1. **Find the loops.** From `plot/beat-table.md` (or the user's text), list every open question the story raises: where it opens (beat #) and where it closes. The main loop is the one the ending answers. Every other loop is a sub-loop.
+2. **Score the main loop**, one row per step: present / weak / missing, the beat number, a quote, and a fix.
+   - Stakes: all three parts. Urgency is the one most often missing: give it a visible or audible clock (a battery, a deadline, a light going out, footsteps).
+   - Big question: write it as one sentence ending in "?". If you need two sentences, it isn't clear yet.
+   - Head fake: name A (what the audience is led to assume) and B (what is true), and the beat that pushes them towards A. A twist with no A is just a surprise. A twist whose B wasn't set up is a cheat (a plot-doctor blocker).
+   - Rehook: the new question opened in the last beat. For a self-contained short this may be a closing image that reframes the opening.
+3. **Cascade.** Check that a new loop opens before the current one closes. Look for flat stretches where no question is open: they are where viewers leave. List each gap with its beats.
+4. **Fix, don't rewrite.** Propose the smallest change that strengthens a weak step: reorder beats (cold open), add a prop clock, move a reveal later, plant A earlier. Never change the story's ending or theme without the user's OK; ask with AskUserQuestion.
+5. **Report** to `films/<t>/plot/loop-check.md` (template) and add its table to `plot/plot-check.md` as `## Story-loops`, with severities:
+   - **warning**: missing stakes or missing big question (any format); missing head fake in a film marketed as a twist; any flat stretch longer than 20 % of the runtime.
+   - **note**: weak urgency, weak rehook, gaps under 20 %, polish.
+   - Loop findings are never **blocker**: they make a film less gripping, not broken. A cheat twist is a plot-doctor setups-payoffs blocker, not a loop finding.
+
+## Splitting a story into reels (30-60 s parts)
+
+A story longer than one reel becomes a series of parts. **Every part is a complete loop on its own**: someone who sees only part 3 must still get stakes, a question, a head fake and a rehook. The parts chain: part N's rehook is part N+1's big question.
+
+1. **Budget.** Each part is 30-60 s. Estimate seconds per beat from the beat table (dialogue at about 2.5 words a second, plus action); the number of parts follows from the runtime, not the other way round.
+2. **Cut at open questions, never at answers.** A part ends on a moment that opens a question (a sound, a figure, a line). If the natural end of a part closes a loop, move the cut earlier, or carry the reveal over to open the next part.
+3. **Give every part all four steps.**
+   - *Stakes* in the first 3 s, restated for a new viewer: who, what's at risk, the clock (a 1-2 s visual reminder, not a "previously on" recap).
+   - *Big question*: one per part, written as one sentence.
+   - *Head fake*: each part leads the viewer to expect an A and shows a B. Small fakes are fine (a noise that turns out to be a cat, a door that's locked when it was open); only the last part carries the main twist. Every B must be set up in this part or an earlier one.
+   - *Rehook* in the last 2 s; for the last part it reframes part 1.
+4. **Even out the parts.** Each part needs a peak at least as strong as the one before. If a part has no peak, merge it with a neighbour or reorder beats into it (a flash-forward cold open).
+5. **Write `films/<t>/plot/reel-split.md`**: one block per part (`Part N · S0x-S0y · ~45 s`), the four steps for that part, the cut point, and which shots it will use. Then run the main-loop check on each part.
+
+The render and compose tools make one film per folder, so until they support parts, render all shots once and cut the parts from the shot list in `reel-split.md` (each part's shots are a contiguous range).
+
+## Timing rules for short formats (micro, short, reels)
+
+Apply at the shots stage with cine-direction, and record each result in `stages.shots.note` when a rule is broken on purpose (`S01: stakes at 4 s kept because ...`).
+
+- **0-3 s:** the first shot shows a character AND something at risk, or poses the big question visually. No titles, logos or establishing shots before it.
+- **Cold open:** if the story's strongest question comes later, open on that moment (a flash-forward of 1-3 s) and cut back. Mark the shot `"hook": "cold open: <what>"`.
+- **Every 5-10 s:** a new visual or story beat (cut, reveal, sound cue). In a 60 s short, no flat stretch longer than 10 s.
+- **Head fake:** in the last third, at least 5 s before the end, so the twist has room to land.
+- **Last 2 s:** the rehook: an image or line that reopens the question or starts the next one. For a series or reel set, it points to the next episode.
+
+`shots.json` already has `hook` and `action_from_frame_1` fields: use them for the first shot, and name the rehook in the last shot's `description`.
+
+## Output for the gate
+
+At the plot gate, studio shows one line per step (✅ / ⚠ with the fix) plus the cascade gaps, next to the plot-doctor counts.
