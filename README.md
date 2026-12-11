@@ -255,13 +255,27 @@ To propose a change, use the `openspec-propose` skill (or `npx openspec new chan
 
 Milestone 1 (one 30 to 60 second short through every stage, with a deliberate interruption and a resume that skips finished shots) is not complete yet.
 
-Active OpenSpec changes (from `npm run spec:list`): `complete-studio-orchestration`, `complete-story-and-screenplay`, `complete-preproduction`, `complete-shot-direction-and-rendering`, `complete-audio-and-edit`, `validate-blender-live-path`, `milestone-1-short-film`, `open-source-release`.
+The earlier build changes are archived (`openspec/changes/archive/`). Active: `milestone-1-short-film`, plus the roadmap below.
+
+### Roadmap: one workflow for full film production
+
+Everything below runs inside `/film` as one workflow. No stage depends on a tool run by hand (the Single-workflow rule in `add-end-to-end-workflow-check`). Every change must keep `node tools/workflow_check.mjs` and `npm run e2e` passing before it is archived.
+
+| Order | Change | What it adds | When |
+|---|---|---|---|
+| 1 | `add-end-to-end-workflow-check` | Stage input and output contract (`tools/workflow.json`), `workflow_check`, and `npm run e2e`, which runs every stage offline on a fixture film, including an interrupted and resumed render | now (tests only) |
+| 2 | `milestone-1-short-film` | The first real short through every stage | now |
+| 3 | `improve-render-look` | Correct exposure, ACES tone mapping, post effects (bloom, grain, grade, depth of field), Poly Haven CC0 HDRIs and textures | after Milestone 1 |
+| 4 | `add-story-cuts` | One story, several cuts: the full film (16:9) and 30-60 s reels (9:16) that are each a complete story loop, re-rendered rather than cropped, with captions and a mix per part | after Milestone 1 |
+| 5 | `add-language-versions` | One picture, several languages (English and Malayalam first): dialogue, mix and captions per language | after Milestone 1 |
+| 6 | `add-sculta-set-builder` | Spike Sculta as a light headless set builder; if it passes, choose the builder per set and build the cameras in three.js from `shots.json` | spike any time, rest after Milestone 1 |
+| 7 | `add-character-pipeline` | Characters on screen: generated or supplied models, automatic rigging, a licensed motion library, animation and lip sync in three.js | after Milestone 1 |
 
 Known limitations:
 
 - The live Blender path (MCP add-on, escapement shim in `vendor/escapement/studio_live.py`) has not been tested end to end; the change `validate-blender-live-path` covers it. escapement targets Blender 5.2, the dev machine runs 5.3.
 - HyperFrames is not adopted; `compose.mjs --compositor hyperframes` exits 3 and the default falls back to ffmpeg.
-- Only tested on Windows 11.
+- Tested on Windows 11 and in a Linux cloud session (headless `bpy` module for sets, software WebGL for renders).
 - Gemini TTS and Freesound need your own keys; TTS calls cost money.
 
 ## Credits
