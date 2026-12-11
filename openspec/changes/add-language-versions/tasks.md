@@ -1,6 +1,7 @@
 ## 1. Screenplay and voices
 
-- [ ] 1.0 With the user's OK: one paid Gemini TTS call for one Malayalam line; record the voice and the result in `feasibility.md`.
+- [x] 1.0 With the user's OK: one paid Gemini TTS call for one Malayalam line; record the voice and the result in `feasibility.md`. (Done 2026-12-11; the user still has to listen, see feasibility.)
+- [ ] 1.0b The user confirms the Malayalam test line sounds right; if not, try direction in the text or another model.
 
 - [ ] 1.1 `--langs`; manifest `languages[]`; studio skill asks the language question in round 1.
 - [ ] 1.2 Per-language fountain files with matching line ids; `fountain_check --lang`.
