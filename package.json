@@ -26,6 +26,8 @@
   },
   "scripts": {
     "spec:list": "openspec list",
-    "spec:validate": "openspec validate --all --strict --no-interactive"
+    "spec:validate": "openspec validate --all --strict --no-interactive",
+    "e2e": "node tools/e2e.mjs",
+    "workflow:check": "node tools/workflow_check.mjs"
   }
 }

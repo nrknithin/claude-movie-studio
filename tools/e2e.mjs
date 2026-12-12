@@ -1,0 +1,167 @@
+#!/usr/bin/env node
+// e2e.mjs - end-to-end test of the /film workflow: every tool stage in order, offline, on the fixture in tools/fixtures/e2e/.
+// Usage: node tools/e2e.mjs [--keep] [--json]      (npm run e2e)
+// Builds films/_e2e-run/ (git-ignored) from scratch. The files an LLM skill would write at a stage (story, registries, plot
+// check, screenplay sequences, director card, sets.json, shots.json) are copied in from tools/fixtures/e2e/<stage>/ at that
+// stage; everything else is the real tools: plot_lint, fountain_assemble/check/breakdown, scene_plan, preproduction_check,
+// validate_shots.py + validate_shots_ext + dialogue_coverage + scene_continuity, make_fixture_glb (stands in for
+// blender-build), render.mjs (draft, interrupted once and resumed, then final), tts_mock (stands in for Gemini TTS) +
+// voice_post, sound_plan + freesound fetch (FREESOUND_MOCK) + mix, compose --draft and --final --allow-mock.
+// Gates are recorded `approved` with note `e2e`, the way --auto records them; the plot gate only after plot_lint --gate passes.
+// Passes when: every step exits as expected, the resumed render skipped the shot finished before the interrupt, manifest
+// validate exits 0, all eight stages are done, and out/<id>-final.mp4 exists with the draft's duration (±0.25 s).
+// On success films/_e2e-run/ is deleted (kept with --keep); on failure it is kept and its path printed.
+// Env: CAPTURE_FLAGS defaults to --enable-unsafe-swiftshader on Linux (software WebGL). No network, no paid call.
+// Exit: 0 pass, 1 fail, 2 usage.
+import { spawn, spawnSync } from 'node:child_process';
+import { cpSync, existsSync, readFileSync, readdirSync, rmSync } from 'node:fs';
+import { join } from 'node:path';
+import { ROOT } from './lib/manifest_lib.mjs';
+
+const argv = process.argv.slice(2);
+if (argv.some((a) => !['--keep', '--json'].includes(a))) { console.error('usage: node tools/e2e.mjs [--keep] [--json]'); process.exit(2); }
+const KEEP = argv.includes('--keep');
+const ID = '_e2e-run';
+const FILM = join('films', ID);
+const DIR = join(ROOT, FILM);
+const FIX = join(ROOT, 'tools', 'fixtures', 'e2e');
+const env = { ...process.env, FREESOUND_MOCK: '1' };
+if (!env.CAPTURE_FLAGS && process.platform === 'linux') env.CAPTURE_FLAGS = '--enable-unsafe-swiftshader';
+const PY = process.platform === 'win32' ? 'python' : 'python3';
+
+const log = [];
+const t0 = Date.now();
+let failed = null;
+const fail = (step, msg) => { failed = { step, msg }; throw new Error(`${step}: ${msg}`); };
+
+function run(stage, name, cmd, args, { expect = 0, quiet = false } = {}) {
+  const t = Date.now();
+  const r = spawnSync(cmd, args, { cwd: ROOT, env, encoding: 'utf8', maxBuffer: 64 << 20 });
+  const out = `${r.stdout || ''}${r.stderr || ''}`;
+  const ok = r.status === expect;
+  log.push({ stage, step: name, exit: r.status, ms: Date.now() - t, ok });
+  console.log(`${ok ? 'ok  ' : 'FAIL'} ${stage.padEnd(13)} ${name.padEnd(34)} exit ${r.status}  ${((Date.now() - t) / 1000).toFixed(1)} s`);
+  if (!ok || (!quiet && process.env.E2E_VERBOSE)) console.log(out.trim().split('\n').slice(-15).map((l) => '       | ' + l).join('\n'));
+  if (!ok) fail(`${stage}/${name}`, `exit ${r.status}, expected ${expect}`);
+  return out;
+}
+const node = (stage, name, script, args, opts) => run(stage, name, process.execPath, [join(ROOT, script), ...args], opts);
+const set = (stage, kv) => { for (const [k, v] of kv) node(stage, `set ${k}`, 'tools/manifest.mjs', ['set', FILM, k, v], { quiet: true }); };
+const stageFiles = (stage) => { cpSync(join(FIX, stage), DIR, { recursive: true }); log.push({ stage, step: `fixture files (${stage})`, ok: true }); console.log(`ok   ${stage.padEnd(13)} ${'copy fixture files'.padEnd(34)}`); };
+const manifest = () => JSON.parse(readFileSync(join(DIR, 'production-manifest.json'), 'utf8'));
+const duration = (f) => Number(spawnSync('ffprobe', ['-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', f], { encoding: 'utf8' }).stdout.trim());
+
+// interrupted render: start, wait for the first finished clip, kill the whole process tree, return the finished shot ids
+async function interruptedRender() {
+  const t = Date.now();
+  const clips = join(DIR, 'render', 'clips', 'draft');
+  const child = spawn(process.execPath, [join(ROOT, 'tools', 'render.mjs'), FILM, '--draft', '--workers', '1'], { cwd: ROOT, env, detached: process.platform !== 'win32', stdio: 'ignore' });
+  const done = () => (existsSync(clips) ? readdirSync(clips).filter((f) => f.endsWith('.mp4') && !f.includes('.part')) : []);
+  while (done().length < 1 && child.exitCode === null && Date.now() - t < 600000) await new Promise((r) => setTimeout(r, 250));
+  if (child.exitCode !== null) fail('shots/interrupt', `render finished (exit ${child.exitCode}) before it could be interrupted`);
+  const finished = done().map((f) => f.replace(/\.mp4$/, ''));
+  if (process.platform === 'win32') spawnSync('taskkill', ['/pid', String(child.pid), '/T', '/F']); else process.kill(-child.pid, 'SIGKILL');
+  await new Promise((r) => setTimeout(r, 500));
+  log.push({ stage: 'shots', step: 'render --draft (interrupted)', ok: true, ms: Date.now() - t, finished });
+  console.log(`ok   ${'shots'.padEnd(13)} ${'render --draft (interrupted)'.padEnd(34)} killed after ${finished.join(',')}  ${((Date.now() - t) / 1000).toFixed(1)} s`);
+  return finished;
+}
+
+async function main() {
+  rmSync(DIR, { recursive: true, force: true });
+
+  // 1 plot
+  stageFiles('plot');
+  node('plot', 'manifest init', 'tools/manifest.mjs', ['init', FILM, '--format', 'short']);
+  set('plot', [['stages.plot.status', 'in_progress']]);
+  node('plot', 'plot_lint --gate', 'tools/plot_lint.mjs', [FILM, '--gate']);
+  set('plot', [['reviews.plot.status', 'approved'], ['reviews.plot.note', 'e2e'], ['story.story_md', 'story.md'], ['story.plot_check', 'plot/plot-check.md'], ['stages.plot.status', 'done']]);
+
+  // 2 screenplay
+  set('screenplay', [['stages.screenplay.status', 'in_progress']]);
+  stageFiles('screenplay');
+  node('screenplay', 'fountain_assemble', 'tools/fountain_assemble.mjs', [FILM]);
+  node('screenplay', 'fountain_check', 'tools/fountain_check.mjs', [FILM]);
+  node('screenplay', 'fountain_breakdown', 'tools/fountain_breakdown.mjs', [FILM]);
+  set('screenplay', [['stages.screenplay.outputs', JSON.stringify([`screenplay/${ID}.fountain`, 'screenplay/breakdown.md'])], ['reviews.screenplay.status', 'approved'], ['reviews.screenplay.note', 'e2e'], ['stages.screenplay.status', 'done']]);
+
+  // 3 preproduction
+  set('preproduction', [['stages.preproduction.status', 'in_progress']]);
+  node('preproduction', 'scene_plan', 'tools/scene_plan.mjs', [FILM]);
+  stageFiles('preproduction');
+  set('preproduction', [['direction.director_card', 'direction/director-card.md'], ['width', '640'], ['height', '360']]);
+  node('preproduction', 'preproduction_check', 'tools/preproduction_check.mjs', [FILM]);
+  set('preproduction', [['stages.preproduction.status', 'done']]);
+
+  // 4 shots
+  set('shots', [['stages.shots.status', 'in_progress']]);
+  stageFiles('shots');
+  run('shots', 'validate_shots.py', PY, [join(ROOT, 'vendor', 'cinecode', 'validate_shots.py'), join(DIR, 'direction', 'shots.json')]);
+  node('shots', 'validate_shots_ext', 'tools/validate_shots_ext.mjs', [join(FILM, 'direction', 'shots.json'), '--sets', join(FILM, 'direction', 'sets.json'), '--manifest', join(FILM, 'production-manifest.json')]);
+  node('shots', 'dialogue_coverage', 'tools/dialogue_coverage.mjs', [FILM]);
+  node('shots', 'manifest sync', 'tools/manifest.mjs', ['sync', FILM]);
+  node('shots', 'scene_continuity', 'tools/scene_continuity.mjs', [FILM]);
+  set('shots', [['reviews.director.status', 'approved'], ['reviews.director.note', 'e2e']]);
+  for (const s of Object.keys(JSON.parse(readFileSync(join(DIR, 'direction', 'sets.json'), 'utf8')).sets))
+    node('shots', `set glb ${s} (fixture builder)`, 'tools/fixtures/make_fixture_glb.mjs', [join(FILM, 'direction', 'shots.json'), s, join(FILM, 'export', `${s}.glb`), '--animate', 'abs']);
+  node('shots', 'scene_continuity (with glbs)', 'tools/scene_continuity.mjs', [FILM]);
+  const finished = await interruptedRender();
+  const resumed = node('shots', 'render --draft (resume)', 'tools/render.mjs', [FILM, '--draft', '--workers', '1']);
+  const skipped = ((resumed.match(/skipped=\[([^\]]*)\]/) || [])[1] || '').split(',').map((s) => s.trim()).filter(Boolean);
+  const missed = finished.filter((s) => !skipped.includes(s));
+  if (missed.length) fail('shots/resume', `finished before the interrupt but rendered again: ${missed.join(',')} (skipped=[${skipped}])`);
+  console.log(`ok   ${'shots'.padEnd(13)} ${'resume skipped finished shots'.padEnd(34)} ${finished.join(',')}`);
+  log.push({ stage: 'shots', step: 'resume skipped finished shots', ok: true, skipped });
+  set('shots', [['stages.shots.status', 'done']]);
+
+  // 5 voices
+  set('voices', [['stages.voices.status', 'in_progress']]);
+  node('voices', 'dialogue_lines', 'tools/dialogue_lines.mjs', [FILM]);
+  node('voices', 'tts_mock (+ voice_post)', 'tools/tts_mock.mjs', [FILM]);
+
+  // 6 sound
+  set('sound', [['stages.sound.status', 'in_progress']]);
+  node('sound', 'sound_plan', 'tools/sound_plan.mjs', [FILM]);
+  const a = manifest().audio;
+  let n = 0;
+  for (const kind of ['ambience', 'sfx', 'music']) for (const c of a[kind] || []) if (c.status === 'needed') {
+    const where = c.shot ? ['--shot', c.shot] : c.scene != null ? ['--scene', String(c.scene)] : [];
+    node('sound', `fetch mock -> ${kind}:${c.label}`, 'tools/freesound.mjs', ['fetch', '101', '--film', FILM, '--as', `e2e-${kind}-${++n}`, '--kind', kind, '--assign', `${kind}:${c.label}`, ...where]);
+  }
+  node('sound', 'mix', 'tools/mix.mjs', [FILM]);
+
+  // 7 edit
+  node('edit', 'compose --draft', 'tools/compose.mjs', [FILM, '--draft']);
+  const draft = join(DIR, 'out', `${ID}-draft.mp4`);
+  if (!existsSync(draft)) fail('edit/draft', `missing ${draft}`);
+  node('edit', 'compose --final refused (gate)', 'tools/compose.mjs', [FILM, '--final', '--allow-mock'], { expect: 1 });
+  set('edit', [['reviews.final_cut.status', 'approved'], ['reviews.final_cut.note', 'e2e']]);
+  node('edit', 'compose --final refused (mock)', 'tools/compose.mjs', [FILM, '--final'], { expect: 1 });
+
+  // 8 final
+  node('final', 'render --final', 'tools/render.mjs', [FILM, '--final', '--workers', '2']);
+  node('final', 'compose --final --allow-mock', 'tools/compose.mjs', [FILM, '--final', '--allow-mock']);
+
+  // checks
+  node('check', 'manifest validate', 'tools/manifest.mjs', ['validate', FILM]);
+  const m = manifest();
+  const notDone = Object.entries(m.stages).filter(([, s]) => s.status !== 'done').map(([k, s]) => `${k}=${s.status}`);
+  if (notDone.length) fail('check/stages', `not done: ${notDone.join(', ')}`);
+  const final = join(DIR, 'out', `${ID}-final.mp4`);
+  if (!existsSync(final)) fail('check/final', `missing ${final}`);
+  const [dd, fd] = [duration(draft), duration(final)];
+  if (!(Math.abs(dd - fd) <= 0.25)) fail('check/final', `final ${fd} s differs from draft ${dd} s`);
+  console.log(`ok   ${'check'.padEnd(13)} ${'all 8 stages done, final MP4'.padEnd(34)} ${fd.toFixed(2)} s (draft ${dd.toFixed(2)} s)`);
+  return { final: join(FILM, 'out', `${ID}-final.mp4`), duration: fd, resumed: finished };
+}
+
+main().then((res) => {
+  console.log(`\nE2E PASS in ${((Date.now() - t0) / 1000).toFixed(0)} s: ${res.final} (${res.duration.toFixed(2)} s), resume skipped ${res.resumed.join(',')}`);
+  if (argv.includes('--json')) console.log(JSON.stringify({ pass: true, ...res, steps: log }, null, 2));
+  if (!KEEP) rmSync(DIR, { recursive: true, force: true });
+  process.exit(0);
+}, (e) => {
+  console.log(`\nE2E FAIL in ${((Date.now() - t0) / 1000).toFixed(0)} s at ${failed?.step || '?'}: ${failed?.msg || e.message}\nkept for inspection: ${FILM}`);
+  if (argv.includes('--json')) console.log(JSON.stringify({ pass: false, failed, steps: log }, null, 2));
+  process.exit(1);
+});

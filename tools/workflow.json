@@ -1,0 +1,273 @@
+{
+  "description": "Stage I/O contract of /film (studio skill). Paths are relative to films/<title>/; <id> = the film folder name; `manifest:` paths are production-manifest.json fields. A `when` key marks an output that exists only with an option. Checked by tools/workflow_check.mjs; exercised by tools/e2e.mjs.",
+  "stages": [
+    {
+      "id": "plot",
+      "skills": [
+        "premise-workshop",
+        "story-init",
+        "plot-structure",
+        "character-management",
+        "worldbuilding",
+        "theme-craft",
+        "genre-craft",
+        "plot-doctor",
+        "story-loops"
+      ],
+      "tools": [
+        "tools/manifest.mjs",
+        "tools/plot_lint.mjs"
+      ],
+      "reads": [
+        "story.md",
+        "characters/*.md",
+        "worldbuilding/locations/*.md",
+        "plot/beat-table.md",
+        "plot/plot-check.md"
+      ],
+      "writes": [
+        "story.md",
+        "characters/*.md",
+        "worldbuilding/locations/*.md",
+        "plot/beat-table.md",
+        "plot/plot-check.md",
+        "plot/loop-check.md",
+        {
+          "path": "plot/reel-split.md",
+          "when": "cuts:reels"
+        },
+        "production-manifest.json",
+        "manifest:story",
+        "manifest:reviews.plot"
+      ],
+      "deliverable": [
+        "plot/loop-check.md",
+        "plot/reel-split.md",
+        "production-manifest.json",
+        "manifest:story"
+      ]
+    },
+    {
+      "id": "screenplay",
+      "skills": [
+        "scene-craft",
+        "chapter-writing",
+        "voice-style",
+        "revision-continuity"
+      ],
+      "tools": [
+        "tools/fountain_assemble.mjs",
+        "tools/fountain_check.mjs",
+        "tools/fountain_breakdown.mjs"
+      ],
+      "reads": [
+        "story.md",
+        "characters/*.md",
+        "worldbuilding/locations/*.md",
+        "plot/beat-table.md",
+        "screenplay/scene-list.md",
+        "screenplay/seq-*.fountain",
+        "manifest:reviews.plot"
+      ],
+      "writes": [
+        "screenplay/scene-list.md",
+        "screenplay/seq-*.fountain",
+        "screenplay/<id>.fountain",
+        "screenplay/breakdown.md",
+        "continuity/report-*.md",
+        "manifest:reviews.screenplay"
+      ],
+      "deliverable": [
+        "continuity/report-*.md"
+      ]
+    },
+    {
+      "id": "preproduction",
+      "skills": [
+        "cine-direction"
+      ],
+      "tools": [
+        "tools/scene_plan.mjs",
+        "tools/preproduction_check.mjs"
+      ],
+      "reads": [
+        "screenplay/<id>.fountain",
+        "screenplay/breakdown.md",
+        "manifest:scenes",
+        "direction/director-card.md",
+        "direction/sets.json",
+        "manifest:reviews.screenplay",
+        "manifest:direction"
+      ],
+      "writes": [
+        "manifest:scenes",
+        "manifest:sets",
+        "direction/director-card.md",
+        "direction/sets.json",
+        "manifest:direction"
+      ]
+    },
+    {
+      "id": "shots",
+      "skills": [
+        "cine-direction",
+        "blender-build",
+        "render-three"
+      ],
+      "tools": [
+        "vendor/cinecode/validate_shots.py",
+        "tools/validate_shots_ext.mjs",
+        "tools/dialogue_coverage.mjs",
+        "tools/scene_continuity.mjs",
+        "tools/render.mjs"
+      ],
+      "reads": [
+        "screenplay/<id>.fountain",
+        "direction/director-card.md",
+        "direction/sets.json",
+        "direction/shots.json",
+        "manifest:scenes",
+        "manifest:sets",
+        "export/*.glb",
+        "manifest:reviews.director"
+      ],
+      "writes": [
+        "direction/shots.json",
+        "direction/sets.json",
+        "export/*.glb",
+        "manifest:shots",
+        "manifest:reviews.director",
+        "render/clips/draft/*.mp4",
+        "manifest:audio.dialogue",
+        "manifest:timeline"
+      ]
+    },
+    {
+      "id": "voices",
+      "skills": [
+        "voices"
+      ],
+      "tools": [
+        "tools/dialogue_lines.mjs",
+        "tools/voice_post.mjs"
+      ],
+      "reads": [
+        "direction/shots.json",
+        "manifest:audio.dialogue",
+        "manifest:cast_voices"
+      ],
+      "writes": [
+        "manifest:cast_voices",
+        "audio/cast-voices.md",
+        "audio/dialogue/*.wav",
+        "manifest:audio.dialogue"
+      ],
+      "deliverable": [
+        "audio/cast-voices.md"
+      ]
+    },
+    {
+      "id": "sound",
+      "skills": [
+        "sound"
+      ],
+      "tools": [
+        "tools/sound_plan.mjs",
+        "tools/freesound.mjs",
+        "tools/mix.mjs"
+      ],
+      "reads": [
+        "manifest:scenes",
+        "direction/shots.json",
+        "manifest:audio.dialogue",
+        "audio/dialogue/*.wav",
+        "audio/library/*.wav",
+        "manifest:audio.ambience",
+        "manifest:audio.sfx",
+        "manifest:audio.music",
+        "manifest:timeline"
+      ],
+      "writes": [
+        "audio/sound-plan.md",
+        "manifest:audio.ambience",
+        "manifest:audio.sfx",
+        "manifest:audio.music",
+        "audio/library/*.wav",
+        "audio/library/LICENSES.csv",
+        "audio/mix.wav",
+        "manifest:audio.mix"
+      ],
+      "deliverable": [
+        "audio/sound-plan.md",
+        "audio/library/LICENSES.csv"
+      ]
+    },
+    {
+      "id": "edit",
+      "skills": [],
+      "tools": [
+        "tools/compose.mjs"
+      ],
+      "reads": [
+        "render/clips/draft/*.mp4",
+        "audio/mix.wav",
+        "manifest:shots",
+        "manifest:timeline",
+        "manifest:audio.ambience",
+        "manifest:audio.sfx",
+        "manifest:audio.music",
+        "manifest:cast_voices",
+        "out/<id>-draft.mp4",
+        "manifest:audio.mix"
+      ],
+      "writes": [
+        "manifest:timeline",
+        "out/<id>-draft.mp4",
+        "out/credits.txt",
+        "manifest:reviews.final_cut",
+        "manifest:outputs"
+      ],
+      "deliverable": [
+        "out/credits.txt",
+        "manifest:outputs"
+      ]
+    },
+    {
+      "id": "final",
+      "skills": [],
+      "tools": [
+        "tools/render.mjs",
+        "tools/compose.mjs"
+      ],
+      "reads": [
+        "manifest:reviews.final_cut",
+        "manifest:shots",
+        "render/clips/final/*.mp4",
+        "audio/mix.wav",
+        "manifest:timeline"
+      ],
+      "writes": [
+        "render/clips/final/*.mp4",
+        "out/<id>-final.mp4",
+        "manifest:outputs"
+      ],
+      "deliverable": [
+        "out/<id>-final.mp4",
+        "manifest:outputs"
+      ]
+    }
+  ],
+  "e2e": {
+    "runner": "tools/e2e.mjs",
+    "fixture": "tools/fixtures/e2e",
+    "stand_ins": {
+      "tools/tts_mock.mjs": "voices (Gemini TTS)",
+      "tools/fixtures/make_fixture_glb.mjs": "shots (blender-build)"
+    }
+  },
+  "support_tools": {
+    "tools/glb_inspect.mjs": "debugging set exports (blender-build skill)",
+    "tools/env_keys_check.mjs": "repo hygiene: .env key names vs .env.example",
+    "tools/workflow_check.mjs": "this contract"
+  }
+}

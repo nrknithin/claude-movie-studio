@@ -92,7 +92,11 @@ function record(id, fn) {            // read-modify-write the manifest so an int
 
 let verified = false;
 const summary = { rendered: [], skipped: [], failed: [], needs_blender: [] };
-touchStage(m, 'shots', { status: 'in_progress' }); saveManifest(filmDir, m);
+// stage bookkeeping: a draft render opens the shots stage but never reopens a finished one (a rerun goes through
+// `manifest reset --from shots`); a final render belongs to the final stage, after the final_cut gate.
+if (mode === 'final') touchStage(m, 'final', { status: 'in_progress' });
+else if (m.stages.shots?.status !== 'done') touchStage(m, 'shots', { status: 'in_progress' });
+saveManifest(filmDir, m);
 
 for (const shot of m.shots) {
   if (wanted && !wanted.includes(shot.id)) continue;
@@ -140,5 +144,5 @@ for (const shot of m.shots) {
 
 const final = loadManifest(filmDir); syncManifest(filmDir, final); saveManifest(filmDir, final);
 log(`summary: rendered=[${summary.rendered}] skipped=[${summary.skipped}] failed=[${summary.failed}] needs_blender=[${summary.needs_blender}]`);
-log(`shots stage: ${final.stages.shots.status}. Next: node tools/compose.mjs ${filmArg} --${mode}`);
+log(`${mode === "final" ? "final" : "shots"} stage: ${final.stages[mode === "final" ? "final" : "shots"].status}. Next: node tools/compose.mjs ${filmArg} --${mode}`);
 process.exit(summary.failed.length ? 1 : 0);

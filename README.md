@@ -138,7 +138,10 @@ All tools are zero-dependency Node ESM scripts in `tools/` (run from the repo ro
 | `sound_plan.mjs` | `node tools/sound_plan.mjs <film>` cue sheet from scenes and shots into `audio/sound-plan.md` and the manifest | 0 ok, 1 error, 2 usage |
 | `freesound.mjs` | `search "<query>" [--max-dur S] [--min-dur S] [--n 10] [--json]`, `fetch <id> --film <film> [...]`, `import <path> --film <film> --source ... --licence ... --author ...`, `oauth [--code <code>\|--refresh]` | 0 ok, 1 failure or licence rejected, 2 usage or missing credentials |
 | `mix.mjs` | `node tools/mix.mjs <film> [--lufs -14] [--tp -1]` builds `audio/mix.wav`, ducks ambience and music under dialogue, loudnorm two-pass | 0 ok, 1 failure, 2 usage |
-| `compose.mjs` | `node tools/compose.mjs <film> --draft\|--final [--compositor ffmpeg]` joins clips, titles, transitions, audio and end credits | 0 ok, 1 failure, 2 usage, 3 compositor not installed (hyperframes) |
+| `compose.mjs` | `node tools/compose.mjs <film> --draft\|--final [--compositor ffmpeg] [--allow-mock]` (`--final` refuses mock dialogue without `--allow-mock`) joins clips, titles, transitions, audio and end credits | 0 ok, 1 failure, 2 usage, 3 compositor not installed (hyperframes) |
+| `workflow_check.mjs` | `node tools/workflow_check.mjs [--contract <file>] [--json]` checks the stage I/O contract `tools/workflow.json`: every input has a producer, every output a reader or deliverable mark, the studio skill and the contract name the same skills and tools, no orphan tools | 0 clean, 1 findings, 2 usage |
+| `e2e.mjs` | `npm run e2e` (`node tools/e2e.mjs [--keep] [--json]`) runs all 8 stages offline on the fixture `tools/fixtures/e2e` in `films/_e2e-run`, with an interrupted and resumed render, mock voices and `FREESOUND_MOCK=1` | 0 pass, 1 fail (run folder kept) |
+| `tts_mock.mjs` | `node tools/tts_mock.mjs <film>` test stand-in for Gemini TTS: tone WAVs per line, marked `mock: true` | 0 ok, 1 failure, 2 usage |
 | `env_keys_check.mjs` | `node tools/env_keys_check.mjs [--env <file>] [--example <file>]` key names in `.env` missing from `.env.example` (names only) | 0 ok, 1 missing keys, 2 file error |
 
 `<film>` is `films/<title>`. Shared code is in `tools/lib/` and `tools/data/`; the manifest schema is `tools/manifest.schema.json`.
@@ -263,7 +266,7 @@ Everything below runs inside `/film` as one workflow. No stage depends on a tool
 
 | Order | Change | What it adds | When |
 |---|---|---|---|
-| 1 | `add-end-to-end-workflow-check` | Stage input and output contract (`tools/workflow.json`), `workflow_check`, and `npm run e2e`, which runs every stage offline on a fixture film, including an interrupted and resumed render | now (tests only) |
+| 1 | `add-end-to-end-workflow-check` | Stage input and output contract (`tools/workflow.json`), `workflow_check`, and `npm run e2e`, which runs every stage offline on a fixture film, including an interrupted and resumed render | done 2026-12-12 |
 | 2 | `add-voice-qa` | Every voice line checked automatically: words said (local Whisper), voice direction read aloud, length, pauses, pitch per character | before the Milestone 1 restart |
 | 3 | `milestone-1-short-film` | The first real short through every stage (paused 2026-12-11, restarts after the specs) | after 1-2 |
 | 4 | `improve-render-look` | Correct exposure, ACES tone mapping, post effects (bloom, grain, grade, depth of field), Poly Haven CC0 HDRIs and textures | after Milestone 1 |
