@@ -13,7 +13,8 @@ Checks per line (each finding is {check, level: warn|fail, msg, fix?}; status = 
   2 direction  fail `direction leak` when at least 60 % of the direction's content words appear, in order, among the
                transcript words that are not part of the expected line.
   3 length     speech time (librosa.effects.split, 35 dB) against syllables / slowest speech rate for the language
-               (en 4/s, Indic 5/s); more than 1.6x is a fail, under 0.4x a warn; longer than the shot window is a warn.
+               (en 4/s, Indic 5/s); more than 1.6x AND at least 0.8 s over the estimate is a fail (a one-word line said
+               slowly is not added speech), under 0.4x a warn; longer than the shot window is a warn.
   4 pauses     leading or trailing silence of 0.3 s or more and internal pauses over 1.0 s are warned.
   5 pitch      median f0 (pyin, 65-500 Hz) within 3 semitones of the character's baseline (median of that character's
                passing lines so far; the first line sets it); a 10-90 % range under 2 semitones is warned as flat.
@@ -37,6 +38,7 @@ import soundfile as sf
 CER_MAX = {"indic": 0.45, "other": 0.25}
 LEAK_SHARE = 0.6
 LENGTH_MAX = 1.6
+LENGTH_MIN_EXCESS = 0.8                         # seconds over the estimate before a long take fails: "No." (est 0.25 s) takes 0.5 s
 LENGTH_MIN = 0.4
 RATE_SLOW = {"en": 4.0, "indic": 5.0}          # syllables per second, slow end of the design's ranges (en 4-6, ml 5-8)
 SILENCE_EDGE = 0.3
@@ -163,7 +165,10 @@ class Whisper:
         self.m = WhisperModel(model, device="cpu", compute_type="int8", download_root=cache)
 
     def transcribe(self, line, y16k):
-        segs, _ = self.m.transcribe(y16k, language=line["lang"], beam_size=5, condition_on_previous_text=False)
+        lang = line.get("lang")
+        if lang not in self.m.supported_languages:       # e.g. Odia ("or") or a language name instead of a code
+            return None                                  # (auto-detection is unreliable on a short line)
+        segs, _ = self.m.transcribe(y16k, language=lang, beam_size=5, condition_on_previous_text=False)
         return " ".join(s.text.strip() for s in segs).strip()
 
 
@@ -195,8 +200,13 @@ def check_line(line, rec, rec_name, baselines):
         y16 = librosa.resample(y, orig_sr=sr, target_sr=16000) if sr != 16000 else y
         transcript = rec.transcribe(line, y16)
         if transcript is None:
-            add("words", "warn", "words and direction not checked (no transcript from the mock recogniser)")
-    if transcript is not None:
+            add("words", "warn", "words and direction not checked (no transcript from the mock recogniser)" if rec_name == "mock"
+                else f"words and direction not checked (Whisper has no language '{lang}'; set the entry's lang to a Whisper code)")
+    if transcript is not None and line["text"].strip() and not norm(line["text"]):
+        # a script that is neither Latin nor Indic normalises to nothing: say so instead of comparing two empty strings
+        metrics.update(transcript=transcript)
+        add("words", "warn", "words and direction not checked (the line's script is not Latin or Indic)")
+    elif transcript is not None:
         kind = "indic" if indic_block(line["text"]) is not None else "other"
         c = cer(line["text"], transcript)
         metrics.update(transcript=transcript, expected_latin=norm(line["text"]), transcript_latin=norm(transcript), cer=round(c, 3))
@@ -223,7 +233,7 @@ def check_line(line, rec, rec_name, baselines):
         est = syl / RATE_SLOW[rate_kind]
         ratio = speech / est if est > 0 else 0.0
         metrics.update(syllables=syl, est_s=round(est, 3), length_ratio=round(ratio, 2))
-        if ratio > LENGTH_MAX:
+        if ratio > LENGTH_MAX and speech - est >= LENGTH_MIN_EXCESS:
             add("length", "fail", f"length {ratio:.1f}x: {speech:.1f} s of speech for a line estimated at {est:.1f} s ({syl} syllables)",
                 "regenerate: the take holds more speech than the line")
         elif 0 < ratio < LENGTH_MIN:
@@ -307,6 +317,8 @@ def main():
     elif name not in ("whisper", "none"):
         log(f"voice_qa: unknown recogniser {name}")
         return 2
+    for stream in (sys.stdout, sys.stderr):              # Windows pipes default to the ANSI code page; Node reads UTF-8
+        stream.reconfigure(encoding="utf-8", errors="replace")
     baselines = {k: list(v) for k, v in (job.get("baselines") or {}).items()}
     out = []
     for line in job["lines"]:

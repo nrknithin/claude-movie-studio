@@ -104,6 +104,10 @@ function selftest() {
       status: 'fail', has: ['pitch: Mara median', 'semitones above Mara\'s baseline'] },
     { line: L('wrong-words', tone('words.wav', 300, 1.5), 'The kettle is still warm.', 'Say warmly', 'Odd', 'Puck'), heard: 'Thank you for watching, see you next time.', status: 'fail', has: ['words: character error rate'] },
     { line: L('same-word', tone('same.wav', 300, 1.3), 'Say it quietly, please.', 'Say quietly', 'Odd', 'Puck'), heard: 'Say it quietly, please.', status: 'pass' },
+    // short lines: a slow one-word take is not added speech (0.6 s for 1 syllable is 2.4x the estimate), and a Malayalam
+    // transcript in Malayalam script must survive the pipe from the helper (Windows code pages) and compare equal
+    { line: L('one-word', tone('one.wav', 300, 0.6), 'No.', 'Say flatly', 'Odd', 'Puck'), heard: 'No.', status: 'pass' },
+    { line: L('ml-script', tone('mlscript.wav', 200, 2.0), ML, 'Say teasingly', 'Riya', 'Leda'), heard: ML, status: 'pass', cerMax: 0 },
     { line: L('mock-tone', tone('mock.wav', 300, 1.0), 'Fine.', '', 'Odd', 'Puck', { mock: true }), status: 'pass' },
   ];
   const transcripts = Object.fromEntries(cases.filter((c) => c.heard).map((c) => [c.line.id, c.heard]));
