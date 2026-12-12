@@ -8,5 +8,8 @@ Used by `tools/e2e.mjs` (`npm run e2e`). Each folder holds the files that a skil
 | `screenplay/` | scene-craft, chapter-writing (screenplay form) |
 | `preproduction/` | cine-direction (director card, sets.json without shots) |
 | `shots/` | cine-direction (shots.json, sets.json with shots) |
+| `langs/` | the translated language screenplay (`screenplay/_e2e-run.ml.fountain`), written in the voices stage when a film has `--langs` |
+
+`reference/caption-ml.png` is not copied: it is the expected caption pixels (white text, bottom quarter of the frame at 0.9 s) of the Malayalam final, compared by `tools/lib/e2e_langs.mjs`. Rewrite it with `E2E_UPDATE_REFERENCE=1 npm run e2e` after a deliberate caption change, and look at it before committing.
 
 The set glbs come from `tools/fixtures/make_fixture_glb.mjs` (standing in for blender-build), the voice lines from `tools/tts_mock.mjs` (standing in for Gemini TTS), and the sounds from `FREESOUND_MOCK` (`tools/fixtures/freesound/`).

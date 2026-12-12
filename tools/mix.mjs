@@ -1,7 +1,11 @@
 #!/usr/bin/env node
 // Build films/<t>/audio/mix.wav (48 kHz stereo) from manifest audio.dialogue/ambience/sfx/music on the COMPOSED timeline
 // (title cards, dissolve overlaps and end credits accounted for via tools/lib/timeline.mjs), then loudnorm two-pass to -14 LUFS / -1 dBTP.
-//   node tools/mix.mjs films/<t> [--lufs -14] [--tp -1]
+//   node tools/mix.mjs films/<t> [--lufs -14] [--tp -1] [--lang <code>|all]
+// --lang <code>: the mix of one language of the manifest languages[] (tools/lib/lang.mjs). Music, ambience and effects are shared;
+// only the dialogue changes. The primary language is audio/mix.wav as without the flag; another language reads
+// audio.languages.<code>.dialogue[] and writes audio/mix.<code>.wav (audio.languages.<code>.mix, mix_hash). --lang all: every language.
+// With several languages the sound stage is done only when every language has a mix.
 // Offsets: dialogue.start = seconds in the shots.json frame space (voices stage) -> mapped through its shot; item with `shot`: start = seconds
 // into that shot (default 0), dur default = shot length; item with `scene` only: start = seconds into the scene span, dur default = scene span;
 // music with neither: start = composed seconds, dur default = rest of film. Ambience/music loop to dur; ambience 0.5 s fades, music 2 s fades.
@@ -15,15 +19,23 @@ import { loadManifest, saveManifest, touchStage } from './lib/manifest_lib.mjs';
 import { buildTimeline, composedTime, mixHash, sceneSpan, shotSpan } from './lib/timeline.mjs';
 import { buildCredits, creditsEnabled } from './lib/credits.mjs';
 import { filterScriptArgs } from './lib/ffmpeg.mjs';
+import { fileURLToPath } from 'node:url';
+import { audioView, langArg, langAudio, mixRel, otherLanguages, resolveLang, runForAllLanguages } from './lib/lang.mjs';
 
 const argv = process.argv.slice(2);
 const val = (n, d) => { const i = argv.indexOf(`--${n}`); return i >= 0 ? Number(argv[i + 1]) : d; };
-const filmArg = argv.find((a, i) => !a.startsWith('--') && !['--lufs', '--tp'].includes(argv[i - 1]));
-if (!filmArg) { console.error('usage: node tools/mix.mjs films/<title> [--lufs -14] [--tp -1]'); process.exit(2); }
+const filmArg = argv.find((a, i) => !a.startsWith('--') && !['--lufs', '--tp', '--lang'].includes(argv[i - 1]));
+let lang;
+try { lang = langArg(argv); } catch (e) { console.error(`mix: ${e.message}`); process.exit(2); }
+if (!filmArg) { console.error('usage: node tools/mix.mjs films/<title> [--lufs -14] [--tp -1] [--lang <code>|all]'); process.exit(2); }
 const LUFS = val('lufs', -14), TP = val('tp', -1);
 const filmDir = resolve(filmArg), fail = (s) => { console.error(`mix: ${s}`); process.exit(1); };
-let m, tl;
-try { m = loadManifest(filmDir); tl = buildTimeline(m); } catch (e) { fail(e.message); }
+let m, tl, L;
+try { m = loadManifest(filmDir); } catch (e) { fail(e.message); }
+if (lang === 'all') process.exit(runForAllLanguages(fileURLToPath(import.meta.url), argv, m));
+// a language other than the primary: same manifest with that language's dialogue swapped in (everything else is shared)
+try { L = resolveLang(m, lang); m = audioView(m, L); tl = buildTimeline(m); } catch (e) { fail(e.message); }
+const MIX = mixRel(L), other = !!L && !L.primary;
 const FPS = m.fps;
 let creditsDur = 0;
 try { creditsDur = creditsEnabled(m, filmDir) ? buildCredits(m, filmDir).dur : 0; } catch (e) { console.error(`mix: ${e.message}`); process.exit(1); }
@@ -99,7 +111,7 @@ const LN = `I=${LUFS}:TP=${TP}:LRA=11`;
 r = ff(['-y', '-i', pre, '-af', `loudnorm=${LN}:print_format=json`, '-f', 'null', '-']);
 const js = /\{[^{}]*"input_i"[^{}]*\}/s.exec(r.stderr || ''); if (!js) fail('loudnorm pass 1 produced no measurement');
 const me = JSON.parse(js[0]);
-const outFile = join(filmDir, 'audio', 'mix.wav'), part = join(filmDir, 'audio', 'mix.part.wav');
+const outFile = join(filmDir, MIX), part = outFile.replace(/\.wav$/, '.part.wav');
 const lin = Number.isFinite(+me.input_i) && +me.input_i > -70;           // silent input: measurement is -inf
 const af = lin ? `loudnorm=${LN}:measured_I=${me.input_i}:measured_TP=${me.input_tp}:measured_LRA=${me.input_lra}:measured_thresh=${me.input_thresh}:offset=${me.target_offset}:linear=true:print_format=summary,aresample=48000` : 'anull';
 r = ff(['-loglevel', 'info', '-y', '-i', pre, '-af', af, '-ar', '48000', '-ac', '2', '-c:a', 'pcm_s16le', '-f', 'wav', part]);
@@ -107,10 +119,13 @@ if (r.status !== 0) fail(`loudnorm pass 2 failed: ${r.stderr.trim().split('\n').
 renameSync(part, outFile); rmSync(tmp, { recursive: true, force: true });
 
 const mm = loadManifest(filmDir);
-mm.audio.mix = 'audio/mix.wav'; mm.audio.status = 'done'; mm.audio.mix_hash = mixH;
+if (other) Object.assign(langAudio(mm, L), { mix: MIX, mix_hash: mixH });
+else { mm.audio.mix = 'audio/mix.wav'; mm.audio.status = 'done'; mm.audio.mix_hash = mixH; }
+const noMix = [...(mm.audio.mix_hash ? [] : ['primary']), ...otherLanguages(mm).filter((c) => !mm.audio.languages?.[c]?.mix_hash)];
+if (noMix.length) console.log(`sound stage stays in_progress: no mix yet for language(s): ${noMix.join(', ')} (node tools/mix.mjs ${filmArg} --lang all)`);
 // the sound stage is done only when no ambience/sfx/music cue is still `needed`
 const stillNeeded = ['ambience', 'sfx', 'music'].flatMap((k) => (mm.audio[k] || []).filter((e) => e.status === 'needed').map((e) => `${k} "${e.label || '?'}"`));
 if (stillNeeded.length) console.log(`sound stage stays in_progress: ${stillNeeded.length} cue(s) still needed: ${stillNeeded.join(', ')}`);
-touchStage(mm, 'sound', { status: stillNeeded.length ? 'in_progress' : 'done', outputs: ['audio/mix.wav', 'audio/sound-plan.md'].filter((p) => existsSync(join(filmDir, p))), note: `mix ${total.toFixed(2)} s, ${cues.length} cues (${Object.entries(groups).map(([k, v]) => `${v.length} ${k}`).join(', ')}), target ${LUFS} LUFS / ${TP} dBTP` });
+touchStage(mm, 'sound', { status: stillNeeded.length || noMix.length ? 'in_progress' : 'done', outputs: ['audio/mix.wav', ...otherLanguages(mm).map((c) => mm.audio.languages?.[c]?.mix), 'audio/sound-plan.md'].filter((p) => p).filter((p) => existsSync(join(filmDir, p))), note: `mix${L ? ' ' + L.code : ''} ${total.toFixed(2)} s, ${cues.length} cues (${Object.entries(groups).map(([k, v]) => `${v.length} ${k}`).join(', ')}), target ${LUFS} LUFS / ${TP} dBTP` });
 saveManifest(filmDir, mm);
 console.log(`mix: ${total.toFixed(3)} s, ${cues.length} cues (${Object.entries(groups).map(([k, v]) => `${v.length} ${k}`).join(', ')}), ducking ${hasD ? 'on' : 'off'}; measured ${me.input_i} LUFS / ${me.input_tp} dBTP -> target ${LUFS} / ${TP}\nwrote ${outFile}`);

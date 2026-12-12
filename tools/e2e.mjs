@@ -10,6 +10,9 @@
 // Gates are recorded `approved` with note `e2e`, the way --auto records them; the plot gate only after plot_lint --gate passes.
 // Passes when: every step exits as expected, the resumed render skipped the shot finished before the interrupt, manifest
 // validate exits 0, all eight stages are done, and out/<id>-final.mp4 exists with the draft's duration (±0.25 s).
+// Then language versions (tools/lib/e2e_langs.mjs): Malayalam is added to the finished English film (fixture langs/, mock
+// voices), and the run checks line-id failures, untouched English WAVs, one mix and one final per language, the same
+// picture without captions and the Malayalam caption frame against tools/fixtures/e2e/reference/caption-ml.png.
 // On success films/_e2e-run/ is deleted (kept with --keep); on failure it is kept and its path printed.
 // Env: CAPTURE_FLAGS defaults to --enable-unsafe-swiftshader on Linux (software WebGL). No network, no paid call.
 // Exit: 0 pass, 1 fail, 2 usage.
@@ -17,6 +20,7 @@ import { spawn, spawnSync } from 'node:child_process';
 import { cpSync, existsSync, readFileSync, readdirSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { ROOT } from './lib/manifest_lib.mjs';
+import { languageVersions } from './lib/e2e_langs.mjs';
 
 const argv = process.argv.slice(2);
 if (argv.some((a) => !['--keep', '--json'].includes(a))) { console.error('usage: node tools/e2e.mjs [--keep] [--json]'); process.exit(2); }
@@ -159,11 +163,13 @@ async function main() {
   const page = readFileSync(dash, 'utf8');
   if (dj[0]?.counts?.done !== 8 || dj[0]?.next !== 'complete' || !dj[0]?.outputs?.final?.exists) fail('check/dashboard', `dashboard data: ${JSON.stringify(dj[0]?.counts)} next ${dj[0]?.next}`);
   if (!page.includes(`${ID}-final.mp4`) || !page.includes('fn-head')) fail('check/dashboard', 'page lacks the final film link or the formatted screenplay');
-  return { final: join(FILM, 'out', `${ID}-final.mp4`), duration: fd, resumed: finished };
+  // language versions: a second language added to the finished film
+  const langs = languageVersions({ ROOT, DIR, FILM, ID, FIX, node, set, fail, log, manifest, duration });
+  return { final: join(FILM, 'out', `${ID}-final.mp4`), duration: fd, resumed: finished, langs };
 }
 
 main().then((res) => {
-  console.log(`\nE2E PASS in ${((Date.now() - t0) / 1000).toFixed(0)} s: ${res.final} (${res.duration.toFixed(2)} s), resume skipped ${res.resumed.join(',')}`);
+  console.log(`\nE2E PASS in ${((Date.now() - t0) / 1000).toFixed(0)} s: ${res.final} (${res.duration.toFixed(2)} s), resume skipped ${res.resumed.join(',')}; languages ${res.langs.languages.join(',')}`);
   if (argv.includes('--json')) console.log(JSON.stringify({ pass: true, ...res, steps: log }, null, 2));
   if (!KEEP) rmSync(DIR, { recursive: true, force: true });
   process.exit(0);
