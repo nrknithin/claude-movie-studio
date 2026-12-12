@@ -8,6 +8,7 @@
 // 1080x1920, 30-60 s, captioned, each mix at -14 +/- 1 LUFS; every re-aimed subject sits in the centre third; and no full-cut
 // clip, clip record or the full final MP4 changes while the reels are made. --no-cuts runs the fixture without the overlay:
 // the one-cut film exactly as before cuts existed.
+// `npm run e2e` runs both: --no-cuts first (the path every film without cuts takes), then the run with the reels cut.
 // Builds films/_e2e-run/ (git-ignored) from scratch. The files an LLM skill would write at a stage (story, registries, plot
 // check, screenplay sequences, director card, sets.json, shots.json) are copied in from tools/fixtures/e2e/<stage>/ at that
 // stage; everything else is the real tools: plot_lint, fountain_assemble/check/breakdown, scene_plan, preproduction_check,
@@ -102,6 +103,12 @@ async function main() {
     writeFileSync(rs, good);
     if (!/part 2: missing rehook/.test(out)) fail('plot/reel-split', `plot_lint did not name part 2 and the missing rehook:\n${out}`);
     set('plot', [['cuts[1].beat_sync', 'true']]);
+  }
+  if (!CUTS) {   // a film without the reels cut is not failed by a reel-split.md the tools cannot read (older format)
+    const rs = join(DIR, 'plot', 'reel-split.md');
+    writeFileSync(rs, '# Reel split\n\nPart 1 · S01-S02 · ~45 s\nPart 2 · S03 · ~70 s\n');
+    node('plot', 'plot_lint --gate (reels off, old split)', 'tools/plot_lint.mjs', [FILM, '--gate'], { quiet: true });
+    rmSync(rs);
   }
   node('plot', 'plot_lint --gate', 'tools/plot_lint.mjs', [FILM, '--gate']);
   set('plot', [['reviews.plot.status', 'approved'], ['reviews.plot.note', 'e2e'], ['story.story_md', 'story.md'], ['story.plot_check', 'plot/plot-check.md'], ['stages.plot.status', 'done']]);
