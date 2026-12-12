@@ -40,13 +40,13 @@ Run 2026-12-12 in a Linux cloud container (Node 22.23, ffmpeg 6.1.1, Playwright 
 - **Camera rule.** Position, keyed path and vertical field of view are kept; the horizontal view narrows with the frame. Per frame the camera yaws about the world up axis by the smallest angle that puts the subject within 0.3 of the half-width from centre (the centre third). Overrides `cuts.reels.camera`: `offset` (yaw by `yaw_deg`), `dolly_back` (move back along the view axis by `distance`), `none`.
 - **`cuts` in shots.json** is either a list (`["full","reels"]`) or an object (`{"reels": {"camera": "dolly_back"}}`). `cuts`, `subject` and `loop` are not part of `inputs_hash`; the cut clip hash is the shot hash plus cut id, aspect, size and camera rule.
 - **Reel-only shots** come after the last full-cut shot in `shots.json` (the vendored validator wants contiguous frames). They may name `camera_from: "<shot>"` to reuse another shot's camera, stretched to their length, so no set has to be exported again. Shots with renderer `blender` are not rendered for reels (reported as `needs_blender`).
-- **`[[reel: part N]]`** is a note on its own line before an action or dialogue block; that block is in the reels only. Several parts: `[[reel: part 1,2]]`.
+- **`[[reel: part N]]`** is a note on the cue line of a dialogue block (`MARA [[reel: part 1]]`) or inside an action paragraph; that block is in the reels only. Several parts: `[[reel: part 1,2]]`. A note on a line of its own before the block is not read as a mark (the line counts as blank).
 - **Loop steps in shots.** A reel-only shot may carry `loop: {head_fake, rehook}` frame marks; `validate_shots_ext` uses them and the first character on screen for the timing rules (first character on screen by 3 s, no stretch over 10 s without a new beat, head fake at least 5 s before the end, rehook in the last 2 s; all warnings).
 - **`reel-split.md` format.** `## Part N · <beats> · ~NN s` followed by `- Stakes:`, `- Big question:`, `- Head fake:`, `- Rehook:`, `- Cut point:` and `- Shots:` lines (`S01, S02, R01[24:672]`). The `## Story-loops` section of `plot-check.md` is required only when reels are on.
 - **Sound per cut.** An ambience, sfx or music item may carry `cuts: ["reels"]`; without it the item is in every cut. Reel-only dialogue is left out of the full mix.
 - **Beat sync** is off unless `cuts[].beat_sync` is true and `audio/beats.json` exists. A cut moves to the nearest beat within 0.25 s by shortening or lengthening the outgoing shot, never past the clip end and never taking the part out of 30-60 s.
 - **Gate.** `compose --final --cut reels` passes on `reviews.final_cut.status` or `reviews.final_cut.cuts.reels` being `approved`. Rendering reel finals does not reopen a finished final stage.
-- **e2e time.** The default `npm run e2e` now also renders two 1080x1920 parts in software WebGL: about 6 minutes on this box instead of 26 s. `node tools/e2e.mjs --no-cuts` is the old one-cut run.
+- **e2e time.** `npm run e2e` is now two runs: `node tools/e2e.mjs --no-cuts` (the old one-cut run, about 26 s) and then the run with the reels cut, which renders two 1080x1920 parts in software WebGL: about 6 minutes on this box.
 
 ## Limits of this verification
 
@@ -59,3 +59,35 @@ Run 2026-12-12 in a Linux cloud container (Node 22.23, ffmpeg 6.1.1, Playwright 
 - `render --final --cut reels` set a finished final stage back to `in_progress`; fixed (a cut render leaves a `done` final stage).
 - Beat times were never found for a music file with no recorded duration (`0 * Infinity`); fixed, and the e2e run now fails if no cut moves with the stand-in beats.
 - The committed `films/_smoke/production-manifest.json` is stale against `main` itself (sync changes its hashes with the `main` tools too); left as is.
+
+## Second pass (independent check, 2026-12-12, same kind of box)
+
+Every command below was run again from a fresh checkout of the branch.
+
+| what | command | result |
+|---|---|---|
+| contract | `node tools/workflow_check.mjs` | exit 0, `8 stage(s), 18 skill(s), 20 stage tool(s)` `OK` |
+| e2e | `npm run e2e` (now `--no-cuts` run, then the cuts run) | exit 0: `E2E PASS in 28 s` (17.42 s) then `E2E PASS in 350 s`, reel parts 30.71 s and 30.00 s |
+| specs | `npm run spec:validate` | exit 0, `19 passed, 0 failed` |
+| 4.2 | `node tools/e2e.mjs --keep` on a copy of `main` against `node tools/e2e.mjs --no-cuts --keep` here | manifests equal apart from timestamps and `mix_hash`; decoded video and audio of the draft film, the final film and the three final clips are identical (ffmpeg `-f md5`) |
+| 4.2 | `render --final --shots S01 --force` on a film with cuts (full cut rendered through `render/cuts/full/`) against the `main` clip | decoded frames identical |
+| reels added later | finished one-cut film (`--no-cuts --keep`), then `manifest reset --from shots`, `manifest set cuts`, cuts fixture files, `cut_plan`, `tts_mock`, `render --final --cut reels`, `mix --cut reels`, `reviews.final_cut.cuts.reels approved`, `compose --final --cut reels` | 2 parts 1080x1920, 31.00 s and 30.00 s; sha256 and mtime of `out/*-final.mp4`, `out/*-draft.mp4`, every full-cut clip and `audio/mix.wav` unchanged; `outputs.final` unchanged; `compose --final` (full) still refused; stages set back to `done` with `manifest set`; `manifest validate` exit 0 |
+| late stakes | fixture with S01 and S02 emptied of characters | `WARNING  part 1 (reels): first character on screen at 4.00 s; stakes or question must land by 3 s (3 s rule)` |
+| estimate | part 1 heading changed to `~75 s` | `plot_lint --gate` exit 1, `part 1: estimate 75 s is outside 30-60 s` |
+| missing files | `render`, `mix`, `compose --cut reels` on `films/_smoke` (no cut plan); reels on without `plot/reel-split.md` | clear message, no stack trace; `cut_plan` exit 1, nothing written |
+| line endings | `plot/reel-split.md` with CRLF | `plot_lint` and `cut_plan` read it the same |
+| beats | `node tools/beats.mjs <film> --python <scratch venv>` (librosa 1.0.1) on an 8 s click track at 120 BPM; then without `--python` | `120.19 BPM, 15 beat(s)`, exit 0; exit 3 with the message |
+| `films/_smoke` | `manifest sync` with these tools and with the `main` tools | same manifest apart from `updated` |
+
+Found and fixed in this pass:
+
+- **`plot_lint` failed a film that does not use reels.** Any `plot/reel-split.md` was linted, so a file in the earlier free format (the story-loops skill wrote `Part N · S0x-S0y · ~45 s` before this change) made `plot_lint` exit 1 on a film without the reels cut; `main` exits 0 on the same folder. Now the problems of that file are findings only when the reels cut is on; otherwise they are printed and do not fail. The `--no-cuts` e2e run checks it.
+- **The default e2e no longer ran a film without cuts.** With the overlay on by default, the path every existing film takes (no `cuts` in shots.json) was only run by `--no-cuts`. `npm run e2e` now runs both.
+- **Reels added to a finished film.** `manifest set <film> cuts ...` is refused while the final stage is `done` (no reel part exists yet). The `--from shots` reset comes first; the studio skill now says so, and how the full cut's stages get back to `done` without rendering or composing it again.
+- This file said the `[[reel: part N]]` note goes on its own line; the tools read it on the cue line or inside the paragraph (corrected above).
+
+Left as it is, for the maintainer to know:
+
+- The reels-added-later path is checked by hand (row above), not by `npm run e2e`.
+- `render.mjs` syncs and saves the manifest before it reports a missing cut plan (it did the same before any other early exit on `main`).
+- The commit author field is the cloud session's git identity; a squash merge replaces it.
