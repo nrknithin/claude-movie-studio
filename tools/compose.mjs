@@ -4,7 +4,7 @@
 //   node tools/compose.mjs films/<t> --draft|--final [--compositor ffmpeg] [--ignore-gate]
 //
 //   --final exits 1 before any work while manifest reviews.final_cut.status is not "approved" (--ignore-gate for fixtures).
-//   --draft is never gated.
+//   --draft is never gated. --final also exits 1 when any audio.dialogue entry is a mock line (tools/tts_mock.mjs), unless --allow-mock (e2e only).
 //
 // Timeline = manifest.timeline.items in order (shot clips from render/clips/<mode>/, trimmed to in..out).
 // item.transition is the transition INTO that item from the previous one: cut | dissolve | fade_black (xfade, `frames` overlap;
@@ -31,11 +31,16 @@ const flag = (n) => argv.includes(`--${n}`);
 const val = (n) => { const i = argv.indexOf(`--${n}`); return i >= 0 && argv[i + 1] && !argv[i + 1].startsWith('--') ? argv[i + 1] : undefined; };
 const filmArg = argv.find((a, i) => !a.startsWith('--') && argv[i - 1] !== '--compositor');
 const mode = flag('final') ? 'final' : flag('draft') ? 'draft' : null;
-if (!filmArg || !mode) { console.error('usage: node tools/compose.mjs films/<title> --draft|--final [--compositor ffmpeg|hyperframes] [--ignore-gate]'); process.exit(2); }
+if (!filmArg || !mode) { console.error('usage: node tools/compose.mjs films/<title> --draft|--final [--compositor ffmpeg|hyperframes] [--ignore-gate] [--allow-mock]'); process.exit(2); }
 const filmDir = resolve(filmArg);
 const m = loadManifest(filmDir);
 if (mode === 'final' && !flag('ignore-gate') && m.reviews?.final_cut?.status !== 'approved') {
   console.error(`compose: final_cut gate is ${m.reviews?.final_cut?.status ?? 'pending'}; approve the draft first (reviews.final_cut) or pass --ignore-gate`); process.exit(1);
+}
+// mock voice lines (tools/tts_mock.mjs, e2e only) never reach a real final
+if (mode === 'final' && !flag('allow-mock')) {
+  const mocks = (m.audio?.dialogue || []).filter((d) => d.mock);
+  if (mocks.length) { console.error(`compose: ${mocks.length} mock voice line(s) (${mocks.map((d) => `${d.shot} ${d.cue}`).join(', ')}); generate real lines in the voices stage, or pass --allow-mock (e2e only)`); process.exit(1); }
 }
 let compositor = val('compositor') || m.timeline.compositor || 'ffmpeg';
 if (compositor === 'hyperframes' && !val('compositor')) { console.warn('compose: manifest compositor is hyperframes (not installed yet); falling back to ffmpeg'); compositor = 'ffmpeg'; }

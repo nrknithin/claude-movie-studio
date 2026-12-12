@@ -12,11 +12,14 @@
 - **THEN** workflow_check exits 1 naming `direction/sets.json` and the shots stage
 
 ### Requirement: End-to-end test
-`npm run e2e` SHALL copy the fixture `films/_e2e` to a scratch folder and run every tool stage in order with offline mocks (TTS mock, `FREESOUND_MOCK=1`, software WebGL), including one interrupted and resumed render, and SHALL exit 0 only when all eight stages are `done`, the final MP4 exists with the expected duration and the resume skipped finished shots. Mock dialogue SHALL be marked `mock: true`, and `compose --final` SHALL exit 1 on mock audio unless `--allow-mock` is given.
+`npm run e2e` SHALL build the scratch film `films/_e2e-run` stage by stage from the fixture `tools/fixtures/e2e` and run every tool stage in order with offline mocks (TTS mock, `FREESOUND_MOCK=1`, software WebGL), including one interrupted and resumed render, and SHALL exit 0 only when all eight stages are `done`, the final MP4 exists with the expected duration and the resume skipped finished shots.
 
 #### Scenario: Whole chain
 - **WHEN** `npm run e2e` runs in a Linux cloud session with no network
 - **THEN** it exits 0 and prints the final MP4 path, its duration and the skipped shot ids
+
+### Requirement: Mock audio guard
+Dialogue written by `tools/tts_mock.mjs` SHALL be marked `mock: true` in `audio.dialogue`, and `compose --final` SHALL exit 1 on any mock line unless `--allow-mock` is given.
 
 #### Scenario: No mock audio in a real final
 - **WHEN** `compose.mjs films/<title> --final` runs on a film with a `mock: true` line and no `--allow-mock`
