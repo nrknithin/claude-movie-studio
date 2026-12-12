@@ -16,7 +16,7 @@
 // exception is the first run on a machine, when voice_qa installs its Python venv (tools/py/.venv) from PyPI.
 // Exit: 0 pass, 1 fail, 2 usage.
 import { spawn, spawnSync } from 'node:child_process';
-import { cpSync, existsSync, readFileSync, readdirSync, rmSync } from 'node:fs';
+import { cpSync, existsSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { ROOT } from './lib/manifest_lib.mjs';
 
@@ -141,8 +141,11 @@ async function main() {
     node('sound', `fetch mock -> ${kind}:${c.label}`, 'tools/freesound.mjs', ['fetch', '101', '--film', FILM, '--as', `e2e-${kind}-${++n}`, '--kind', kind, '--assign', `${kind}:${c.label}`, ...where]);
   }
   // a line that failed voice QA is left out of the mix and refused by compose --final; then it is re-checked and mixed
-  const bad = manifest().audio.dialogue[0], badId = `${bad.shot}_01`;
-  set('sound', [['audio.dialogue.0.qa', 'fail'], ['audio.dialogue.0.qa_reasons', JSON.stringify(['direction leak (e2e)'])]]);
+  // (voice_qa itself fails the line: the mock recogniser "hears" other words than the line)
+  const bad = manifest().audio.dialogue[0], badId = `${bad.shot}_01`, heard = join(DIR, 'e2e-heard.json');
+  writeFileSync(heard, JSON.stringify({ [badId]: 'Thank you for watching, see you next time.' }));
+  if (!node('sound', `voice_qa --lines ${badId} (wrong words)`, 'tools/voice_qa.mjs', [FILM, '--lines', badId, '--recogniser', 'mock', '--transcripts', heard], { expect: 1 }).includes('words: character error rate')) fail('sound/qa-fail', 'voice_qa did not fail the line for wrong words');
+  if (manifest().audio.dialogue[0].qa !== 'fail') fail('sound/qa-fail', 'voice_qa did not write qa fail to the manifest');
   if (!node('sound', 'mix leaves out the qa-fail line', 'tools/mix.mjs', [FILM]).includes(`skipped dialogue ${bad.file}: voice QA fail`)) fail('sound/qa-fail', 'mix did not report the failed line as left out');
   if (!node('sound', 'compose --final refused (qa fail)', 'tools/compose.mjs', [FILM, '--final', '--allow-mock', '--ignore-gate'], { expect: 1 }).includes(`${bad.shot} ${bad.cue}`)) fail('sound/qa-fail', 'compose did not name the failed line');
   node('sound', `voice_qa --lines ${badId} (re-check)`, 'tools/voice_qa.mjs', [FILM, '--lines', badId]);
