@@ -62,3 +62,24 @@ A set glb is now wrapped in a `THREE.Scene`. Before, `look_params.background` an
 ## Network
 
 `api.polyhaven.com` and `dl.polyhaven.org` were reachable from this cloud environment (HTTP 200, md5 of every download matched). No host was blocked. PyPI served `bpy==5.3.0`.
+
+## Independent re-check (2026-12-12, second pass, fresh worktree, same kind of container)
+
+| what | command | actual |
+|---|---|---|
+| checks | `node tools/workflow_check.mjs`; `npm run e2e`; `npm run spec:validate` | exit 0 (`8 stage(s), 18 skill(s), 21 stage tool(s)`, `OK`); exit 0 (`E2E PASS in 38 s`, all look, polyhaven, glb_lights and exposure steps `ok`); exit 0 (`18 passed, 0 failed`) |
+| 1.1 / 1.3 / 4.1 | `bpy==5.3.0` in a scratch venv, shim headless (live-test steps 3-5 and 9, no bake), default export and `export_import_convert_lighting_mode="COMPAT"`; `glb_lights`, `render.mjs --check-exposure`, `glb_lights --convert` (twice) | default: sun 2049, `unconverted` exit 1, `clipped 19.43 %` exit 1; COMPAT: sun 3, `clipped 0.00 %` exit 0; converted: sun 3, factor 0.001464129, second run converts nothing, `clipped 0.00 %` exit 0 |
+| 2.1 / 2.2 | old player (`origin/main`) against the new one on `films/_smoke`, frames 24, 72, 120, `cmp` | 3 of 3 byte-identical |
+| 2.3 | card with CRLF line endings; bad values; missing `grain`/`bloom`; card edited after look.json | CRLF: `OK`; findings named as in the table above; `look: missing "grain"`, `missing "bloom"` exit 1; `look.json differs from the card's look block` |
+| hash | scene 1 `exposure_ev` edited, `look.mjs`, `manifest sync` | `stale: S01, S02` (scene 2's S03 stays rendered) |
+| 3.1 live | `polyhaven.mjs search hdris "overcast" --n 2`; `fetch hdri kloofendal_48d_partly_cloudy_puresky --film <scratch> --set a` | `2 of 1003 hdris`; 1 file 1.44 MB, CC0 row, sets.json `hdri` written |
+| 3.2 | hdri file moved away: `--check-exposure`, `preproduction_check`, `render --draft --shots S03 --force` | yard `FAILED: missing hdri ...` (kitchen ok) exit 1; `[hdri] ... not found`; `[S03] FAILED: missing hdri ...` |
+
+Found and fixed in this pass: git treated `tools/fixtures/polyhaven/fixture_sky_1k.hdr` as text, so a checkout with
+`core.autocrlf=true` (the Git for Windows default) turned it into 562 bytes with another md5 and the mock fetch in
+`npm run e2e` would fail on the laptop. `.gitattributes` now marks `*.hdr` binary (checked: a clone with
+`core.autocrlf=true` gives the 558-byte file with md5 `e96b3ef4...`).
+
+Known limit, not changed: `glb_lights.mjs` detects default-unit glbs by size (directional >= 100, point/spot >= 4000).
+A default export whose only lights are weak (point/spot under about 73 W, sun under 0.15 W/m2) is reported `ok`;
+`render.mjs --check-exposure` is the check that counts.
