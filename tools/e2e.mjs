@@ -152,6 +152,13 @@ async function main() {
   const [dd, fd] = [duration(draft), duration(final)];
   if (!(Math.abs(dd - fd) <= 0.25)) fail('check/final', `final ${fd} s differs from draft ${dd} s`);
   console.log(`ok   ${'check'.padEnd(13)} ${'all 8 stages done, final MP4'.padEnd(34)} ${fd.toFixed(2)} s (draft ${dd.toFixed(2)} s)`);
+  // project dashboard over the finished film (read-only; page written into the run folder)
+  const dash = join(DIR, 'out', 'dashboard.html');
+  node('check', 'dashboard', 'tools/dashboard.mjs', ['--only', ID, '--out', dash]);
+  const dj = JSON.parse(node('check', 'dashboard --json', 'tools/dashboard.mjs', ['--only', ID, '--json'], { quiet: true }));
+  const page = readFileSync(dash, 'utf8');
+  if (dj[0]?.counts?.done !== 8 || dj[0]?.next !== 'complete' || !dj[0]?.outputs?.final?.exists) fail('check/dashboard', `dashboard data: ${JSON.stringify(dj[0]?.counts)} next ${dj[0]?.next}`);
+  if (!page.includes(`${ID}-final.mp4`) || !page.includes('fn-head')) fail('check/dashboard', 'page lacks the final film link or the formatted screenplay');
   return { final: join(FILM, 'out', `${ID}-final.mp4`), duration: fd, resumed: finished };
 }
 

@@ -54,5 +54,6 @@ Review gates are FOUR: plot, screenplay, director, final_cut (recorded in `produ
 - Workflow contract (stage reads/writes, studio skill vs contract, orphan tools; exit 1 on findings): `node tools/workflow_check.mjs [--contract <file>] [--json]`
 - End-to-end test (offline, all 8 stages on `tools/fixtures/e2e` in `films/_e2e-run`, interrupted+resumed render, mock TTS, `FREESOUND_MOCK=1`; ~20 s): `npm run e2e` (`node tools/e2e.mjs [--keep] [--json]`)
 - Mock voices for tests only (tone WAVs marked `mock: true`; `compose --final` refuses them without `--allow-mock`): `node tools/tts_mock.mjs films/<title>`
+- Project dashboard (every film in `films/`: status, story, formatted screenplay, direction, assets with players, results, all files; read-only): `npm run dashboard` (`node tools/dashboard.mjs [--films <dir>] [--out <file>] [--only a,b] [--json]`) → `films/dashboard.html`
 - Env key parity (names only, never values; exit 1 lists keys in `.env` missing from `.env.example`): `node tools/env_keys_check.mjs`
 - Story CLI: `node .claude/skills/story-maintenance/scripts/story.js <cmd>`

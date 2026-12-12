@@ -22,3 +22,4 @@ films/*/audio/mix.wav
 films/*/audio/dialogue/*.wav
 films/*/audio/library/*.wav
 films/_e2e-run/
+films/dashboard.html
