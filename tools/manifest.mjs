@@ -79,7 +79,7 @@ function crossCheck(m) {
   // language versions (tools/lib/lang.mjs): languages[0] is the primary; every other language has its own lines, mix and outputs
   const langs = languagesOf(m);
   if (new Set(langs).size !== langs.length) errs.push(`languages: duplicate code in [${langs.join(', ')}]`);
-  for (const c of langs) if (!LANG_CODE.test(c)) errs.push(`languages: "${c}" is not a language code (en, ml, pt-BR)`);
+  for (const c of langs) if (!LANG_CODE.test(c) || c === 'all') errs.push(`languages: "${c}" is not a language code (en, ml, pt-BR)`);
   for (const [where, o] of [['audio.languages', au.languages], ['outputs.languages', m.outputs?.languages]]) for (const c of Object.keys(o || {}))
     if (!(where === 'outputs.languages' ? langs : langs.slice(1)).includes(c)) errs.push(`${where}.${c}: "${c}" is not ${where === 'outputs.languages' ? 'in languages[]' : 'a non-primary language of languages[]'}`);
   for (const [c, la] of Object.entries(au.languages || {})) {
@@ -203,7 +203,7 @@ try {
     const li = rest.indexOf('--langs');
     if (li >= 0) {
       const langs = String(rest[li + 1] || '').split(',').map((x) => x.trim()).filter(Boolean);
-      if (!langs.length || langs.some((c) => !LANG_CODE.test(c)) || new Set(langs).size !== langs.length) { console.error('--langs needs comma-separated language codes without repeats, primary first (e.g. en,ml)'); process.exit(2); }
+      if (!langs.length || langs.some((c) => !LANG_CODE.test(c) || c === 'all') || new Set(langs).size !== langs.length) { console.error('--langs needs comma-separated language codes without repeats, primary first (e.g. en,ml)'); process.exit(2); }
       m.languages = langs;
     }
     if (existsSync(join(filmDir, 'story.md'))) m.stages.plot.status = 'in_progress';

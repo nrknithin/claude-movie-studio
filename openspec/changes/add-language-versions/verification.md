@@ -33,6 +33,32 @@ Not archived: tasks 1.0b, 1.4 and 2.3 are open (see the end).
 | backward compatibility | e2e stages 1-8 run first on a film without `languages`; old and new `dialogue_lines.mjs` on `films/_smoke` (text and `--json`) | unchanged behaviour | all former e2e steps pass unchanged; both outputs byte-identical (`cmp`) | PASS |
 | guard | e2e `manifest set <film> languages '["en","ml"]'` on the finished film | refused until `reset --from voices` | exit 1, message names the reset; after `reset --from voices` exit 0; at the end `manifest validate` exit 0 and all eight stages `done` | PASS |
 
+## Independent review (2026-12-12, second pass, same kind of Linux cloud session)
+
+Rerun on the branch after the fixes below: `node tools/workflow_check.mjs` exit 0, `npm run e2e` exit 0 (`languages en,ml`), `npm run spec:validate` exit 0 (19 passed). No paid or generative call.
+
+Fixed in this pass:
+
+- `fountain_check` (no `--lang`) on a film that has no `seq-*.fountain` files read every `*.fountain`, so it also linted `<id>.<lang>.fountain` (scenes doubled, `missing-scene-note` findings, exit 1). It now leaves out `<id>.<lang>.fountain` when `<id>.fountain` is next to it. By hand: e2e film with the seq file moved away, before `Files: _e2e-run.fountain, _e2e-run.ml.fountain` and 2 findings, after `Files: _e2e-run.fountain`, `No findings.`, exit 0.
+- `manifest sync` with `story.screenplay` unset took the first non-seq fountain file, which is `<id>.de.fountain` for a code that sorts before `fountain`. It now prefers `<id>.fountain`. By hand: `screenplay/_e2e-run.de.fountain` before, `screenplay/_e2e-run.fountain` after.
+- `all` passed as a language code (`init --langs all,en`), although `--lang all` means every language. Now exit 2, and `validate` reports it.
+- The e2e language part reads its fixture with CRLF turned into LF (a Windows checkout with autocrlf).
+
+Run by hand in addition to e2e (all as expected):
+
+- Language screenplay saved with a BOM and CRLF: `fountain_check --lang ml` `No findings.`, exit 0; `dialogue_lines --lang ml` both lines `ok`.
+- One translated block removed: `dialogue_lines --lang ml` shows `wav=untranslated`, exit 1; `tts_mock --lang ml` exit 1 pointing to `fountain_check --lang ml`.
+- One translated line changed: only that line `stale` (`en 0, ml 1`), English untouched.
+- `--lang fr` (not in `languages`): `dialogue_lines` and `compose` exit 2 with the `manifest set` hint; `--lang` without a value exit 2.
+- `compose --final --lang ml` without `--allow-mock`: exit 1, mock lines named.
+- Two languages from an empty voices stage with `--lang all` only (no plain `compose`): voices, sound, edit, final `done`, `outputs.final` = `out/<id>-final.en.mp4`, `manifest validate` exit 0. The Malayalam frame at 0.9 s was looked at: `നീ വൈകി.` shaped correctly.
+- `films/_smoke`: `dialogue_lines` text and `--json` byte-identical to `origin/main`.
+
+Still open after this pass (in addition to "Not verified" above):
+
+- With two or more languages and only `--lang all` runs, `out/<id>-<mode>.mp4` (no language suffix) is never written; `outputs.<mode>` then points to the primary language's file.
+- On the laptop the default caption font (DejaVu Sans) is not installed, so libass picks a fallback for Latin captions; the e2e bound "English frame vs Malayalam reference <= 0.6" (0.481 here) was only measured with DejaVu Sans.
+
 ## Decisions where the proposal is silent (there is no design.md)
 
 - **Line id** = `<shot>_<nn>`, the id `dialogue_lines.mjs` already prints and WAV names start with (the spec scenario uses `S03_02`). A language screenplay carries it in a note on the cue line: `MARA [[line: S01_01]]`. Sluglines and cues are not translated; action lines are optional.

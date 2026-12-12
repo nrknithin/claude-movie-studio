@@ -157,7 +157,9 @@ export function syncManifest(filmDir, m) {
   const sp = join(filmDir, 'screenplay');
   if (existsSync(sp)) {
     const all = readdirSync(sp).filter((f) => f.endsWith('.fountain'));
-    const full = all.find((f) => !/^seq-/.test(f));
+    // the film's own <id>.fountain first: language versions (<id>.<lang>.fountain) sit in the same folder
+    const own = `${basename(filmDir)}.fountain`;
+    const full = all.includes(own) ? own : all.find((f) => !/^seq-/.test(f));
     if (full && !m.story.screenplay) m.story.screenplay = `screenplay/${full}`;
   }
   // stage statuses: sync only fills gaps (todo -> in_progress on evidence of work, order permitting); it never sets done and never touches done/failed

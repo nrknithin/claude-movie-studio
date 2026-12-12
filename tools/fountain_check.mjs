@@ -84,7 +84,12 @@ for (const f of mdFiles(path.join(dir, 'worldbuilding', 'locations'))) {
 
 const spDir = path.join(dir, 'screenplay');
 let files = fs.existsSync(spDir) ? fs.readdirSync(spDir).filter(f => /^seq-.*\.fountain$/.test(f)).sort() : [];
-if (!files.length && fs.existsSync(spDir)) files = fs.readdirSync(spDir).filter(f => f.endsWith('.fountain')).sort();
+if (!files.length && fs.existsSync(spDir)) {
+  // language versions (<id>.<lang>.fountain next to <id>.fountain, tools/lib/lang.mjs) are checked with --lang, not here
+  const all = fs.readdirSync(spDir).filter(f => f.endsWith('.fountain'));
+  const isLangVersion = f => { const x = /^(.+)\.[a-z]{2,3}(?:-[A-Za-z0-9]{2,8})?\.fountain$/.exec(f); return !!x && all.includes(`${x[1]}.fountain`); };
+  files = all.filter(f => !isLangVersion(f)).sort();
+}
 if (!files.length) {
   console.error(`No screenplay/*.fountain files in ${dir}`);
   process.exit(2);

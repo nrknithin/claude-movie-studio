@@ -43,7 +43,7 @@ export function languageVersions({ ROOT, DIR, FILM, ID, FIX, node, set, fail, lo
   set(S, [['languages', JSON.stringify(LANGS)]]);
 
   // language screenplay: bad versions fail naming the line id, the fixture passes
-  const fixture = readFileSync(join(FIX, 'langs', 'screenplay', '_e2e-run.ml.fountain'), 'utf8');
+  const fixture = readFileSync(join(FIX, 'langs', 'screenplay', '_e2e-run.ml.fountain'), 'utf8').replace(/\r\n/g, '\n');   // a Windows checkout may have CRLF
   const target = join(DIR, 'screenplay', `${ID}.ml.fountain`);
   const blocks = fixture.split(/\n(?=[A-Z]+ \[\[line:)/);                       // [head, MARA block, ODD block + rest]
   const odd = blocks[2].split('\n\n')[0], rest = blocks[2].slice(odd.length);
