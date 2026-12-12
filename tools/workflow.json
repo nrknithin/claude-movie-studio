@@ -88,6 +88,8 @@
       ],
       "tools": [
         "tools/scene_plan.mjs",
+        "tools/look.mjs",
+        "tools/polyhaven.mjs",
         "tools/preproduction_check.mjs"
       ],
       "reads": [
@@ -96,6 +98,7 @@
         "manifest:scenes",
         "direction/director-card.md",
         "direction/sets.json",
+        "direction/look.json",
         "manifest:reviews.screenplay",
         "manifest:direction"
       ],
@@ -104,6 +107,9 @@
         "manifest:sets",
         "direction/director-card.md",
         "direction/sets.json",
+        "direction/look.json",
+        "assets/library/polyhaven/*",
+        "assets/library/LICENSES.csv",
         "manifest:direction"
       ]
     },
@@ -119,6 +125,7 @@
         "tools/validate_shots_ext.mjs",
         "tools/dialogue_coverage.mjs",
         "tools/scene_continuity.mjs",
+        "tools/glb_lights.mjs",
         "tools/render.mjs"
       ],
       "reads": [
@@ -126,6 +133,8 @@
         "direction/director-card.md",
         "direction/sets.json",
         "direction/shots.json",
+        "direction/look.json",
+        "assets/library/polyhaven/*",
         "manifest:scenes",
         "manifest:sets",
         "export/*.glb",
@@ -217,6 +226,7 @@
         "manifest:audio.sfx",
         "manifest:audio.music",
         "manifest:cast_voices",
+        "assets/library/LICENSES.csv",
         "out/<id>-draft.mp4",
         "manifest:audio.mix"
       ],
@@ -242,6 +252,8 @@
       "reads": [
         "manifest:reviews.final_cut",
         "manifest:shots",
+        "direction/look.json",
+        "assets/library/polyhaven/*",
         "render/clips/final/*.mp4",
         "audio/mix.wav",
         "manifest:timeline"

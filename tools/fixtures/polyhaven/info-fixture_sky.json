@@ -1,0 +1,7 @@
+{
+  "type": 0,
+  "name": "Fixture Sky (generated test gradient, not a Poly Haven asset)",
+  "categories": ["outdoor", "skies", "fixture"],
+  "tags": ["test", "gradient"],
+  "authors": { "claude-movie-studio fixture": "All" }
+}

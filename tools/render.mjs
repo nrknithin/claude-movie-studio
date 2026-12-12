@@ -16,6 +16,13 @@
 //   renderer=blender shots are not rendered here: a complete PNG frame set in render/hero/<shot>/ named by absolute frame
 //   number (4-6 digits, e.g. 0096.png or 000096.png, frames start..end-1) is encoded to render/clips/<mode>/<shot>.mp4;
 //   an incomplete set is reported with its missing frame numbers and not adopted; otherwise the shot stays `planned`.
+//   node tools/render.mjs films/<t> --check-exposure [--draft|--final] [--fallback] [--json]
+//   Exposure check (no clips, no manifest write, no director gate): renders the middle frame of every set (the median
+//   frame of the frames its shots cover) through the full look (after post-processing), counts the pixels with any of
+//   R, G, B >= 254 and exits 1 when a set has more than 5 % of them: "exposure <set>: frame <f> (<shot>) clipped <p> %".
+//   Typical cause: a glb whose lights are still in Blender's watt-based glTF units (node tools/glb_lights.mjs films/<t>).
+//   Default size: draft. Run after each set glb export and after changing look.json or an hdri.
+// Look: the player applies direction/look.json (tools/look.mjs) and the sets.json hdri; both are part of inputs_hash.
 // The page is render/player.html opened from file:// by vendor/cinecode/capture.mjs; three.js comes from node_modules.
 // Env CAPTURE_FLAGS: extra Chrome flags passed to capture --flags (e.g. "--enable-unsafe-swiftshader" for software WebGL in a
 //   GPU-less Linux container). Flags change how pixels are produced, not the shot inputs, so they are not part of any hash.
@@ -24,19 +31,61 @@ import { existsSync, mkdirSync, readdirSync, renameSync, rmSync } from 'node:fs'
 import { dirname, join, relative, resolve } from 'node:path';
 import { MODES, ROOT, clipHash, clipPath, defaultManifest, hashOf, heroInfo, loadManifest, manifestPath, modeSize, now, saveManifest, syncManifest, touchStage, variantOf } from './lib/manifest_lib.mjs';
 import { readFileSync } from 'node:fs';
+import { CLIP_LEVEL, CLIP_LIMIT } from './lib/look.mjs';
 
 const argv = process.argv.slice(2);
 const flag = (n) => argv.includes(`--${n}`);
 const val = (n) => { const i = argv.indexOf(`--${n}`); return i >= 0 && argv[i + 1] && !argv[i + 1].startsWith('--') ? argv[i + 1] : undefined; };
 const filmArg = argv.find((a, i) => !a.startsWith('--') && !['--workers', '--shots'].includes(argv[i - 1]));
-const mode = flag('final') ? 'final' : flag('draft') ? 'draft' : null;
+const mode = flag('final') ? 'final' : flag('draft') ? 'draft' : flag('check-exposure') ? 'draft' : null;
 if (!filmArg || !mode) {
-  console.error('usage: node tools/render.mjs films/<title> --draft|--final [--shots S01,S03] [--force] [--workers N] [--verify] [--debug] [--fallback] [--keep-frames] [--ignore-gate]');
+  console.error('usage: node tools/render.mjs films/<title> --draft|--final [--shots S01,S03] [--force] [--workers N] [--verify] [--debug] [--fallback] [--keep-frames] [--ignore-gate]\n'
+    + '       node tools/render.mjs films/<title> --check-exposure [--draft|--final] [--fallback] [--json]');
   process.exit(2);
 }
 const filmDir = resolve(filmArg);
 if (!existsSync(join(filmDir, 'direction', 'shots.json'))) { console.error(`missing ${join(filmDir, 'direction', 'shots.json')}`); process.exit(2); }
 const log = (s) => console.log(s);
+
+// exposure check: one frame per set, read-only, exits here
+if (flag('check-exposure')) {
+  const film = JSON.parse(readFileSync(join(filmDir, 'direction', 'shots.json'), 'utf8'));
+  const [W, H] = modeSize({ width: film.width || 1920, height: film.height || 1080 }, mode);
+  const picks = [...new Set(film.shots.map((s) => s.set))].map((set) => {
+    const frames = film.shots.filter((s) => s.set === set).flatMap((s) => Array.from({ length: s.end - s.start }, (_, i) => s.start + i)).sort((a, b) => a - b);
+    const frame = frames[Math.floor(frames.length / 2)];
+    return { set, frame, shot: film.shots.find((s) => frame >= s.start && frame < s.end).id };
+  });
+  const player = join(ROOT, 'render', 'player.html'), out = join(filmDir, 'render', 'tmp', 'exposure');
+  const params = new URLSearchParams({ film: relative(dirname(player), filmDir).split('\\').join('/'), w: String(W), h: String(H), mode });
+  if (flag('fallback')) params.set('fallback', '1');
+  rmSync(out, { recursive: true, force: true });
+  const results = [];
+  for (const p of picks) {   // one capture per set, so a broken set does not hide the others
+    const dir = join(out, p.set);
+    const r = spawnSync('node', [join(ROOT, 'vendor', 'cinecode', 'capture.mjs'), '--url', player, '--params', params.toString(), '--out', dir, '--frames', String(p.frame),
+      ...(process.env.CAPTURE_FLAGS?.trim() ? ['--flags', process.env.CAPTURE_FLAGS.trim()] : [])], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
+    const png = existsSync(dir) ? readdirSync(dir).find((f) => f.endsWith('.png')) : null;
+    if (r.status !== 0 || !png) { results.push({ ...p, ok: false, error: (/missing (?:export\/\S+\.glb|node CAM_\S+ in export\/\S+\.glb|hdri \S+|lut \S+)/.exec(r.stderr || '') || [`capture failed (exit ${r.status})`])[0] }); continue; }
+    const raw = spawnSync('ffmpeg', ['-hide_banner', '-nostdin', '-loglevel', 'error', '-i', join(dir, png), '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-'], { maxBuffer: 1 << 30 });
+    if (raw.status !== 0 || !raw.stdout?.length) { results.push({ ...p, ok: false, error: 'ffmpeg could not decode the frame' }); continue; }
+    const px = raw.stdout, n = px.length / 3;
+    let clipped = 0;
+    const rgb = [0, 0, 0];
+    for (let i = 0; i < px.length; i += 3) { if (px[i] >= CLIP_LEVEL || px[i + 1] >= CLIP_LEVEL || px[i + 2] >= CLIP_LEVEL) clipped++; rgb[0] += px[i]; rgb[1] += px[i + 1]; rgb[2] += px[i + 2]; }
+    const share = clipped / n, mean = rgb.map((v) => +(v / n / 255).toFixed(4));
+    results.push({ ...p, clipped: +share.toFixed(5), mean_luma: +(0.2126 * mean[0] + 0.7152 * mean[1] + 0.0722 * mean[2]).toFixed(4), mean_rgb: mean, ok: share <= CLIP_LIMIT });
+  }
+  rmSync(out, { recursive: true, force: true });
+  const bad = results.filter((r) => !r.ok);
+  if (flag('json')) console.log(JSON.stringify({ film: filmArg, mode, size: [W, H], limit: CLIP_LIMIT, ok: !bad.length, sets: results }, null, 2));
+  else {
+    for (const r of results) console.log(r.error ? `exposure ${r.set}: frame ${r.frame} (${r.shot}) FAILED: ${r.error}`
+      : `exposure ${r.set}: frame ${r.frame} (${r.shot}) clipped ${(r.clipped * 100).toFixed(2)} % (limit ${CLIP_LIMIT * 100} %), mean luma ${r.mean_luma}${r.ok ? '' : '  OVEREXPOSED'}`);
+    console.log(bad.length ? `exposure check: ${bad.length} of ${results.length} set(s) failed (${bad.map((r) => r.set).join(', ')}); check light units (node tools/glb_lights.mjs ${filmArg}), look.json exposure and bloom` : `exposure check: ${results.length} set(s) OK`);
+  }
+  process.exit(bad.length ? 1 : 0);
+}
 
 // director gate: checked before any manifest write or render
 if (!flag('ignore-gate')) {
@@ -56,7 +105,7 @@ const wanted = val('shots') ? val('shots').split(',').map((s) => s.trim()) : nul
 if (wanted) for (const id of wanted) if (!m.shots.some((s) => s.id === id)) { console.error(`unknown shot ${id}`); process.exit(2); }
 
 const player = join(ROOT, 'render', 'player.html');
-const params = new URLSearchParams({ film: relative(dirname(player), filmDir).split('\\').join('/'), w: String(W), h: String(H) });
+const params = new URLSearchParams({ film: relative(dirname(player), filmDir).split('\\').join('/'), w: String(W), h: String(H), mode });
 if (flag('debug')) params.set('debug', '1');
 if (flag('fallback')) params.set('fallback', '1');
 const capture = join(ROOT, 'vendor', 'cinecode', 'capture.mjs');
@@ -68,7 +117,7 @@ const runCapture = (args) => {
   log(`> node ${args.join(' ')}`);
   const r = spawnSync('node', args, { stdio: ['ignore', 'inherit', 'pipe'], encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
   if (r.stderr) process.stderr.write(r.stderr);
-  const miss = /missing (?:export\/\S+\.glb|node CAM_\S+ in export\/\S+\.glb)|CAM_\S+ keyed from 0, expected frame_start \d+ \(re-export with slide_to_zero off\)/.exec(r.stderr || '');
+  const miss = /missing (?:export\/\S+\.glb|node CAM_\S+ in export\/\S+\.glb|hdri \S+|lut \S+)|CAM_\S+ keyed from 0, expected frame_start \d+ \(re-export with slide_to_zero off\)/.exec(r.stderr || '');
   return { status: r.status, error: miss ? miss[0] : null };
 };
 

@@ -259,7 +259,7 @@
           },
           "inputs_hash": {
             "type": "string",
-            "description": "H(shot JSON minus status and dialogue, set glb hash, look + look_params + seed, fps, size, player version) - see manifest_lib.mjs"
+            "description": "H(shot JSON minus status and dialogue, set glb hash, look + look_params + seed, fps, size, player version, look.json film+scene, set hdri) - see manifest_lib.mjs"
           },
           "clips": {
             "type": "object",

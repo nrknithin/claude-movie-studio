@@ -14,4 +14,6 @@ This repository is MIT-licensed (see `LICENSE`, Copyright (c) 2026 nrknithin). T
 
 Sound assets (Freesound and others) are not vendored: each file carries its own licence (CC0 or CC-BY only), recorded per film in `films/<t>/audio/library/LICENSES.csv`.
 
+Visual assets from Poly Haven (HDRIs, textures, models; all CC0) are not vendored either: `tools/polyhaven.mjs` downloads them per film into `films/<t>/assets/library/polyhaven/` (git-ignored) and records each in `films/<t>/assets/library/LICENSES.csv`. The test HDRI `tools/fixtures/polyhaven/fixture_sky_1k.hdr` and the LUTs in `render/luts/` are generated or written for this repository (MIT), not third-party assets. The player's post-processing uses three.js's own add-ons from `node_modules/three/examples/jsm` (MIT, same package).
+
 What was left out and why: see `vendor/cinecode/UPSTREAM.md` and `vendor/escapement/UPSTREAM.md`.

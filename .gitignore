@@ -23,3 +23,4 @@ films/*/audio/dialogue/*.wav
 films/*/audio/library/*.wav
 films/_e2e-run/
 films/dashboard.html
+films/*/assets/library/polyhaven/
