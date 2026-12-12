@@ -91,6 +91,43 @@ double-sided materials; its render showed wall seams and a lighter window pane, 
 Blender build was corrected (boolean-cut wall, single-sided materials, like the Sculta set) and the criterion fixed
 before the run recorded above.
 
+## Independent re-check (2026-12-12, second pass, same kind of box)
+
+Everything above was run again from a fresh checkout of the branch (`npm ci`), with Sculta 0.4.6 fetched again into the
+scratchpad (`npm pack --ignore-scripts`, CLI read before the first run).
+
+| Check | Result |
+|---|---|
+| `node tools/workflow_check.mjs` | exit 0 |
+| `npm run e2e` without `SCULTA_CLI` | exit 0, `set glb kitchen (sculta, recorded)`, `camera sources S01:shots.json S02:shots.json S03:glb` |
+| `SCULTA_CLI=<scratch>/sculta/package/bin/sculta.mjs npm run e2e` | exit 0, `set glb kitchen (sculta, live)`; the live glb equals the recorded one (sha256 `55b975c1…`) |
+| `npm run spec:validate` | exit 0, 19 passed, 0 failed |
+| Stills of the final clips S01 (frames 0, 24, 47) and S02 (first, last) | room lit by the listed lights, door closed then open, dolly-in and orbit follow the keys |
+| 3.1 again: both films re-rendered with this branch's player, `framing.py` | all six frames 100.0 % both ways, offset 0 px, `SAME FRAMING` (the Blender glb is the one built above: generator `Khronos glTF Blender I/O v5.3.43`; it was not rebuilt) |
+| By hand: no marker, no `SCULTA_CLI`, stale record, CRLF script (recorded and live), missing `PROP_` node, sculta shot without camera (`validate_shots_ext`, `render`, `scene_continuity`) | each refuses as described above; the CRLF script gives the same hash and the same glb |
+| `node tools/render.mjs films/_smoke --draft --fallback --ignore-gate`, `manifest validate films/_smoke` | 3 shots rendered, valid; only timestamps differ from the committed manifest |
+
+Found and fixed in this pass:
+
+- **Spike gate accepted a mention of the marker.** `scultaSpikePassed` matched any `sculta-spike: PASS` text, so a file that
+  only documents the marker (for example ``needs `sculta-spike: PASS` here``, or the template `sculta-spike: PASS|FAIL`)
+  enabled the builder even with the real line removed or set to FAIL. The new MEMORY.md line of this change contains such a
+  mention. Now text in backticks and the `PASS|FAIL` form do not count. Before: `preproduction_check --memory <file with only
+  the mention>` exit 0. After: exit 1; a file with `sculta-spike: FAIL` exit 1; a file with a plain `sculta-spike: PASS`
+  exit 0; the repo MEMORY.md exit 0. The e2e refusal step now uses CLAUDE.md as the memory file (it mentions the marker in
+  backticks), so the e2e fails if this comes back.
+
+Known and left as they are (small):
+
+- `sculta_build.mjs` accepts a node name case-insensitively and with a `.001` suffix; the player and `scene_continuity`
+  need the exact name for `animations[].node`. A differently-cased animated node passes the build and then fails the render
+  with a clear message.
+- `animations[]` `translate` / `rotate_deg` are applied in the node's parent space. That equals world space for a Sculta glb
+  (all nodes at the root); on a Blender-built set with parented nodes the pivot would be off.
+- `tools/lib/manifest_lib.mjs` reads the rig only from the wrapped form `{ "sets": { … } }` of sets.json (the form every
+  tool writes); the player also accepts an unwrapped table.
+- `SCULTA_CLI` must be the `.mjs` file or a real executable; a Windows `.cmd` shim is not started (no shell).
+
 ## Not verified
 
 - **Laptop live Blender**: the Blender side of 3.1 is the headless `bpy` 5.3.0 module (cloud exception), not the

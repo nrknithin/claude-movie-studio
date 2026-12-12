@@ -82,9 +82,12 @@ export function setExtrasFindings(slug, entry) {
 }
 
 // The Sculta builder is enabled only after MEMORY.md records `sculta-spike: PASS`.
+// Only a recorded result counts: a mention in backticks (documentation such as "needs `sculta-spike: PASS`") and the
+// template form "PASS|FAIL" do not.
 export const MEMORY_FILE = join(ROOT, 'MEMORY.md');
 export function scultaSpikePassed(memoryFile = MEMORY_FILE) {
-  return existsSync(memoryFile) && /sculta-spike:\s*PASS\b/.test(readFileSync(memoryFile, 'utf8'));
+  if (!existsSync(memoryFile)) return false;
+  return /sculta-spike:\s*PASS\b(?!\s*\|)/.test(readFileSync(memoryFile, 'utf8').replace(/`[^`\n]*`/g, ''));
 }
 
 // ---- shots.json camera block

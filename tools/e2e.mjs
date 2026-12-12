@@ -12,7 +12,7 @@
 // else from the recorded build in tools/fixtures/e2e/sculta/. Its shots have no camera in the glb: the run checks that the
 // final render logs `camera: shots.json` for them and `camera: glb` for the fixture-built set (whose shot also carries a
 // shots.json camera: the glb camera must win), and that preproduction_check
-// refuses a sculta set when the memory file has no `sculta-spike: PASS`.
+// refuses a sculta set when the memory file has no recorded `sculta-spike: PASS` (CLAUDE.md is used: it only mentions the marker).
 // Gates are recorded `approved` with note `e2e`, the way --auto records them; the plot gate only after plot_lint --gate passes.
 // Passes when: every step exits as expected, the resumed render skipped the shot finished before the interrupt, manifest
 // validate exits 0, all eight stages are done, and out/<id>-final.mp4 exists with the draft's duration (±0.25 s).
@@ -97,7 +97,7 @@ async function main() {
   stageFiles('preproduction');
   set('preproduction', [['direction.director_card', 'direction/director-card.md'], ['width', '640'], ['height', '360']]);
   node('preproduction', 'preproduction_check', 'tools/preproduction_check.mjs', [FILM]);
-  const refused = node('preproduction', 'check refuses sculta (no spike)', 'tools/preproduction_check.mjs', [FILM, '--memory', join(ROOT, 'package.json')], { expect: 1 });
+  const refused = node('preproduction', 'check refuses sculta (no spike)', 'tools/preproduction_check.mjs', [FILM, '--memory', join(ROOT, 'CLAUDE.md')], { expect: 1 });
   if (!/\[builder\] sets\.json "kitchen": builder sculta is not enabled/.test(refused)) fail('preproduction/sculta-gate', 'the refusal does not name the set');
   set('preproduction', [['stages.preproduction.status', 'done']]);
 
