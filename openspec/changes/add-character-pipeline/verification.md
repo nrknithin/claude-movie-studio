@@ -49,6 +49,25 @@ State: 9 of 11 tasks done. Tasks 1.2 and 1.3 are open (see "Open tasks"). The ch
 | rig backends | `rig.mjs --backend unirig`; `--backend make-it-animatable` without `HF_TOKEN`; a missing input file; no arguments | exit 1 with the reason and a static copy; exit 1 `needs HF_TOKEN`; exit 1; exit 2 |
 | library is reproducible | `make_character_glb --motions <scratch>/motions` compared with `assets/library/motions/` | identical files |
 
+## Review pass (second run, same day, same kind of box)
+
+All three checks were run again from a fresh checkout: `node tools/workflow_check.mjs` exit 0, `npm run e2e` exit 0 (`E2E PASS`, 36 s and 48 s), `npm run spec:validate` exit 0 (`19 passed, 0 failed`). The smoke film rendered (3 shots) and validated. No paid or hosted call was made.
+
+Found and fixed:
+
+| finding | fix | proof |
+|---|---|---|
+| A failed rig was animated, not shown static. The player called a model static only without a skinned mesh or a Hips bone, so a rig without `LeftUpLeg`, or with weightless vertices, played its clips while the review said "static pose" (spec: a failed rig falls back to a static pose). | `render/player.mjs` checks the raw glb with the rule of `rigReport` (no skin, a required bone missing, a mesh without the skin, a vertex without a weight). Such a model keeps its rest pose (no clip, no head turn, no jaw) and READY returns a `qc` line that capture and the render log print. A missing model is reported the same way. | by hand: frame 8 of S01 with `noleg-out.glb` and with `unweighted.glb` as Mara shows the T-pose at the mark; the good rig renders the same file as before the fix. New e2e step `failed rig -> static pose (player)` needs the line `qc: character Mara: ... missing bone LeftUpLeg ...; static pose`. |
+
+Run by hand in this pass: the spec scenario "Character placed" (S03 of the kept e2e film with `{name: Mara, at: MARK_door, action: crouch}`: the render log prints `[S03] character Mara at MARK_door: clip crouch from frame 96`, frame 40 of the clip shows the figure crouched at the mark); the library rebuilt by `make_character_glb --motions` is identical to the committed files; `motions.mjs import` refuses `CC-BY-NC-4.0` and a store licence without `--local` (exit 1, nothing written); `rig.mjs` without `HF_TOKEN`, with `unirig` and with a missing input exits 1.
+
+Left as they are (small):
+
+- `vendor/escapement/studio_live.py` reads `characters[]` as names when it picks a camera target; an object entry is skipped there (no error), so the Blender auto-framing does not aim at character models. Needs the live Blender to change and test.
+- Credits come from manifest `motions`, written by `characters.mjs plan`: run `plan` again after changing a clip in shots.json, before `compose`.
+- The loop flag in a clip's `<clip>.json` is not in the inputs hash (the clip glb is).
+- `characters.mjs lipsync` writes an empty `direction/lipsync.json` for a film without speaking models.
+
 ## Decisions where the design is silent or two parts disagree
 
 1. **`characters[]` holds names or objects.** A name keeps its old meaning (a `CHR_<NAME>` node of the set glb), so existing films, the Blender shim and the other tools keep working. An object `{name, at, action, look_at, line}` is a character model. Rules live in `tools/lib/characters.mjs`.
