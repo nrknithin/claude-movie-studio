@@ -138,6 +138,8 @@ for (const [name, g] of Object.entries(glbs)) {
   const used = shots.filter((s) => s.set === name);
   glbReport[name] = { nodes: g.nodes.length, cameras: g.cameras, lights: g.lights };
   for (const s of used) {
+    // a reel-only shot may borrow another shot's camera (camera_from, tools/lib/cuts.mjs): then that camera must be in the glb
+    if (s.camera_from !== undefined && !g.nodes.includes(s.camera_object)) { if (!g.nodes.includes(`CAM_${s.camera_from}`)) add('error', 'CAMERA_MISSING', s.scene?.number ?? null, s.id, `CAM_${s.camera_from} (camera_from) not found in export/${name}.glb`); continue; }
     if (s.camera_object && !g.nodes.includes(s.camera_object)) add('error', 'CAMERA_MISSING', s.scene?.number ?? null, s.id, `${s.camera_object} not found in export/${name}.glb`);
     else if (s.camera_object && !g.cameras.includes(s.camera_object)) add('warn', 'CAMERA_NOT_CAMERA', s.scene?.number ?? null, s.id, `${s.camera_object} exists in ${name}.glb but is not a camera node`);
   }

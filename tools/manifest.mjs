@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // production-manifest.json CLI (zero deps).
-//   node tools/manifest.mjs init <film> [--format short|micro|feature|tv-episode|tv-pilot]   create right after story-init (plot in_progress when story.md exists, other stages todo); an existing manifest is left untouched (exit 0, "unchanged")
+//   node tools/manifest.mjs init <film> [--format short|micro|feature|tv-episode|tv-pilot] [--cuts full,reels]   (--cuts records cuts[]; later: set <film> cuts '[{"id":"full","aspect":"16:9"},{"id":"reels","aspect":"9:16"}]')   create right after story-init (plot in_progress when story.md exists, other stages todo); an existing manifest is left untouched (exit 0, "unchanged")
 //   node tools/manifest.mjs sync <film>            pull shots/sets from direction/ (skipped while it does not exist), detect glb + clips, recompute hashes, mark stale
 //   node tools/manifest.mjs status <film>          stage/review/shot table + next action
 //   node tools/manifest.mjs set <film> <path> <value>   e.g. stages.shots.status done | reviews.director.status approved |
@@ -13,6 +13,7 @@
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { basename, join, resolve } from 'node:path';
+import { cutsFromList } from './lib/cuts.mjs';
 import { ADVANCING, REVIEWS, STAGES, canAdvance, defaultManifest, glbFor, loadManifest, loadSchema, manifestPath, modeSize, now, saveManifest, syncManifest, validateSchema } from './lib/manifest_lib.mjs';
 
 const [cmd, filmArg, ...rest] = process.argv.slice(2);
@@ -20,7 +21,7 @@ const COMMANDS = ['init', 'sync', 'status', 'set', 'validate', 'reset', 'report'
 if (!cmd || !filmArg || !COMMANDS.includes(cmd)) {
   console.error(`usage: node tools/manifest.mjs <command> <films/title> [args]
 commands:
-  init <film> [--format short|micro|feature|tv-episode|tv-pilot]
+  init <film> [--format short|micro|feature|tv-episode|tv-pilot] [--cuts full,reels]
   sync <film>
   status <film>
   set <film> <path> <value>
@@ -44,6 +45,7 @@ function crossCheck(m) {
       if (src && (src.start !== s.start || src.end !== s.end)) errs.push(`shot ${s.id} range differs from shots.json (run sync)`);
       if (s.set && !m.sets[s.set]) errs.push(`shot ${s.id} uses unknown set "${s.set}"`);
       for (const [mode, c] of Object.entries(s.clips || {})) if (!existsSync(join(filmDir, c.path))) errs.push(`shot ${s.id} ${mode} clip missing: ${c.path}`);
+      for (const [cid, modes] of Object.entries(s.cut_clips || {})) for (const [mode, c] of Object.entries(modes || {})) if (!existsSync(join(filmDir, c.path))) errs.push(`shot ${s.id} ${cid} ${mode} clip missing: ${c.path}`);
     }
     if (film.fps !== m.fps || film.width !== m.width || film.height !== m.height) errs.push('fps/size differ from shots.json (run sync)');
   } else if (m.shots.length) errs.push('direction/shots.json missing');
@@ -75,6 +77,11 @@ function crossCheck(m) {
   // referenced files must exist (null/empty skipped)
   const need = (where, p) => { if (typeof p === 'string' && p && !existsSync(join(filmDir, p))) errs.push(`${where}: file missing: ${p}`); };
   for (const k of ['draft', 'final']) need(`outputs.${k}`, m.outputs?.[k]);
+  for (const k of ['reels', 'reels_draft']) for (const r of m.outputs?.[k] || []) need(`outputs.${k} part ${r.part}`, r.file);
+  for (const [cid, list] of Object.entries(au.cut_mixes || {})) for (const r of list || []) need(`audio.cut_mixes.${cid} part ${r.part}`, r.file);
+  // every listed cut is produced: the final stage is not done while the reels cut has no (or too few) final parts
+  const reels = (m.cuts || []).find((c) => c.id === 'reels');
+  if (reels && m.stages?.final?.status === 'done' && (m.outputs?.reels || []).length < (reels.parts || 1)) errs.push(`stages.final is done but the reels cut has ${(m.outputs?.reels || []).length} of ${reels.parts || '?'} final part(s) in outputs.reels (run compose --final --cut reels)`);
   for (const [k, p] of Object.entries(m.story || {})) need(`story.${k}`, p);
   for (const [k, p] of Object.entries(m.direction || {})) need(`direction.${k}`, p);
   for (const st of STAGES) for (const p of m.stages?.[st]?.outputs || []) need(`stages.${st}.outputs`, p);
@@ -121,6 +128,7 @@ function status(m) {
   console.log('\nSHOT  SET        RANGE       RENDERER  STATUS    DRAFT     FINAL');
   for (const s of m.shots) console.log(`${pad(s.id, 5)} ${pad(s.set, 10)} ${pad(`${s.start}-${s.end}`, 11)} ${pad(s.renderer, 9)} ${pad(s.status, 9)} ${pad(s.clips?.draft?.status || '-', 9)} ${s.clips?.final?.status || '-'}${s.error ? '  ERR ' + s.error : ''}`);
   console.log('\nOUTPUTS: draft=' + (m.outputs.draft || '-') + '  final=' + (m.outputs.final || '-'));
+  if (m.cuts?.length) console.log('CUTS: ' + m.cuts.map((c) => `${c.id} ${c.aspect}${c.parts ? ` (${c.parts} parts)` : ''}`).join('  ') + ((m.outputs.reels || []).length ? '\nREELS: ' + m.outputs.reels.map((r) => r.file).join('  ') : ''));
   console.log('NEXT: ' + next(m));
 }
 function next(m) {
@@ -128,7 +136,7 @@ function next(m) {
   for (const g of REVIEWS) if (m.reviews[g].status === 'changes_requested') return `address ${g} review changes (${m.reviews[g].note || 'see note'}), then re-request approval`;
   const first = STAGES.find((s) => m.stages[s].status !== 'done');
   if (!first) return 'all stages done';
-  const todo = m.shots.filter((s) => s.clips?.draft?.status !== 'rendered');
+  const todo = m.shots.filter((s) => (!s.cuts || s.cuts.includes('full')) && s.clips?.draft?.status !== 'rendered');
   const hint = todo.length ? `node tools/render.mjs ${t} --draft  (needs: ${todo.map((x) => x.id + ':' + x.status).join(', ')})` : `node tools/compose.mjs ${t} --draft`;
   if (first === 'shots') return hint;
   if (first === 'edit') return `node tools/compose.mjs ${t} --draft`;
@@ -152,7 +160,8 @@ function report(m) {
   for (const s of m.shots) if (s.status !== 'rendered') notDone.push(`shot ${s.id} (${s.status})`);
   for (const k of ['dialogue', 'ambience', 'sfx', 'music']) for (const a of m.audio?.[k] || []) if (!['done', 'ok'].includes(a.status)) notDone.push(`audio.${k} ${a.label ?? a.cue + ': ' + a.line} (${a.status})`);
   return { title: m.title, film: name, stages, gates: Object.fromEntries(REVIEWS.map((g) => [g, { status: m.reviews[g].status, date: m.reviews[g].date }])),
-    outputs: { draft: fileInfo(m.outputs?.draft), final: fileInfo(m.outputs?.final) },
+    outputs: { draft: fileInfo(m.outputs?.draft), final: fileInfo(m.outputs?.final), ...(m.cuts?.length ? { reels: (m.outputs?.reels || []).map((r) => ({ part: r.part, captions: r.captions ?? null, ...fileInfo(r.file) })) } : {}) },
+    ...(m.cuts?.length ? { cuts: m.cuts } : {}),
     failed: { stages: STAGES.filter((s) => m.stages[s].status === 'failed').map((s) => ({ stage: s, note: m.stages[s].note || '' })),
       shots: m.shots.filter((s) => s.status === 'failed' || s.error).map((s) => ({ shot: s.id, status: s.status, error: s.error || null })) },
     overrun: (m.audio?.dialogue || []).filter((d) => d.status === 'overrun').map((d) => ({ shot: d.shot, cue: d.cue, line: d.line })),
@@ -163,6 +172,8 @@ function printReport(r) {
   for (const [s, v] of Object.entries(r.stages)) console.log(`  ${s.padEnd(14)}${v.status.padEnd(12)}${v.note}`);
   console.log('GATES: ' + Object.entries(r.gates).map(([g, v]) => `${g}=${v.status}`).join('  '));
   for (const k of ['draft', 'final']) { const o = r.outputs[k]; console.log(`OUTPUT ${k}: ` + (!o ? '-' : !o.exists ? `${o.path} (missing)` : `${o.path}  duration: ${o.duration ?? 'unknown'}${o.duration != null ? ' s' : ''}  size: ${o.size} bytes`)); }
+  if (r.cuts) console.log('CUTS: ' + r.cuts.map((c) => `${c.id} ${c.aspect}${c.parts ? ` (${c.parts} parts)` : ''}`).join('  '));
+  for (const o of r.outputs.reels || []) console.log(`OUTPUT reels part ${o.part}: ` + (!o.exists ? `${o.path} (missing)` : `${o.path}  duration: ${o.duration ?? 'unknown'}${o.duration != null ? ' s' : ''}  size: ${o.size} bytes${o.captions != null ? `  captions: ${o.captions} line(s)` : ''}`));
   if (r.failed.stages.length || r.failed.shots.length) console.log('FAILED: ' + [...r.failed.stages.map((x) => `stage ${x.stage}: ${x.note}`), ...r.failed.shots.map((x) => `shot ${x.shot}: ${x.error || x.status}`)].join(' | '));
   if (r.overrun.length) console.log('OVERRUN: ' + r.overrun.map((d) => `${d.shot} ${d.cue}: ${d.line}`).join(' | '));
   console.log(`TTS calls: ${r.tts_calls}`);
@@ -180,6 +191,8 @@ try {
     const sf = join(filmDir, 'direction', 'shots.json');
     const m = defaultManifest(filmDir, existsSync(sf) ? JSON.parse(readFileSync(sf, 'utf8')) : {});
     m.format = format;
+    const ci = rest.indexOf('--cuts');
+    if (ci >= 0) { try { m.cuts = cutsFromList(rest[ci + 1] || ''); } catch (e) { console.error(e.message); process.exit(2); } }
     if (existsSync(join(filmDir, 'story.md'))) m.stages.plot.status = 'in_progress';
     syncManifest(filmDir, m); saveManifest(filmDir, m);
     const errs = validate(m);

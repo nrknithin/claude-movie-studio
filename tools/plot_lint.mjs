@@ -7,10 +7,14 @@
 //   2. plot/plot-check.md has one `##` section per category (causality, motivation, knowledge, setups-payoffs, timeline,
 //      world-rules, agency, budget) plus `cold-reader`; each section holds a findings table or says "none found";
 //   3. every finding severity is blocker | warning | note.
+//   4. plot/reel-split.md (story-loops skill; required when the manifest cuts[] has `reels`): parts numbered from 1, every
+//      part has all four steps (stakes, big question, head fake, rehook) and a "~NN s" estimate of 30-60 s. Format: tools/lib/cuts.mjs.
+//      With reels on, plot-check.md also needs its `## Story-loops` section.
 // Prints the blocker/warning/note counts. With --gate, any open blocker (or a missing plot-check.md) is also a failure.
 // Exit: 0 clean, 1 findings, 2 usage error (no story.md, no plot/beat-table.md).
 import fs from 'node:fs';
 import path from 'node:path';
+import { lintReelSplit, parseReelSplit } from './lib/cuts.mjs';
 
 const args = process.argv.slice(2);
 const flags = new Set(args.filter(a => a.startsWith('--')));
@@ -116,16 +120,27 @@ else {
     if (!reported) add('empty-section', 'plot/plot-check.md', `section \`${key}\` lists no findings and does not say "none found"`);
   }
 }
+// 4. reel split (reels cut)
+let reelsOn = false;
+try { reelsOn = (JSON.parse(read(path.join(dir, 'production-manifest.json'))).cuts || []).some((c) => c.id === 'reels'); } catch { /* no manifest yet */ }
+const rsFile = path.join(dir, 'plot', 'reel-split.md');
+let reelParts = null;
+if (fs.existsSync(rsFile)) {
+  reelParts = parseReelSplit(read(rsFile));
+  for (const f of lintReelSplit(reelParts)) add('reel-split', 'plot/reel-split.md', f.message);
+} else if (reelsOn) add('reel-split', 'plot/reel-split.md', 'the reels cut is on but plot/reel-split.md is missing (story-loops skill: "Splitting a story into reels")');
+if (reelsOn && !pcMissing && !/^##\s+.*story.?loops/im.test(read(pcFile))) add('missing-section', 'plot/plot-check.md', 'no `## Story-loops` section (the reels cut is on)');
 if (flags.has('--gate')) {
   if (pcMissing) add('gate', 'plot/plot-check.md', 'plot-check.md is missing; run plot-doctor before the gate');
   if (counts.blocker > 0) add('gate', 'plot/plot-check.md', `${counts.blocker} open blocker(s)`);
 }
 
-if (flags.has('--json')) console.log(JSON.stringify({ project: dir, counts, findings }, null, 2));
+if (flags.has('--json')) console.log(JSON.stringify({ project: dir, counts, reel_parts: reelParts ? reelParts.map((p) => ({ part: p.part, estimate_s: p.estimate_s, steps: p.steps })) : null, findings }, null, 2));
 else {
   console.log(`Project: ${dir}`);
   if (pcMissing) console.log('plot-check.md: not found (only registry coverage checked)');
   console.log(`blocker: ${counts.blocker}\nwarning: ${counts.warning}\nnote: ${counts.note}`);
+  if (reelParts) console.log(`reel split: ${reelParts.length} part(s)${reelParts.map((p) => ` | part ${p.part} ~${p.estimate_s ?? '?'} s`).join('')}`);
   console.log(findings.length ? `\n${findings.length} finding(s):` : '\nNo findings.');
   for (const f of findings) console.log(`  [${f.type}] ${f.where} ${f.message}`);
 }

@@ -139,6 +139,8 @@ All tools are zero-dependency Node ESM scripts in `tools/` (run from the repo ro
 | `freesound.mjs` | `search "<query>" [--max-dur S] [--min-dur S] [--n 10] [--json]`, `fetch <id> --film <film> [...]`, `import <path> --film <film> --source ... --licence ... --author ...`, `oauth [--code <code>\|--refresh]` | 0 ok, 1 failure or licence rejected, 2 usage or missing credentials |
 | `mix.mjs` | `node tools/mix.mjs <film> [--lufs -14] [--tp -1]` builds `audio/mix.wav`, ducks ambience and music under dialogue, loudnorm two-pass | 0 ok, 1 failure, 2 usage |
 | `compose.mjs` | `node tools/compose.mjs <film> --draft\|--final [--compositor ffmpeg] [--allow-mock]` (`--final` refuses mock dialogue without `--allow-mock`) joins clips, titles, transitions, audio and end credits | 0 ok, 1 failure, 2 usage, 3 compositor not installed (hyperframes) |
+| `cut_plan.mjs` | `node tools/cut_plan.mjs <film> [--json]` with `/film --cuts full,reels`: writes `direction/cuts.json` (full film 16:9 and 9:16 reel parts of 30-60 s with their shots, in/out points and the re-aimed camera rule per shot) from `plot/reel-split.md` and `shots.json`; then `render.mjs`, `mix.mjs` and `compose.mjs` take `--cut reels` (`out/reels/<film>-part-NN.mp4`, captions burned in) | 0 written, 1 findings, 2 usage |
+| `beats.mjs` | `node tools/beats.mjs <film> [--python <exe>]` optional music beat markers (`audio/beats.json`, Python with librosa) for beat-synced reel cuts | 0 written, 1 failure, 2 usage, 3 librosa not available |
 | `workflow_check.mjs` | `node tools/workflow_check.mjs [--contract <file>] [--json]` checks the stage I/O contract `tools/workflow.json`: every input has a producer, every output a reader or deliverable mark, the studio skill and the contract name the same skills and tools, no orphan tools | 0 clean, 1 findings, 2 usage |
 | `e2e.mjs` | `npm run e2e` (`node tools/e2e.mjs [--keep] [--json]`) runs all 8 stages offline on the fixture `tools/fixtures/e2e` in `films/_e2e-run`, with an interrupted and resumed render, mock voices and `FREESOUND_MOCK=1` | 0 pass, 1 fail (run folder kept) |
 | `tts_mock.mjs` | `node tools/tts_mock.mjs <film>` test stand-in for Gemini TTS: tone WAVs per line, marked `mock: true` | 0 ok, 1 failure, 2 usage |
@@ -201,7 +203,7 @@ Developed on Windows 11. The repo path `D:/claude-movie-studio` is hard-coded in
 ## Usage
 
 ```text
-/film "<idea>" [--auto] [--format short|micro|feature|tv-episode|tv-pilot]
+/film "<idea>" [--auto] [--format short|micro|feature|tv-episode|tv-pilot] [--cuts full,reels]
 /film --resume <title>
 /film --from <stage> <title>     # plot|screenplay|preproduction|shots|voices|sound|edit|final
 ```

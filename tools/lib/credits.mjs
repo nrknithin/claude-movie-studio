@@ -12,15 +12,17 @@ export function loadSidecars(filmDir) {
 const base = (p) => String(p || '').split('\\').join('/').split('/').pop().replace(/\.[^.]+$/, '');
 
 // Every used sound/music item (it has a file) is credited (user decision 2026-12-08), whatever its licence.
-const usedItems = (m) => [['ambience', m.audio?.ambience], ['sfx', m.audio?.sfx], ['music', m.audio?.music]]
-  .flatMap(([kind, list]) => (list || []).filter((it) => it.file).map((it) => ({ kind, it })));
-export const soundUsed = (m) => usedItems(m).length > 0;
+// An item may carry "cuts": ["reels"] (used by those cuts only; no `cuts` = every cut): `cut` picks whose credits these are.
+export const inAudioCut = (it, cut = 'full') => !Array.isArray(it?.cuts) || it.cuts.includes(cut);
+const usedItems = (m, cut = 'full') => [['ambience', m.audio?.ambience], ['sfx', m.audio?.sfx], ['music', m.audio?.music]]
+  .flatMap(([kind, list]) => (list || []).filter((it) => it.file && inAudioCut(it, cut)).map((it) => ({ kind, it })));
+export const soundUsed = (m, cut = 'full') => usedItems(m, cut).length > 0;
 
 // Throws when credits are switched off although a sound/music item is used.
-export function creditsEnabled(m, filmDir) {
+export function creditsEnabled(m, filmDir, cut = 'full') {
   const ec = m.timeline?.end_credits;
-  if (ec?.enabled === false && soundUsed(m)) throw new Error(`end credits are required while sound or music is used (${usedItems(m).length} item(s)); remove timeline.end_credits.enabled=false`);
-  if (soundUsed(m)) return true;
+  if (ec?.enabled === false && soundUsed(m, cut)) throw new Error(`end credits are required while sound or music is used (${usedItems(m, cut).length} item(s)); remove timeline.end_credits.enabled=false`);
+  if (soundUsed(m, cut)) return true;
   if (ec?.enabled === false) return false;
   if (ec?.enabled === true) return true;
   return !!(m.credits || loadSidecars(filmDir).length);
@@ -28,9 +30,9 @@ export function creditsEnabled(m, filmDir) {
 
 // -> { lines[], text, dur } ; dur = end_credits.dur || max(5, lines * 0.6)
 // Throws "missing credit: <kind> <label> (<file>)" for every used item without credit text on the entry or its sidecar.
-export function buildCredits(m, filmDir) {
+export function buildCredits(m, filmDir, cut = 'full') {
   const sidecars = loadSidecars(filmDir), bySlug = new Map(sidecars.map((s) => [s.slug, s]));
-  const missing = usedItems(m).filter(({ it }) => !String(it.credit || bySlug.get(base(it.file))?.credit || '').trim())
+  const missing = usedItems(m, cut).filter(({ it }) => !String(it.credit || bySlug.get(base(it.file))?.credit || '').trim())
     .map(({ kind, it }) => `missing credit: ${kind} "${it.label ?? base(it.file)}" (${it.file})`);
   if (missing.length) throw new Error(missing.join('; ') + ' (add credit text to the manifest entry or its audio/library/<slug>.json sidecar)');
   const L = [];
@@ -48,7 +50,7 @@ export function buildCredits(m, filmDir) {
   const section = (title, items) => {
     const lines = [];
     for (const it of items || []) {
-      if (!it.file) continue;
+      if (!it.file || !inAudioCut(it, cut)) continue;
       const sc = bySlug.get(base(it.file));
       const c = it.credit || sc?.credit;
       if (c && !lines.includes(c)) lines.push(c);

@@ -67,6 +67,23 @@ Screenplay in, direction out. Method and vocabulary come from the vendored cinec
 ```
 Shot ids: `S01`, `S02` ... (letters/digits/underscore only; the id becomes the Blender camera name). Top level adds optional `look_params` (see `references/shots-schema.md`). Keep cinecode's `location` as the human place name.
 
+## Cuts (only with `/film --cuts full,reels`)
+The reels cut renders the same shots again at 9:16 from the same set glbs. The camera keeps its position, its keyed path and its vertical field of view (so the horizontal field narrows to the tall frame), and the aim yaws just enough to keep the shot's subject in the centre third. Optional per-shot fields (none of `cuts`, `subject`, `loop` changes a shot's `inputs_hash`, so tagging a finished film re-renders nothing):
+```
+"cuts":        ["full","reels"]       // which cuts use the shot; default ["full"]; a reel-only shot is ["reels"]
+"subject":     "CHR_MARA"             // glb node the 9:16 camera keeps in the centre third (default CHR_<first character>)
+"loop":        {"head_fake": 624, "rehook": 792}   // global frames of the story-loop marks (story-loops timing rules)
+"camera_from": "S03"                  // reel-only shots: reuse that shot's camera (same set), stretched over this shot,
+                                      // so no set glb is re-exported for a reel-only shot
+"cuts":        {"full": {}, "reels": {"camera": {"mode": "dolly_back", "distance": 1.2}}}   // object form with a camera override:
+                                      // "offset" {yaw_deg}, "dolly_back" {distance in m, then re-aim}, "none"; default "reaim"
+```
+Rules: reel-only shots (cold open, stakes reminder, rehook) come after the last full-cut shot, contiguous in frames, and `duration_frames` covers them; they carry the screenplay lines marked `[[reel: part N]]` (`dialogue_coverage.mjs` checks full-cut lines against full-cut shots and reel lines against reel-only shots). Then:
+1. Add a `Shots:` line to every part of `plot/reel-split.md`: `- Shots: S01, S02, R01[24:672]` (`[in:out]` = frames inside the shot; `S01-S03` = a range). Each part must come to 30-60 s.
+2. `node tools/cut_plan.mjs films/<title>` writes `direction/cuts.json` (per cut: aspect, size, shots with in/out; for reels the parts, the reel-only shots and the camera rule per shot). Exit 1 lists what to fix; nothing is written.
+3. `validate_shots_ext.mjs` then checks each part's short-format timing as warnings that name the part: first character on screen by 3 s, a new beat (cut, dialogue line, `reads[]` entry, loop mark) at least every 10 s, head fake marked at least 5 s before the end, rehook marked in the last 2 s. A rule broken on purpose needs a `stages.shots.note` line `part 2: <warning> kept because ...`.
+4. The director gate shows `direction/cuts.json` with the shot table.
+
 ## sets.json
 One entry per unique scene `set` (manifest `scenes[]`), in order of first appearance. One screenplay location = one set slug (kebab-case), shared by every scene at that location; no entry that no scene uses.
 ```
