@@ -268,6 +268,7 @@
   "support_tools": {
     "tools/glb_inspect.mjs": "debugging set exports (blender-build skill)",
     "tools/env_keys_check.mjs": "repo hygiene: .env key names vs .env.example",
-    "tools/workflow_check.mjs": "this contract"
+    "tools/workflow_check.mjs": "this contract",
+    "tools/dashboard.mjs": "project dashboard (all films, read-only): run by the studio at the end of every run; checked by e2e"
   }
 }

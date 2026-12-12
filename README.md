@@ -142,6 +142,7 @@ All tools are zero-dependency Node ESM scripts in `tools/` (run from the repo ro
 | `workflow_check.mjs` | `node tools/workflow_check.mjs [--contract <file>] [--json]` checks the stage I/O contract `tools/workflow.json`: every input has a producer, every output a reader or deliverable mark, the studio skill and the contract name the same skills and tools, no orphan tools | 0 clean, 1 findings, 2 usage |
 | `e2e.mjs` | `npm run e2e` (`node tools/e2e.mjs [--keep] [--json]`) runs all 8 stages offline on the fixture `tools/fixtures/e2e` in `films/_e2e-run`, with an interrupted and resumed render, mock voices and `FREESOUND_MOCK=1` | 0 pass, 1 fail (run folder kept) |
 | `tts_mock.mjs` | `node tools/tts_mock.mjs <film>` test stand-in for Gemini TTS: tone WAVs per line, marked `mock: true` | 0 ok, 1 failure, 2 usage |
+| `dashboard.mjs` | `npm run dashboard` (`node tools/dashboard.mjs [--films <dir>] [--out <file>] [--only a,b] [--json]`) writes `films/dashboard.html`: a table of every film project, and per project its pipeline and gates, story and registries, the screenplay in screenplay layout, scenes/sets/shots, generated assets with video and audio players, sound licences, results and every file in readable form | 0 written, 1 no projects, 2 usage |
 | `env_keys_check.mjs` | `node tools/env_keys_check.mjs [--env <file>] [--example <file>]` key names in `.env` missing from `.env.example` (names only) | 0 ok, 1 missing keys, 2 file error |
 
 `<film>` is `films/<title>`. Shared code is in `tools/lib/` and `tools/data/`; the manifest schema is `tools/manifest.schema.json`.
@@ -216,6 +217,24 @@ node tools/render.mjs films/<title> --draft
 node tools/compose.mjs films/<title> --draft
 node tools/manifest.mjs report films/<title>
 ```
+
+### Project dashboard
+
+```bash
+npm run dashboard        # writes films/dashboard.html, then open it in a browser
+```
+
+One page for all projects in `films/`. The top table shows each project's pipeline progress, next step, review gates, shot/voice/sound counts and the final film. Click a project to open its details, in tabs:
+
+- **Overview**: stage cards with notes, gates, and the draft and final film players.
+- **Story**: `story.md`, character and location cards, beat table, plot check, story-loop check.
+- **Screenplay**: the screenplay in screenplay layout (title page, numbered scenes, centred dialogue), breakdown, continuity reports.
+- **Direction**: director card, scenes, sets and shots (time, camera, what we see, dialogue).
+- **Assets**: set models, shot clips, cast voices, dialogue lines with players, sound cues with licence and credit, the mix.
+- **Results**: problems, stage notes, render results, edit timeline, end credits, the raw manifest.
+- **Files**: every file grouped by folder; text files open formatted, media files play.
+
+The studio refreshes it at the end of every `/film` run. It only reads the film folders.
 
 ### Story loops for shorts and reels
 

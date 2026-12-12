@@ -6,7 +6,7 @@
 //   reader       every `writes` path is read by the same or a later stage, or is listed in that stage's `deliverable`
 //   deliverable  every `deliverable` path is written by its stage
 //   skills       the skills named in bold in .claude/skills/studio/SKILL.md equal the contract's stage skills; each has a SKILL.md
-//   tools        the tools/ and vendor/ scripts named in the studio SKILL.md equal the contract's stage tools; each file exists
+//   tools        the tools/ and vendor/ scripts named in the studio SKILL.md are stage tools or support tools; every stage tool is named there and exists
 //   orphans      every tools/*.mjs file is a stage tool, the e2e runner, an e2e stand-in or a listed support tool
 // A path with `when` (e.g. cuts:reels) is checked like any other: an optional output still needs a reader or a deliverable mark.
 // Exit: 0 clean, 1 findings (each printed), 2 usage or unreadable contract.
@@ -52,7 +52,7 @@ for (const n of cSkills) {
 }
 const namedTools = new Set([...studio.matchAll(/((?:tools|vendor)\/[A-Za-z0-9_/.-]+\.(?:mjs|py))/g)].map((m) => m[1]));
 const cTools = new Set(stages.flatMap((s) => s.tools || []));
-for (const t of namedTools) if (!cTools.has(t)) add('tools', 'studio SKILL.md', `tool "${t}" is run by the studio but is in no stage of the contract`);
+for (const t of namedTools) if (!cTools.has(t) && !(c.support_tools || {})[t]) add('tools', 'studio SKILL.md', `tool "${t}" is run by the studio but is in no stage of the contract`);
 for (const t of cTools) {
   if (!namedTools.has(t)) add('tools', 'contract', `tool "${t}" is in the contract but the studio SKILL.md never runs it`);
   if (!existsSync(join(ROOT, t))) add('tools', 'contract', `tool "${t}" does not exist`);
