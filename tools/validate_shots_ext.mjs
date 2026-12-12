@@ -8,14 +8,19 @@
 // Per shot:   scene {number, slugline}, set (slug), camera_object "CAM_<id>", characters[], props[],
 //             dialogue[{cue, line, start, end}]  (start/end = global frames inside the shot; any other key is an error:
 //             delivery direction lives in the manifest audio.dialogue, not in shots.json)
+//             optional camera.position/target [x,y,z] (+ lens_mm, ease, keys[{frame, position, target, lens_mm}] at absolute
+//             film frames inside the shot): the camera the player builds when the set glb has no CAM_<id> node
 // Cross-check (if sets.json sits next to shots.json or --sets is given): every shot's set exists in sets.json with
 //             location, description, time_of_day, lighting, props, characters, shots; sets.json[set].shots lists exactly
-//             the shots that use it; a sets.json entry no shot uses is an error.
+//             the shots that use it; a sets.json entry no shot uses is an error. builder, lights[] and animations[] are
+//             checked (tools/lib/sets_lib.mjs); every shot of a builder=sculta set needs camera.position and camera.target
+//             (a Sculta glb carries no cameras).
 // --manifest: a warning that names a shot id becomes an error unless stages.shots.note has a line "<id>: <warning> kept because ..."
 //             (the reason a kept warning was accepted).
 // Exit 1 on errors; warnings do not fail (except unexplained ones under --manifest).
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
+import { builderOf, hasPlanCamera, planCameraFindings, setExtrasFindings } from './lib/sets_lib.mjs';
 
 const argv = process.argv.slice(2);
 const file = argv.find((a, i) => !a.startsWith('--') && !['--sets', '--manifest'].includes(argv[i - 1]));
@@ -53,6 +58,7 @@ for (const s of shots) {
   if (typeof s.set !== 'string' || !SLUG.test(s.set)) err(`${id}: 'set' must be a lowercase slug (the .glb name): ${JSON.stringify(s.set)}`);
   else { if (!bySet.has(s.set)) bySet.set(s.set, []); bySet.get(s.set).push(id); }
   if (s.camera_object !== `CAM_${id}`) err(`${id}: 'camera_object' must be "CAM_${id}", got ${JSON.stringify(s.camera_object)}`);
+  for (const msg of planCameraFindings(s)) err(msg);
   if (!strList(s.characters ?? [])) err(`${id}: 'characters' must be a list of names`);
   else if (s.characters === undefined) err(`${id}: missing 'characters' (use [] for none)`);
   if (!strList(s.props ?? [])) err(`${id}: 'props' must be a list of names`);
@@ -90,6 +96,9 @@ if (existsSync(setsFile)) {
       for (const k of ['location', 'description', 'time_of_day', 'lighting', 'props', 'characters', 'shots']) if (!(k in e)) err(`sets.json "${name}": missing '${k}'`);
       const a = [...(e.shots ?? [])].sort().join(','), b = [...ids].sort().join(',');
       if (a !== b) err(`sets.json "${name}".shots (${a}) differs from the shots that use it (${b})`);
+      for (const msg of setExtrasFindings(name, e)) err(msg);
+      if (builderOf(e) === 'sculta') for (const sh of shots.filter((x) => x.set === name && !hasPlanCamera(x)))
+        err(`${sh.id}: set "${name}" is built by sculta (no cameras in its glb), so the shot needs camera.position and camera.target`);
     }
     for (const name of Object.keys(table)) if (!bySet.has(name)) err(`sets.json lists "${name}" but no shot uses it (remove unused sets)`);
   }

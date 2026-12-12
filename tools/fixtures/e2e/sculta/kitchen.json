@@ -1,0 +1,20 @@
+{
+  "set": "kitchen",
+  "sculta": "0.4.6",
+  "script_sha256": "e7023e01c79f239a62aaadef8537aa3fc7c50f6923f7a6cf08a0d76eaaffb886",
+  "glb_sha256": "55b975c1e52604a18644b576f04443a0fb794f7e1075ecdca6f8174427c94fcd",
+  "ms": 222,
+  "nodes": [
+    "CHR_MARA",
+    "CHR_ODD",
+    "FLOOR",
+    "LAMP_SHADE",
+    "PROP_DOOR",
+    "PROP_KETTLE",
+    "PROP_TABLE",
+    "WALL_BACK",
+    "WALL_LEFT",
+    "WALL_RIGHT",
+    "WINDOW_GLASS"
+  ]
+}

@@ -7,6 +7,12 @@
 // validate_shots.py + validate_shots_ext + dialogue_coverage + scene_continuity, make_fixture_glb (stands in for
 // blender-build), render.mjs (draft, interrupted once and resumed, then final), tts_mock (stands in for Gemini TTS) +
 // voice_post, sound_plan + freesound fetch (FREESOUND_MOCK) + mix, compose --draft and --final --allow-mock.
+// Sets: a set that names `builder: "sculta"` in sets.json (the fixture's kitchen) is built by tools/sculta_build.mjs: live when
+// env SCULTA_CLI points at an installed Sculta CLI (the glb must then equal the recorded one for the same Sculta version),
+// else from the recorded build in tools/fixtures/e2e/sculta/. Its shots have no camera in the glb: the run checks that the
+// final render logs `camera: shots.json` for them and `camera: glb` for the fixture-built set (whose shot also carries a
+// shots.json camera: the glb camera must win), and that preproduction_check
+// refuses a sculta set when the memory file has no `sculta-spike: PASS`.
 // Gates are recorded `approved` with note `e2e`, the way --auto records them; the plot gate only after plot_lint --gate passes.
 // Passes when: every step exits as expected, the resumed render skipped the shot finished before the interrupt, manifest
 // validate exits 0, all eight stages are done, and out/<id>-final.mp4 exists with the draft's duration (±0.25 s).
@@ -91,6 +97,8 @@ async function main() {
   stageFiles('preproduction');
   set('preproduction', [['direction.director_card', 'direction/director-card.md'], ['width', '640'], ['height', '360']]);
   node('preproduction', 'preproduction_check', 'tools/preproduction_check.mjs', [FILM]);
+  const refused = node('preproduction', 'check refuses sculta (no spike)', 'tools/preproduction_check.mjs', [FILM, '--memory', join(ROOT, 'package.json')], { expect: 1 });
+  if (!/\[builder\] sets\.json "kitchen": builder sculta is not enabled/.test(refused)) fail('preproduction/sculta-gate', 'the refusal does not name the set');
   set('preproduction', [['stages.preproduction.status', 'done']]);
 
   // 4 shots
@@ -102,8 +110,18 @@ async function main() {
   node('shots', 'manifest sync', 'tools/manifest.mjs', ['sync', FILM]);
   node('shots', 'scene_continuity', 'tools/scene_continuity.mjs', [FILM]);
   set('shots', [['reviews.director.status', 'approved'], ['reviews.director.note', 'e2e']]);
-  for (const s of Object.keys(JSON.parse(readFileSync(join(DIR, 'direction', 'sets.json'), 'utf8')).sets))
+  const setTable = JSON.parse(readFileSync(join(DIR, 'direction', 'sets.json'), 'utf8')).sets;
+  const scultaSets = Object.keys(setTable).filter((s) => setTable[s].builder === 'sculta');
+  for (const s of Object.keys(setTable).filter((s) => !scultaSets.includes(s)))
     node('shots', `set glb ${s} (fixture builder)`, 'tools/fixtures/make_fixture_glb.mjs', [join(FILM, 'direction', 'shots.json'), s, join(FILM, 'export', `${s}.glb`), '--animate', 'abs']);
+  const live = !!env.SCULTA_CLI?.trim() && existsSync(env.SCULTA_CLI.trim());
+  if (scultaSets.length) {
+    const built = JSON.parse(node('shots', `set glb ${scultaSets.join(',')} (sculta, ${live ? 'live' : 'recorded'})`, 'tools/sculta_build.mjs', [FILM, '--json', ...(live ? [] : ['--recorded', join(FIX, 'sculta')])], { quiet: true }));
+    for (const b of built.sets) {
+      const rec = JSON.parse(readFileSync(join(FIX, 'sculta', `${b.set}.json`), 'utf8'));
+      if (live && b.sculta === rec.sculta && b.glb_sha256 !== rec.glb_sha256) fail('shots/sculta', `${b.set}: live Sculta ${b.sculta} build differs from the recorded one (re-record: node tools/sculta_build.mjs <film> --record tools/fixtures/e2e/sculta)`);
+    }
+  }
   node('shots', 'scene_continuity (with glbs)', 'tools/scene_continuity.mjs', [FILM]);
   const finished = await interruptedRender();
   const resumed = node('shots', 'render --draft (resume)', 'tools/render.mjs', [FILM, '--draft', '--workers', '1']);
@@ -139,7 +157,14 @@ async function main() {
   node('edit', 'compose --final refused (mock)', 'tools/compose.mjs', [FILM, '--final'], { expect: 1 });
 
   // 8 final
-  node('final', 'render --final', 'tools/render.mjs', [FILM, '--final', '--workers', '2']);
+  const finalLog = node('final', 'render --final', 'tools/render.mjs', [FILM, '--final', '--workers', '2']);
+  const allShots = JSON.parse(readFileSync(join(DIR, 'direction', 'shots.json'), 'utf8')).shots;
+  for (const sh of allShots) {
+    const want = scultaSets.includes(sh.set) ? 'shots.json' : 'glb';
+    if (!finalLog.includes(`[${sh.id}] camera: ${want}`)) fail('final/camera-source', `${sh.id} (set ${sh.set}): the render log lacks "camera: ${want}"`);
+  }
+  console.log(`ok   ${'final'.padEnd(13)} ${'camera sources'.padEnd(34)} ${allShots.map((sh) => `${sh.id}:${scultaSets.includes(sh.set) ? 'shots.json' : 'glb'}`).join(' ')}`);
+  log.push({ stage: 'final', step: 'camera sources', ok: true, sculta_sets: scultaSets, sculta_build: live ? 'live' : 'recorded' });
   node('final', 'compose --final --allow-mock', 'tools/compose.mjs', [FILM, '--final', '--allow-mock']);
 
   // checks

@@ -119,6 +119,7 @@
         "tools/validate_shots_ext.mjs",
         "tools/dialogue_coverage.mjs",
         "tools/scene_continuity.mjs",
+        "tools/sculta_build.mjs",
         "tools/render.mjs"
       ],
       "reads": [
@@ -126,6 +127,7 @@
         "direction/director-card.md",
         "direction/sets.json",
         "direction/shots.json",
+        "direction/sets/*.sculta",
         "manifest:scenes",
         "manifest:sets",
         "export/*.glb",
@@ -134,6 +136,10 @@
       "writes": [
         "direction/shots.json",
         "direction/sets.json",
+        {
+          "path": "direction/sets/*.sculta",
+          "when": "builder:sculta"
+        },
         "export/*.glb",
         "manifest:shots",
         "manifest:reviews.director",
@@ -262,7 +268,7 @@
     "fixture": "tools/fixtures/e2e",
     "stand_ins": {
       "tools/tts_mock.mjs": "voices (Gemini TTS)",
-      "tools/fixtures/make_fixture_glb.mjs": "shots (blender-build)"
+      "tools/fixtures/make_fixture_glb.mjs": "shots (blender-build); sets with builder sculta are built by the stage tool tools/sculta_build.mjs (live with SCULTA_CLI, else the recorded build in tools/fixtures/e2e/sculta)"
     }
   },
   "support_tools": {

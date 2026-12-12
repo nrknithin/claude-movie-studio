@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // preproduction_check.mjs - the preproduction stage gate. Zero deps.
-// Usage: node tools/preproduction_check.mjs films/<title> [--json]
+// Usage: node tools/preproduction_check.mjs films/<title> [--json] [--memory <MEMORY.md>]
 // Checks (one finding per violation):
 //   scenes     manifest scenes[] count, numbering (1..N) and sluglines equal the screenplay's
 //   sets       every scene has a kebab-case set; one set per screenplay location (scenes sharing a location share the set)
@@ -11,17 +11,22 @@
 //              "| Format | <fps> fps, <W>x<H> ..." matches manifest fps/width/height
 //   sets.json  every scene set is in direction/sets.json and in manifest sets; no unused sets.json entry; every entry has
 //              location, description, time_of_day, lighting, props, characters (shots is added in the shots stage)
+//   builder    optional per set: builder blender|sculta (default blender), lights[], animations[] (shapes: tools/lib/sets_lib.mjs);
+//              a set with builder sculta is refused while MEMORY.md (or --memory <file>) has no `sculta-spike: PASS`
 // Preproduction is marked done only after this exits 0.
 // Exit: 0 clean, 1 findings, 2 usage (no film dir, no manifest, no assembled screenplay).
 import { existsSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { loadManifest, manifestPath } from './lib/manifest_lib.mjs';
 import { hasName, readBreakdown, readScenes, screenplayFile, parseSlugline } from './lib/screenplay.mjs';
+import { MEMORY_FILE, builderOf, scultaSpikePassed, setExtrasFindings } from './lib/sets_lib.mjs';
 
 const args = process.argv.slice(2);
 const json = args.includes('--json');
-const pos = args.filter((a) => !a.startsWith('--'));
-if (pos.length !== 1 || args.some((a) => a.startsWith('--') && a !== '--json')) { console.error('Usage: node tools/preproduction_check.mjs films/<title> [--json]'); process.exit(2); }
+const mi = args.indexOf('--memory');
+const memoryFile = mi >= 0 ? resolve(args[mi + 1] || '') : MEMORY_FILE;
+const pos = args.filter((a, i) => !a.startsWith('--') && args[i - 1] !== '--memory');
+if (pos.length !== 1 || (mi >= 0 && !args[mi + 1]) || args.some((a) => a.startsWith('--') && !['--json', '--memory'].includes(a))) { console.error('Usage: node tools/preproduction_check.mjs films/<title> [--json] [--memory <MEMORY.md>]'); process.exit(2); }
 const filmDir = resolve(pos[0]);
 if (!existsSync(manifestPath(filmDir))) { console.error(`No manifest in ${filmDir} (run node tools/manifest.mjs init ${pos[0]})`); process.exit(2); }
 const spFile = screenplayFile(filmDir);
@@ -104,6 +109,8 @@ for (const slug of used) {
 if (table) for (const [slug, e] of Object.entries(table)) {
   if (!used.has(slug)) add('sets.json', `set "${slug}" in sets.json is used by no scene (remove it)`);
   for (const k of ['location', 'description', 'time_of_day', 'lighting', 'props', 'characters']) if (!(k in (e || {})) || e[k] === '' || e[k] == null) add('sets.json', `sets.json "${slug}": missing '${k}'`);
+  for (const msg of setExtrasFindings(slug, e)) add('builder', msg);
+  if (builderOf(e) === 'sculta' && !scultaSpikePassed(memoryFile)) add('builder', `sets.json "${slug}": builder sculta is not enabled (no "sculta-spike: PASS" line in ${mi >= 0 ? args[mi + 1] : 'MEMORY.md'})`);
 }
 
 if (json) console.log(JSON.stringify({ film: pos[0], ok: !findings.length, findings }, null, 2));

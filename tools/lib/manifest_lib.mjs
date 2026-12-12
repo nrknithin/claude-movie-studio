@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, statSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { setRig } from './sets_lib.mjs';
 
 export const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
 export const MODES = ['draft', 'final'];
@@ -57,7 +58,8 @@ export function touchStage(m, name, patch) {
 // RECIPE (three renderer)
 //   inputs_hash = H({ shot: shots.json shot WITHOUT 'status' and WITHOUT 'dialogue',
 //                     glb: hash of its set's export/<set>.glb (or 'none'),
-//                     look, look_params, seed (film level), fps, width, height, player: playerVersion() })
+//                     look, look_params, seed (film level), fps, width, height, player: playerVersion(),
+//                     rig: the set's sets.json { lights, animations } (key present only when the set lists any) })
 //   Dialogue text/timing/direction only matter for the debug burn-in, so they are NOT in inputs_hash: running the voices stage
 //   (or editing a line) never stales a normal clip. 'status' is workflow state, not render input.
 //   clip hash   = H({ i: inputs_hash, mode, size: pixel size of the mode, variant, dlg })
@@ -66,10 +68,10 @@ export function touchStage(m, name, patch) {
 //     dlg       = dialogueHash(shot) when variant includes 'debug' (the burn-in shows the line), else null.
 // Blender hero shots: inputs_hash = H({hero: signature of the complete render/hero/<shot>/ frame set (null if incomplete), shot: [start,end]});
 //   clip hash = the same clipHash rule with variant ''.
-export function shotInputsHash(shot, film, glbHash, pv) {
+export function shotInputsHash(shot, film, glbHash, pv, rig = null) {
   const { status, dialogue, ...shotJson } = shot;
   return hashOf({ shot: shotJson, glb: glbHash || 'none', look: film.look || null, look_params: film.look_params || null,
-    seed: film.seed ?? null, fps: film.fps, w: film.width, h: film.height, player: pv });
+    seed: film.seed ?? null, fps: film.fps, w: film.width, h: film.height, player: pv, ...(rig ? { rig } : {}) });
 }
 export const dialogueHash = (shot) => hashOf((shot.dialogue || []).map((d) => [d.cue, d.line, d.start, d.end]));
 export const variantOf = ({ debug, fallback } = {}) => [debug && 'debug', fallback && 'fallback'].filter(Boolean).join('+');
@@ -206,7 +208,7 @@ export function syncManifest(filmDir, m) {
     const renderer = old.renderer && old.renderer !== (old.renderer_scene ?? 'three') ? old.renderer : sceneR;
     const hero = renderer === 'blender' ? heroInfo(filmDir, sh.id, sh.start, sh.end) : null;
     const inputs = renderer === 'blender' ? hashOf({ hero: hero?.sig || null, shot: [sh.start, sh.end] })
-      : shotInputsHash(sh, film, sets[sh.set]?.hash, pv);
+      : shotInputsHash(sh, film, sets[sh.set]?.hash, pv, setRig(setsJson[sh.set]));
     const rec = { id: sh.id, scene: sh.scene?.number ?? null, slugline: sh.scene?.slugline ?? '', set: sh.set ?? null,
       start: sh.start, end: sh.end, renderer, renderer_scene: sceneR, status: 'planned', inputs_hash: inputs, dialogue_hash: dialogueHash(sh), clips: {}, error: old.error ?? null };
     let anyOk = false, anyStale = false;
