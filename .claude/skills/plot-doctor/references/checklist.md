@@ -61,3 +61,6 @@ Table: setup beat | object/fact | payoff beat | status.
 
 ## 12. Cold-reader merge
 - Every confusion raised by the blind reader maps to a finding or a justified "intended mystery".
+
+## 13. Story loops
+- Run the `story-loops` skill: stakes (character, at risk, clock), big question, head fake (A → B), rehook, and the cascade of open questions. File its findings under a `## Story-loops` section (warning/note only; plot_lint ignores this extra section). For reels or a story split into 30-60 s parts, it also writes `plot/reel-split.md`.

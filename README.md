@@ -13,7 +13,7 @@ You type `/film "<idea>"`. The `studio` skill walks eight stages in order and re
 
 What is in the box:
 
-- 38 project skills (the studio, 24 story-craft skills, 6 production skills, 7 OpenSpec skills) and one slash command, `/film`.
+- 39 project skills (the studio, 24 story-craft skills, 7 production skills, 7 OpenSpec skills) and one slash command, `/film`.
 - 12 Node tools in `tools/` (manifest, validation, render, compose, mix, Freesound).
 - Vendored subsets of two MIT projects: cinecode (direction, headless capture) and escapement (Blender scene builders).
 - A project-scoped MCP server for Gemini text-to-speech.
@@ -89,6 +89,7 @@ All skills live in `.claude/skills/<name>/SKILL.md` and are project-scoped.
 | `render-three` | Renders shots to MP4 from `shots.json` and the glb files with the three.js player and headless Chrome capture; draft and final modes |
 | `voices` | Casts Gemini TTS voices per character, generates, normalises and times every dialogue line, records them in the manifest |
 | `sound` | Plans, sources, licence-checks and mixes ambience, SFX and music; feeds the end credits |
+| `story-loops` | Checks that a story keeps people watching: stakes, big question, head fake, rehook, and loops that cascade. Splits a long story into 30-60 s reels that each carry all four steps |
 
 ### Story pack (24 skills, the repo owner's own work, with a Story CLI)
 
@@ -163,7 +164,7 @@ All tools are zero-dependency Node ESM scripts in `tools/` (run from the repo ro
 ```text
 .claude/
   commands/film.md     /film entry point
-  skills/              38 project skills
+  skills/              39 project skills
   settings.json        telemetry off for OpenSpec
 .github/               issue and pull request templates
 films/<title>/         one folder per film (story, screenplay, direction, audio, out)
@@ -213,6 +214,28 @@ node tools/compose.mjs films/<title> --draft
 node tools/manifest.mjs report films/<title>
 ```
 
+### Story loops for shorts and reels
+
+The `story-loops` skill checks the four steps that keep a viewer watching:
+
+1. **Stakes**: a character to root for, something at risk, and a clock.
+2. **Big question**: one question the viewer wants answered.
+3. **Head fake**: the viewer expects outcome A, and the story reveals B.
+4. **Rehook**: a new question opens before the last one closes.
+
+It runs on its own inside `/film` (plot-doctor checklist item 13, reported in `plot/plot-check.md` under `## Story-loops`). You can also ask for it directly:
+
+```text
+Run a story loop check on films/<title>
+Split films/<title> into 30-60 second reels, each with all four steps
+Make a reel cut of films/<title> with a cold open
+Is this idea hooky? "<logline>"
+```
+
+It writes `films/<title>/plot/loop-check.md` and, for reels, `films/<title>/plot/reel-split.md`: one block per part with its scenes, length and four steps. Each part's rehook is the next part's question. For short formats the shot plan follows its timing rules: stakes or the question in the first 3 seconds, a new beat every 5 to 10 seconds, the head fake at least 5 seconds before the end, and the rehook in the last 2 seconds. A worked example (The Estate House) is in `.claude/skills/story-loops/references/examples.md`.
+
+Loop findings are warnings or notes, never blockers: they make a film less gripping, not broken. The render and compose tools still make one film per folder, so a reel series is cut from one render using the shot ranges in `reel-split.md`.
+
 ## Sound licensing and credits
 
 Only CC0 and CC-BY sounds are accepted. NC, ND, SA and Sampling+ licences are rejected at search, fetch and import time. Every sound that ends up in a film is credited in the auto-generated end-credits roll (also written to `out/credits.txt`), and the credits cannot be switched off while sounds are used. Per-film provenance is in `audio/library/LICENSES.csv` and sidecar JSON files. Downloaded sound files are git-ignored and never committed (only their sidecars and LICENSES.csv are); the `films/_smoke/` fixture WAVs are generated test tones.
@@ -232,13 +255,28 @@ To propose a change, use the `openspec-propose` skill (or `npx openspec new chan
 
 Milestone 1 (one 30 to 60 second short through every stage, with a deliberate interruption and a resume that skips finished shots) is not complete yet.
 
-Active OpenSpec changes (from `npm run spec:list`): `complete-studio-orchestration`, `complete-story-and-screenplay`, `complete-preproduction`, `complete-shot-direction-and-rendering`, `complete-audio-and-edit`, `validate-blender-live-path`, `milestone-1-short-film`, `open-source-release`.
+The earlier build changes are archived (`openspec/changes/archive/`). Active: `milestone-1-short-film`, plus the roadmap below.
+
+### Roadmap: one workflow for full film production
+
+Everything below runs inside `/film` as one workflow. No stage depends on a tool run by hand (the Single-workflow rule in `add-end-to-end-workflow-check`). Every change must keep `node tools/workflow_check.mjs` and `npm run e2e` passing before it is archived.
+
+| Order | Change | What it adds | When |
+|---|---|---|---|
+| 1 | `add-end-to-end-workflow-check` | Stage input and output contract (`tools/workflow.json`), `workflow_check`, and `npm run e2e`, which runs every stage offline on a fixture film, including an interrupted and resumed render | now (tests only) |
+| 2 | `add-voice-qa` | Every voice line checked automatically: words said (local Whisper), voice direction read aloud, length, pauses, pitch per character | before the Milestone 1 restart |
+| 3 | `milestone-1-short-film` | The first real short through every stage (paused 2026-12-11, restarts after the specs) | after 1-2 |
+| 4 | `improve-render-look` | Correct exposure, ACES tone mapping, post effects (bloom, grain, grade, depth of field), Poly Haven CC0 HDRIs and textures | after Milestone 1 |
+| 5 | `add-story-cuts` | One story, several cuts: the full film (16:9) and 30-60 s reels (9:16) that are each a complete story loop, re-rendered rather than cropped, with captions and a mix per part | after Milestone 1 |
+| 6 | `add-language-versions` | One picture, several languages (English and Malayalam first): dialogue, mix and captions per language | after Milestone 1 |
+| 7 | `add-sculta-set-builder` | Spike Sculta as a light headless set builder; if it passes, choose the builder per set and build the cameras in three.js from `shots.json` | spike any time, rest after Milestone 1 |
+| 8 | `add-character-pipeline` | Characters on screen: generated or supplied models, automatic rigging, a licensed motion library, animation and lip sync in three.js | after Milestone 1 |
 
 Known limitations:
 
 - The live Blender path (MCP add-on, escapement shim in `vendor/escapement/studio_live.py`) has not been tested end to end; the change `validate-blender-live-path` covers it. escapement targets Blender 5.2, the dev machine runs 5.3.
 - HyperFrames is not adopted; `compose.mjs --compositor hyperframes` exits 3 and the default falls back to ffmpeg.
-- Only tested on Windows 11.
+- Tested on Windows 11 and in a Linux cloud session (headless `bpy` module for sets, software WebGL for renders).
 - Gemini TTS and Freesound need your own keys; TTS calls cost money.
 
 ## Credits
