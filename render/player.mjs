@@ -31,7 +31,9 @@
 // labelled capsules for characters, boxes for props) and a camera derived from shots.json camera{size, angle, lens_mm, move.line}.
 // CHARACTER MODELS (shots.json characters[] objects {name, at, action, look_at, line}; rules in tools/lib/characters.mjs):
 //   model   <film>/export/characters/<slug>.glb, loaded once per character. Missing -> a labelled capsule stands in.
-//           No skin or no Hips bone (a failed rig) -> the model is shown in its rest pose (static), with a console warning.
+//           A failed rig -> the model is shown in its rest pose (static) and READY reports a `qc` line (capture.mjs logs
+//           it). "Failed" is the rule of tools/lib/glb.mjs rigReport (glb_inspect --rig): no skin, one of the 16 required
+//           bones missing, a mesh without the skin, or a vertex without a skin weight.
 //   place   on the set's MARK_ node `at` (position + facing of the node); an action item with `to` walks it in a straight
 //           line to that mark between the item's start and end, facing the way it walks. A missing MARK_ node throws
 //           "missing node MARK_x in export/<set>.glb" (fallback=1: a position derived from the mark's name).
@@ -157,13 +159,59 @@ async function main() {
   const characters = new Map(), motions = new Map();
   const _q = new THREE.Quaternion(), _q2 = new THREE.Quaternion(), _v = new THREE.Vector3(), _v2 = new THREE.Vector3();
 
+  // same rule as tools/lib/glb.mjs rigReport, on the raw glb (three.js rebinds weightless vertices when it loads a mesh)
+  const REQUIRED = ['Hips', 'Spine', 'Neck', 'Head', 'LeftUpLeg', 'LeftLeg', 'LeftFoot', 'RightUpLeg', 'RightLeg', 'RightFoot',
+    'LeftArm', 'LeftForeArm', 'LeftHand', 'RightArm', 'RightForeArm', 'RightHand'];
+  function rigProblems(buf) {
+    const dv = new DataView(buf), out = [];
+    let off = 12, g = null, bin = null;
+    while (off + 8 <= dv.byteLength) {
+      const len = dv.getUint32(off, true), type = dv.getUint32(off + 4, true);
+      if (type === 0x4e4f534a) g = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, off + 8, len)));
+      else if (type === 0x004e4942) bin = off + 8;
+      off += 8 + len;
+    }
+    const nodes = g?.nodes || [], skins = g?.skins || [];
+    if (!skins.length) return ['no skin'];
+    const joints = new Set(skins.flatMap((s) => (s.joints || []).map((j) => nodes[j]?.name)));
+    for (const b of REQUIRED) if (!joints.has(b)) out.push(`missing bone ${b}`);
+    let total = 0, bad = 0, loose = 0;
+    for (const n of nodes) {
+      if (n.mesh == null) continue;
+      if (n.skin == null) { loose++; continue; }
+      for (const p of g.meshes?.[n.mesh]?.primitives || []) {
+        const count = g.accessors?.[p.attributes?.POSITION]?.count || 0;
+        total += count;
+        const ws = Object.keys(p.attributes || {}).filter((k) => /^WEIGHTS_\d+$/.test(k)).map((k) => g.accessors[p.attributes[k]]);
+        if (p.attributes?.JOINTS_0 == null || !ws.length || bin == null || ws.some((a) => !a || a.sparse || !g.bufferViews?.[a.bufferView])) { bad += count; continue; }
+        for (let v = 0; v < count; v++) {
+          let sum = 0;
+          for (const a of ws) {
+            const bv = g.bufferViews[a.bufferView], size = a.componentType === 5126 ? 4 : a.componentType === 5123 ? 2 : 1;
+            const at = bin + (bv.byteOffset || 0) + (a.byteOffset || 0) + v * (bv.byteStride || size * 4);
+            for (let j = 0; j < 4; j++) sum += size === 4 ? dv.getFloat32(at + j * 4, true) : size === 2 ? dv.getUint16(at + j * 2, true) : dv.getUint8(at + j);
+          }
+          if (!(sum > 1e-6)) bad++;
+        }
+      }
+    }
+    if (!total) out.push('no mesh uses the skin');
+    if (bad) out.push(`${bad} of ${total} vertices have no skin weight`);
+    if (loose) out.push('mesh without a skin');
+    return out;
+  }
+  const qc = [];                         // READY `qc` lines: capture.mjs prints them, so the render log shows them
   async function loadCharacter(name) {
     const slug = slugOf(name);
     if (characters.has(slug)) return characters.get(slug);
     const c = { name, slug, holder: new THREE.Group(), bones: new Map(), all: [], rest: new Map(), info: new Map(), morphs: [], own: [], baked: new Map(), static: true, missing: false };
     c.holder.name = `CHARACTER_${slug}`;
     try {
-      const gltf = await loader.loadAsync(`${FILM}export/characters/${slug}.glb`);
+      const dir = `${FILM}export/characters/`, res = await fetch(`${dir}${slug}.glb`, { cache: 'no-store' });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const buf = await res.arrayBuffer(), gltf = await loader.parseAsync(buf, dir);
+      let problems;
+      try { problems = rigProblems(buf); } catch (e) { problems = [`unreadable rig: ${e.message}`]; }
       c.root = gltf.scene; c.own = gltf.animations || []; c.holder.add(c.root);
       let skinned = false;
       c.root.traverse((o) => {
@@ -178,16 +226,21 @@ async function main() {
         i.parentScale = b.parent.getWorldScale(new THREE.Vector3()).y || 1;
       }
       const hips = c.bones.get('Hips');
-      c.static = !skinned || !hips;
+      c.static = !skinned || !hips || problems.length > 0;
       if (hips) c.hipsHeight = hips.getWorldPosition(new THREE.Vector3()).y || 1;
       c.jaw = c.bones.get('Jaw') || null; c.head = c.bones.get('Head') || null;
-      if (c.static) console.warn(`character ${name}: export/characters/${slug}.glb has no usable rig (${skinned ? 'no Hips bone' : 'no skinned mesh'}); static pose`);
+      if (c.static) {
+        const why = problems.slice(0, 3).join('; ') || (skinned ? 'no Hips bone' : 'no skinned mesh');
+        qc.push(`character ${name}: export/characters/${slug}.glb has no usable rig (${why}); static pose`);
+        console.warn(qc[qc.length - 1]);
+      }
     } catch (e) {
       c.missing = true;
       const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.28, 1.1, 4, 16), new THREE.MeshStandardMaterial({ color: colorFor(name), roughness: 0.6 }));
       body.position.y = 0.83; body.castShadow = true; c.holder.add(body);
       const lb = label(name, '#ffe9a8'); lb.position.y = 2.15; c.holder.add(lb);
-      console.warn(`character ${name}: missing export/characters/${slug}.glb; labelled placeholder`);
+      qc.push(`character ${name}: missing export/characters/${slug}.glb; labelled placeholder`);
+      console.warn(qc[qc.length - 1]);
     }
     characters.set(slug, c);
     return c;
@@ -352,7 +405,7 @@ async function main() {
     }
     for (const p of list) {               // heads turn after everybody stands where they should
       const { c, entry } = p;
-      if (c.missing) continue;
+      if (c.missing || c.static) continue;   // a static model keeps its rest pose: no head turn, no jaw
       c.holder.updateMatrixWorld(true);
       if (c.jaw && p.open > 0) {          // the jaw drops about the character's left-right axis, whatever the bone's own axes are
         const hq0 = c.holder.getWorldQuaternion(new THREE.Quaternion());
@@ -403,7 +456,7 @@ async function main() {
       renderer.setRenderTarget(null); renderer.render(quadScene, quadCam);
     };
     window.captureFrame = (i, type = 'image/png', quality = 0.95) => { window.renderFrame(i); return renderer.domElement.toDataURL(type, quality); };
-    return { frames: 4, fps: FPS, width: W, height: H, renderer: rendererName, title: `${film.title} turnaround ${TURN}` };
+    return { frames: 4, fps: FPS, width: W, height: H, renderer: rendererName, title: `${film.title} turnaround ${TURN}`, qc };
   }
 
   // ---- sets
@@ -719,7 +772,7 @@ async function main() {
     renderFrame(i);
     return (DEBUG ? burnIn() : renderer.domElement).toDataURL(type, quality);
   };
-  return { frames: FRAMES, fps: FPS, width: W, height: H, renderer: rendererName, title: film.title };
+  return { frames: FRAMES, fps: FPS, width: W, height: H, renderer: rendererName, title: film.title, qc };
 }
 
 let resolveReady, rejectReady;

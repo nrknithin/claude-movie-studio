@@ -101,6 +101,24 @@ function retargetCheck(frame) {
   console.log(`ok   ${'shots'.padEnd(13)} ${'retarget: twisted rig == plain rig'.padEnd(34)} frame ${frame}, PSNR ${m[1]} dB  ${((Date.now() - t) / 1000).toFixed(1)} s`);
 }
 
+// failed rig: the player must show the model in its rest pose (not animate a broken skeleton) and report it (`qc` line)
+function staticRigCheck(frame) {
+  const t = Date.now(), glb = join(DIR, 'export', 'characters', 'mara.glb'), keep = glb + '.keep', tmp = join(DIR, 'render', 'tmp', 'static-rig');
+  const flags = env.CAPTURE_FLAGS?.trim() ? ['--flags', env.CAPTURE_FLAGS.trim()] : [];
+  copyFileSync(glb, keep);
+  let r;
+  try {
+    copyFileSync(join(DIR, 'export', 'characters', 'src', 'noleg-out.glb'), glb);
+    r = spawnSync(process.execPath, [join(ROOT, 'vendor', 'cinecode', 'capture.mjs'), '--url', join(ROOT, 'render', 'player.html'), '--params', `film=../${FILM.split('\\').join('/')}&w=320&h=180`,
+      '--out', tmp, '--start', String(frame), '--end', String(frame), '--fresh', ...flags], { cwd: ROOT, env, encoding: 'utf8' });
+  } finally { copyFileSync(keep, glb); rmSync(keep, { force: true }); }
+  if (r.status !== 0) fail('shots/static rig', `capture failed: ${(r.stderr || '').trim().split('\n').pop()}`);
+  if (!/qc: character Mara: .*missing bone LeftUpLeg.*static pose/.test(`${r.stdout}${r.stderr}`)) fail('shots/static rig', 'the player did not report the failed rig as a static pose');
+  rmSync(tmp, { recursive: true, force: true });
+  log.push({ stage: 'shots', step: 'failed rig -> static pose in the player', ok: true, ms: Date.now() - t });
+  console.log(`ok   ${'shots'.padEnd(13)} ${'failed rig -> static pose (player)'.padEnd(34)} frame ${frame}  ${((Date.now() - t) / 1000).toFixed(1)} s`);
+}
+
 async function main() {
   rmSync(DIR, { recursive: true, force: true });
 
@@ -181,6 +199,7 @@ async function main() {
   if (!/rendered=\[\]/.test(rerun)) fail('shots/resume', 'a rerun rendered a shot again');
   if (!/\[S03\] character Mara at MARK_door: clip walk to MARK_gate/.test(resumed)) fail('shots/render', 'the render log does not name the character clip of S03');
   console.log(`ok   ${'shots'.padEnd(13)} ${'character shot hash stable'.padEnd(34)} S01 ${hashBefore.S01}`);
+  staticRigCheck(8);
   retargetCheck(120);
   node('shots', 'manifest sync (model restored)', 'tools/manifest.mjs', ['sync', FILM], { quiet: true });
   if (manifest().shots.some((s) => s.inputs_hash !== hashBefore[s.id])) fail('shots/retarget', 'the restored character model changed a shot hash');
