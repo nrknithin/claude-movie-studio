@@ -6,6 +6,11 @@
 //                                     [--manifest films/<title>/production-manifest.json]
 //
 // Per shot:   scene {number, slugline}, set (slug), camera_object "CAM_<id>", characters[], props[],
+//             characters[] entries are a name, or a character model {name, at, action, look_at, line} (tools/lib/characters.mjs):
+//             `at` and every `to` are MARK_<name> nodes of the set, each action clip is in assets/library/motions/ (or is
+//             one of the model's own animations: a warning), action starts rise inside the shot, `line` is the id
+//             "<shot>_<nn>" of one of the shot's dialogue lines spoken by that character, `look_at` is a mark, "camera"
+//             or another character of the shot;
 //             dialogue[{cue, line, start, end}]  (start/end = global frames inside the shot; any other key is an error:
 //             delivery direction lives in the manifest audio.dialogue, not in shots.json)
 // Cross-check (if sets.json sits next to shots.json or --sets is given): every shot's set exists in sets.json with
@@ -16,6 +21,7 @@
 // Exit 1 on errors; warnings do not fail (except unexplained ones under --manifest).
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
+import { CLIP_RE, MARK_RE, actionItems, charEntries, charNames, findClip, shotLines } from './lib/characters.mjs';
 
 const argv = process.argv.slice(2);
 const file = argv.find((a, i) => !a.startsWith('--') && !['--sets', '--manifest'].includes(argv[i - 1]));
@@ -53,8 +59,42 @@ for (const s of shots) {
   if (typeof s.set !== 'string' || !SLUG.test(s.set)) err(`${id}: 'set' must be a lowercase slug (the .glb name): ${JSON.stringify(s.set)}`);
   else { if (!bySet.has(s.set)) bySet.set(s.set, []); bySet.get(s.set).push(id); }
   if (s.camera_object !== `CAM_${id}`) err(`${id}: 'camera_object' must be "CAM_${id}", got ${JSON.stringify(s.camera_object)}`);
-  if (!strList(s.characters ?? [])) err(`${id}: 'characters' must be a list of names`);
+  const chars = s.characters ?? [];
+  if (!Array.isArray(chars) || !chars.every((c) => (typeof c === 'string' && c.trim()) || (c && typeof c === 'object' && !Array.isArray(c) && typeof c.name === 'string' && c.name.trim())))
+    err(`${id}: 'characters' must be a list of names or of {name, at, action, look_at, line} objects`);
   else if (s.characters === undefined) err(`${id}: missing 'characters' (use [] for none)`);
+  else {
+    const names = charNames(s), lines = shotLines(s);
+    if (new Set(names.map((n) => n.toLowerCase())).size !== names.length) err(`${id}: a character is listed twice in 'characters'`);
+    for (const e of charEntries(s)) {
+      const w = `${id} character ${e.name}`;
+      const extra = Object.keys(e).filter((k) => !['name', 'at', 'action', 'look_at', 'line'].includes(k));
+      if (extra.length) err(`${w}: key(s) ${extra.map((k) => `'${k}'`).join(', ')} not allowed (only name, at, action, look_at, line)`);
+      if (typeof e.at !== 'string' || !MARK_RE.test(e.at)) err(`${w}: 'at' must name a set mark node "MARK_<name>", got ${JSON.stringify(e.at)}`);
+      const a = e.action;
+      if (a !== undefined && typeof a !== 'string' && !(Array.isArray(a) && a.length && a.every((x) => x && typeof x === 'object'))) { err(`${w}: 'action' must be a clip name or a list of {clip, start, to, end}`); continue; }
+      let prev = -Infinity;
+      for (const [i, it] of actionItems(e, s).entries()) {
+        const wi = `${w} action[${i}]`;
+        if (typeof it.clip !== 'string' || !CLIP_RE.test(it.clip)) { err(`${wi}: 'clip' must be a motion clip name (lower case), got ${JSON.stringify(it.clip)}`); continue; }
+        if (!findClip(it.clip)) warn(`${wi}: clip "${it.clip}" is not in assets/library/motions/ (fine only if ${e.name}'s own glb has an animation of that name)`);
+        if (it.start == null) err(`${wi}: 'start' (global frame) is required for every item after the first`);
+        else if (it.start < s.start || it.start >= s.end) err(`${wi}: start ${it.start} is outside the shot (${s.start}-${s.end})`);
+        else if (it.start <= prev) err(`${wi}: start ${it.start} must come after the previous item (${prev})`);
+        if (it.start != null) prev = it.start;
+        if (it.to != null && !MARK_RE.test(String(it.to))) err(`${wi}: 'to' must name a set mark node "MARK_<name>", got ${JSON.stringify(it.to)}`);
+        if (it.to != null && (it.move_end <= it.start || it.move_end > s.end)) err(`${wi}: the move to ${it.to} must end after it starts and inside the shot (end ${it.move_end})`);
+        if (it.to == null && Array.isArray(a) && a[i].end != null) err(`${wi}: 'end' is only for items with 'to'`);
+      }
+      if (e.look_at != null && !(MARK_RE.test(String(e.look_at)) || e.look_at === 'camera' || names.some((n) => n === e.look_at && n !== e.name)))
+        err(`${w}: 'look_at' must be a MARK_ node, "camera" or another character of this shot, got ${JSON.stringify(e.look_at)}`);
+      if (e.line != null) {
+        const d = lines.find((l) => l.id === e.line);
+        if (!d) err(`${w}: line "${e.line}" is not a dialogue line of this shot (ids: ${lines.map((l) => l.id).join(', ') || 'none'})`);
+        else if (String(d.cue).replace(/\s*\(.*\)$/, '').trim().toLowerCase() !== e.name.toLowerCase()) err(`${w}: line "${e.line}" is spoken by ${d.cue}, not ${e.name}`);
+      }
+    }
+  }
   if (!strList(s.props ?? [])) err(`${id}: 'props' must be a list of names`);
   else if (s.props === undefined) err(`${id}: missing 'props' (use [] for none)`);
 
@@ -66,7 +106,7 @@ for (const s of shots) {
     const extra = Object.keys(d || {}).filter((k) => !['cue', 'line', 'start', 'end'].includes(k));
     if (extra.length) err(`${w}: key(s) ${extra.map((k) => `'${k}'`).join(', ')} not allowed (only cue, line, start, end; delivery direction goes in the manifest audio.dialogue)`);
     if (typeof d.cue !== 'string' || !d.cue.trim()) err(`${w}: 'cue' (speaker) missing`);
-    else if (Array.isArray(s.characters) && !s.characters.some((c) => c.toLowerCase() === d.cue.replace(/\s*\(.*\)$/, '').trim().toLowerCase())) {
+    else if (Array.isArray(s.characters) && !charNames(s).some((c) => c.toLowerCase() === d.cue.replace(/\s*\(.*\)$/, '').trim().toLowerCase())) {
       warn(`${w}: speaker "${d.cue}" is not in this shot's characters[] (off-screen voice? then add "(O.S.)" or "(V.O.)" to the cue)`);
     }
     if (typeof d.line !== 'string' || !d.line.trim()) { err(`${w}: 'line' missing`); continue; }

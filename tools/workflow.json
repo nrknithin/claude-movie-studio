@@ -111,6 +111,7 @@
       "id": "shots",
       "skills": [
         "cine-direction",
+        "character-build",
         "blender-build",
         "render-three"
       ],
@@ -119,7 +120,10 @@
         "tools/validate_shots_ext.mjs",
         "tools/dialogue_coverage.mjs",
         "tools/scene_continuity.mjs",
-        "tools/render.mjs"
+        "tools/render.mjs",
+        "tools/rig.mjs",
+        "tools/motions.mjs",
+        "tools/characters.mjs"
       ],
       "reads": [
         "screenplay/<id>.fountain",
@@ -129,7 +133,10 @@
         "manifest:scenes",
         "manifest:sets",
         "export/*.glb",
-        "manifest:reviews.director"
+        "manifest:reviews.director",
+        "characters/*.md",
+        "export/characters/*.glb",
+        "manifest:characters"
       ],
       "writes": [
         "direction/shots.json",
@@ -139,7 +146,16 @@
         "manifest:reviews.director",
         "render/clips/draft/*.mp4",
         "manifest:audio.dialogue",
-        "manifest:timeline"
+        "manifest:timeline",
+        "export/characters/*.glb",
+        "manifest:characters",
+        "manifest:motions",
+        "direction/character-review.md",
+        "render/review/characters/*.png"
+      ],
+      "deliverable": [
+        "direction/character-review.md",
+        "render/review/characters/*.png"
       ]
     },
     {
@@ -149,18 +165,24 @@
       ],
       "tools": [
         "tools/dialogue_lines.mjs",
-        "tools/voice_post.mjs"
+        "tools/voice_post.mjs",
+        "tools/characters.mjs",
+        "tools/render.mjs"
       ],
       "reads": [
         "direction/shots.json",
         "manifest:audio.dialogue",
-        "manifest:cast_voices"
+        "manifest:cast_voices",
+        "audio/dialogue/*.wav",
+        "render/clips/draft/*.mp4"
       ],
       "writes": [
         "manifest:cast_voices",
         "audio/cast-voices.md",
         "audio/dialogue/*.wav",
-        "manifest:audio.dialogue"
+        "manifest:audio.dialogue",
+        "direction/lipsync.json",
+        "render/clips/draft/*.mp4"
       ],
       "deliverable": [
         "audio/cast-voices.md"
@@ -218,7 +240,9 @@
         "manifest:audio.music",
         "manifest:cast_voices",
         "out/<id>-draft.mp4",
-        "manifest:audio.mix"
+        "manifest:audio.mix",
+        "manifest:characters",
+        "manifest:motions"
       ],
       "writes": [
         "manifest:timeline",
@@ -244,7 +268,9 @@
         "manifest:shots",
         "render/clips/final/*.mp4",
         "audio/mix.wav",
-        "manifest:timeline"
+        "manifest:timeline",
+        "direction/lipsync.json",
+        "export/characters/*.glb"
       ],
       "writes": [
         "render/clips/final/*.mp4",
@@ -262,11 +288,12 @@
     "fixture": "tools/fixtures/e2e",
     "stand_ins": {
       "tools/tts_mock.mjs": "voices (Gemini TTS)",
-      "tools/fixtures/make_fixture_glb.mjs": "shots (blender-build)"
+      "tools/fixtures/make_fixture_glb.mjs": "shots (blender-build)",
+      "tools/fixtures/make_character_glb.mjs": "shots (character-build: a supplied or generated model; also builds the procedural motion clips)"
     }
   },
   "support_tools": {
-    "tools/glb_inspect.mjs": "debugging set exports (blender-build skill)",
+    "tools/glb_inspect.mjs": "debugging set exports (blender-build skill); --rig is the character rig check (character-build skill)",
     "tools/env_keys_check.mjs": "repo hygiene: .env key names vs .env.example",
     "tools/workflow_check.mjs": "this contract",
     "tools/dashboard.mjs": "project dashboard (all films, read-only): run by the studio at the end of every run; checked by e2e"

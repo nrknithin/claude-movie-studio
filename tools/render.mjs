@@ -24,6 +24,7 @@ import { existsSync, mkdirSync, readdirSync, renameSync, rmSync } from 'node:fs'
 import { dirname, join, relative, resolve } from 'node:path';
 import { MODES, ROOT, clipHash, clipPath, defaultManifest, hashOf, heroInfo, loadManifest, manifestPath, modeSize, now, saveManifest, syncManifest, touchStage, variantOf } from './lib/manifest_lib.mjs';
 import { readFileSync } from 'node:fs';
+import { actionItems, charEntries, charGlbRel } from './lib/characters.mjs';
 
 const argv = process.argv.slice(2);
 const flag = (n) => argv.includes(`--${n}`);
@@ -51,6 +52,7 @@ else { m = defaultManifest(filmDir, JSON.parse(readFileSync(join(filmDir, 'direc
 syncManifest(filmDir, m); saveManifest(filmDir, m);
 
 const [W, H] = modeSize(m, mode);
+const filmShots = JSON.parse(readFileSync(join(filmDir, 'direction', 'shots.json'), 'utf8')).shots || [];
 const variant = variantOf({ debug: flag('debug'), fallback: flag('fallback') });   // folded into the clip hash: burn-in/placeholder clips are not "up to date" for a normal render
 const wanted = val('shots') ? val('shots').split(',').map((s) => s.trim()) : null;
 if (wanted) for (const id of wanted) if (!m.shots.some((s) => s.id === id)) { console.error(`unknown shot ${id}`); process.exit(2); }
@@ -68,7 +70,7 @@ const runCapture = (args) => {
   log(`> node ${args.join(' ')}`);
   const r = spawnSync('node', args, { stdio: ['ignore', 'inherit', 'pipe'], encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
   if (r.stderr) process.stderr.write(r.stderr);
-  const miss = /missing (?:export\/\S+\.glb|node CAM_\S+ in export\/\S+\.glb)|CAM_\S+ keyed from 0, expected frame_start \d+ \(re-export with slide_to_zero off\)/.exec(r.stderr || '');
+  const miss = /missing (?:export\/\S+\.glb|node (?:CAM|MARK)_\S+ in export\/\S+\.glb)|missing motion clip "[^"]+"|CAM_\S+ keyed from 0, expected frame_start \d+ \(re-export with slide_to_zero off\)/.exec(r.stderr || '');
   return { status: r.status, error: miss ? miss[0] : null };
 };
 
@@ -124,6 +126,10 @@ for (const shot of m.shots) {
   const dir = join(filmDir, 'render', 'frames', mode, shot.id), n = shot.end - shot.start;
   const have = existsSync(dir) ? readdirSync(dir).filter((f) => /^\d{6}\.png$/.test(f)).length : 0;
   log(`[${shot.id}] render ${mode} frames ${shot.start}-${shot.end - 1} (${n} frames, ${have} already on disk)`);
+  // character models of this shot: where each stands, which clips it plays, whether its model is there
+  const src = filmShots.find((s) => s.id === shot.id);
+  for (const e of charEntries(src || {})) log(`[${shot.id}] character ${e.name} at ${e.at}: ${actionItems(e, src).map((i) => `clip ${i.clip}${i.to ? ` to ${i.to}` : ''} from frame ${i.start}`).join(', ') || 'no clip (rest pose)'}`
+    + `${e.line ? `, speaks ${e.line}` : ''}${existsSync(join(filmDir, charGlbRel(e.name))) ? '' : ` (no ${charGlbRel(e.name)}: placeholder)`}`);
   const args = [capture, '--url', player, '--params', params.toString(), '--out', dir, '--start', String(shot.start), '--end', String(shot.end - 1), '--workers', val('workers') ?? '1', ...captureFlags];
   if (flag('force')) args.push('--fresh');
   const t0 = Date.now();

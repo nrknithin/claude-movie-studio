@@ -12,6 +12,8 @@
 // --lens A:B    : extras lens_mm_start A, lens_mm_end B on every camera (a zoom; yfov from A).
 // --char-clip S : every CHR_ node gets a visible 0.5 x 1.7 x 0.3 m box and an animation CHR_<KEY>_walk moving it 2 m along +X
 //                 from 0 to S seconds (for the no-looping check: the pose must hold after S).
+// Character model entries (characters[] objects, tools/lib/characters.mjs) get no CHR_ node: the set gets one empty node
+// per mark they name (`at`, action `to`, a MARK_ `look_at`), 1.5 m apart on a line at z = 1, in order of first use.
 // For fixtures and tests only: real sets come from the blender-build stage. Exit 0 ok, 1 nothing to write, 2 usage.
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
@@ -104,7 +106,7 @@ shots.forEach((s, i) => {
     addTranslationAnim(`${name}_action`, nodes.length - 1, [(s.start - off) / FPS, (s.end - 1 - off) / FPS], [...p, ...q]);
   }
 });
-const chars = [...new Set(shots.flatMap((s) => s.characters || []))], props = [...new Set(shots.flatMap((s) => s.props || []))];
+const chars = [...new Set(shots.flatMap((s) => (s.characters || []).filter((c) => typeof c === 'string')))], props = [...new Set(shots.flatMap((s) => s.props || []))];
 chars.forEach((c, i) => {
   const n = `CHR_${objKey(c)}`;
   if (omit.has(n)) return;
@@ -112,6 +114,9 @@ chars.forEach((c, i) => {
   nodes.push({ name: n, translation: [x, 0, 0], ...(bodyMesh != null ? { mesh: bodyMesh } : {}) });
   if (charClip != null) addTranslationAnim(`${n}_walk`, nodes.length - 1, [0, +charClip], [x, 0, 0, x + 2, 0, 0]);
 });
+const marks = [...new Set(shots.flatMap((s) => (s.characters || []).filter((c) => c && typeof c === 'object').flatMap((c) => [c.at,
+  ...(Array.isArray(c.action) ? c.action.map((a) => a?.to) : []), c.look_at]).filter((v) => /^MARK_/.test(v || ''))))];
+marks.forEach((mk, i) => { if (!omit.has(mk)) nodes.push({ name: mk, translation: [(i - (marks.length - 1) / 2) * 1.5, 0, 1] }); });
 props.forEach((p, i) => { const n = `PROP_${objKey(p)}`; if (!omit.has(n)) nodes.push({ name: n, translation: [(i - (props.length - 1) / 2) * 1.6, 0, -2] }); });
 
 const gltf = {
@@ -130,5 +135,5 @@ header.write('glTF', 0); header.writeUInt32LE(2, 4); header.writeUInt32LE(12 + 8
 jh.writeUInt32LE(json.length, 0); jh.write('JSON', 4); bh.writeUInt32LE(binPadded.length, 0); bh.write('BIN\0', 4);
 mkdirSync(dirname(out), { recursive: true });
 writeFileSync(out, Buffer.concat([header, jh, json, bh, binPadded]));
-console.log(`wrote ${out}: ${nodes.length} node(s) (${cameras.length} camera(s), ${chars.length} character(s), ${props.length} prop(s)), ${animations.length} animation(s)`
+console.log(`wrote ${out}: ${nodes.length} node(s) (${cameras.length} camera(s), ${chars.length} character(s), ${props.length} prop(s), ${marks.length} mark(s)), ${animations.length} animation(s)`
   + `${animate ? `, cameras ${animate}` : ''}${lensPair ? `, lens ${lensPair.join('->')} mm` : ''}${omit.size ? `, omitted ${[...omit].join(', ')}` : ''}`);

@@ -73,6 +73,7 @@ Once the check passes, run `node tools/fountain_breakdown.mjs films/<title>` (ex
 ## 4. shots  ⛳ review gate: director (`reviews.director`)
 
 1. **cine-direction**: `direction/shots.json` (cinecode schema + studio extensions) and the `shots` lists in `direction/sets.json`; validate per that skill (`validate_shots.py`, `validate_shots_ext.mjs … --manifest films/<title>/production-manifest.json`, `node tools/dialogue_coverage.mjs films/<title>`; kept warnings recorded in `stages.shots.note`). **Scene-continuity rule: all shots of one scene use the same set glb and the same lighting/time_of_day.** Then run `node tools/scene_continuity.mjs films/<title>` (exit 0 required; a failure blocks `--auto`).
+   **character-build** (when a shot lists a character model, i.e. an object in `characters[]`; before the gate is asked): model in `export/characters/<slug>.glb` (supplied, or generated only with the user's OK for that character), `node tools/rig.mjs <in.glb> <out.glb> --backend manual|make-it-animatable|unirig`, `node tools/glb_inspect.mjs <glb> --rig`, `node tools/motions.mjs check`, then `node tools/characters.mjs plan films/<title>` (exit 1 stops `--auto`: a motion clip is missing or its licence is refused) and `node tools/characters.mjs review films/<title>`. The gate also shows `direction/character-review.md` and the frames in `render/review/characters/` (a turnaround per model, the first frame of each shot with a model), with every warning: a character without a model, a failed rig (shown in a static pose). Neither stops the film.
    **Director gate** (AskUserQuestion; under `--auto` recorded `approved` with note `auto`): shot count, runtime, sets, and the shot table
 
    | id | scene | set | size / angle / move | duration (s) | dialogue |
@@ -85,6 +86,8 @@ Once the check passes, run `node tools/fountain_breakdown.mjs films/<title>` (ex
 ## 5. voices
 
 Skill **voices**: `node tools/dialogue_lines.mjs films/<title>` lists each `audio.dialogue` entry (auto-filled from shots.json by `sync`) and its wav status (hash = line + voice + the entry's `direction`, so a direction edit makes it stale); cast one voice per character in `cast_voices`, generate each missing/stale line with Gemini TTS via the project `studio-tts` MCP `generate_speech` (only that server; if it is not loaded, stop and ask the user to approve it), post-process with `node tools/voice_post.mjs <raw> <out>` into `audio/dialogue/<shot>_<nn>_<cue-slug>.wav`, write the entries back and count calls in `audio.tts_calls`. TTS is a paid/network generator: ask the user's OK per use (CLAUDE.md). `audio.status` and `stages.voices.status` take only `in_progress|done`.
+
+When a character model speaks (`characters[].line` in shots.json): after the lines exist run `node tools/characters.mjs lipsync films/<title>` (writes `direction/lipsync.json`), then `node tools/render.mjs films/<title> --draft`, which renders only the speaking shots again.
 
 ## 6. sound
 

@@ -1,30 +1,18 @@
 #!/usr/bin/env node
 // glb_inspect.mjs - print what a .glb holds, for checking a Blender set export without Blender or three.js. Zero deps.
-// Usage: node tools/glb_inspect.mjs <file.glb> [--json]
+// Usage: node tools/glb_inspect.mjs <file.glb> [--json] [--rig]
 // Prints: nodes (name, kind camera/mesh/light/empty, parent, extras), cameras (lens in mm from yfov + aspect, 36 mm sensor),
 // lights, materials, and per animation every channel with its target node, path and the min/max key time (s) of its sampler input.
-// Exit 0 ok, 1 not a readable glb, 2 usage.
-import { readFileSync } from 'node:fs';
+// --rig: character rig check (tools/lib/glb.mjs rigReport): the 16 standard humanoid bones (Hips, Spine, Neck, Head,
+//   Left/Right UpLeg, Leg, Foot, Arm, ForeArm, Hand) must be joints of a skin under exactly those names, every skinned mesh
+//   needs JOINTS_0 + WEIGHTS_0 and every vertex a weight sum > 0. Prints "RIG OK" or one line per problem
+//   ("missing bone LeftUpLeg", "12 of 600 vertices have no skin weight"); with --json the report gets a `rig` object.
+// Exit 0 ok, 1 not a readable glb or (with --rig) a failed rig check, 2 usage.
+import { readGlb, rigReport } from './lib/glb.mjs';
 
 const argv = process.argv.slice(2);
-const json = argv.includes('--json'), files = argv.filter((a) => !a.startsWith('--'));
-if (files.length !== 1 || argv.some((a) => a.startsWith('--') && a !== '--json')) { console.error('usage: node tools/glb_inspect.mjs <file.glb> [--json]'); process.exit(2); }
-
-function readGlb(file) {
-  const b = readFileSync(file);
-  if (b.length < 20 || b.toString('ascii', 0, 4) !== 'glTF') throw new Error('not a glb (magic)');
-  if (b.readUInt32LE(4) !== 2) throw new Error(`glTF version ${b.readUInt32LE(4)}, expected 2`);
-  let off = 12, gltf = null, bin = null;
-  while (off + 8 <= b.length) {
-    const len = b.readUInt32LE(off), type = b.toString('ascii', off + 4, off + 8);
-    const data = b.subarray(off + 8, off + 8 + len);
-    if (type === 'JSON') gltf = JSON.parse(data.toString('utf8'));
-    else if (type === 'BIN\0') bin = data;
-    off += 8 + len;
-  }
-  if (!gltf) throw new Error('no JSON chunk');
-  return { gltf, bin };
-}
+const json = argv.includes('--json'), wantRig = argv.includes('--rig'), files = argv.filter((a) => !a.startsWith('--'));
+if (files.length !== 1 || argv.some((a) => a.startsWith('--') && !['--json', '--rig'].includes(a))) { console.error('usage: node tools/glb_inspect.mjs <file.glb> [--json] [--rig]'); process.exit(2); }
 
 // min/max of a SCALAR float accessor: accessor bounds when present, else read from the BIN chunk
 function timeRange(gltf, bin, ai) {
@@ -80,8 +68,14 @@ const report = {
   materials: (gltf.materials || []).map((m) => m.name ?? null),
   animations,
 };
+let rig = null;
+if (wantRig) {
+  try { rig = rigReport(gltf, bin); } catch (e) { console.error(`${files[0]}: rig check failed: ${e.message}`); process.exit(1); }
+  report.rig = rig;
+}
+const rigExit = rig && !rig.ok ? 1 : 0;
 
-if (json) { console.log(JSON.stringify(report, null, 2)); process.exit(0); }
+if (json) { console.log(JSON.stringify(report, null, 2)); process.exit(rigExit); }
 const r3 = (v) => (v == null ? '-' : (+v).toFixed(3));
 console.log(`${report.file}  (${report.generator ?? 'unknown generator'})  scenes: ${report.scenes.join(', ') || '-'}`);
 console.log(`nodes (${nodes.length}):`);
@@ -97,3 +91,10 @@ for (const a of animations) {
   console.log(`  ${a.name}  targets ${a.targets.join(', ')}  t ${r3(a.t_min)}..${r3(a.t_max)} s`);
   for (const c of a.channels) console.log(`    ${c.target}.${c.path}  ${c.interpolation}  ${r3(c.t_min)}..${r3(c.t_max)} s`);
 }
+if (rig) {
+  console.log(`rig: ${rig.skins} skin(s), ${rig.joints} joint(s), ${rig.vertices} skinned vertices, standard bones ${rig.bones.length}/${rig.bones.length + rig.missing_bones.length + rig.optional_missing.length}`
+    + `, lip sync: ${rig.jaw ? 'Jaw bone' : rig.mouth_open ? 'mouthOpen morph' : 'none'}`);
+  for (const p of rig.problems) console.log(`RIG ERROR  ${p}`);
+  console.log(rig.ok ? 'RIG OK' : `RIG FAILED: ${rig.problems.length} problem(s)`);
+}
+process.exit(rigExit);

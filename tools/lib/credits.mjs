@@ -57,6 +57,13 @@ export function buildCredits(m, filmDir) {
   };
   section('SOUND', [...(m.audio?.ambience || []), ...(m.audio?.sfx || [])]);
   section('MUSIC', m.audio?.music);
+  // character pipeline: every motion clip a shot uses is credited (manifest `motions`, written by tools/characters.mjs plan),
+  // and every character model that carries credit text
+  const unique = (list) => [...new Set(list.filter(Boolean))];
+  const models = unique(Object.values(m.characters || {}).map((c) => c.model?.credit));
+  if (models.length) L.push('CHARACTER MODELS', '', ...models, '');
+  const motions = unique((m.motions || []).map((c) => c.credit));
+  if (motions.length) L.push('ANIMATION', '', ...motions, '');
   L.push('MADE WITH', '', 'cinecode (MIT) — Sarp Yıldız', 'escapement (MIT) — Leon Lin', 'three.js (MIT)', 'FFmpeg', '');
   while (L.length && L[L.length - 1] === '') L.pop();
   const dur = m.timeline?.end_credits?.dur ?? Math.max(5, L.length * 0.6);

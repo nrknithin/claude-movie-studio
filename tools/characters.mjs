@@ -1,0 +1,215 @@
+#!/usr/bin/env node
+// characters.mjs - character build bookkeeping for one film (shots stage): which characters have a model and a rig, which
+// motion clips the shots use, the director-gate review frames, and the lip-sync envelopes. No network, no generator.
+// Usage: node tools/characters.mjs plan films/<t> [--json]
+//        node tools/characters.mjs review films/<t>
+//        node tools/characters.mjs lipsync films/<t>
+// plan    Reads direction/shots.json, the registry characters/*.md (frontmatter look, reference_image, model),
+//         export/characters/<slug>.glb (+ <slug>.rig.json from tools/rig.mjs) and the motion library. Writes the manifest
+//         `characters` ({ <name>: { slug, look, reference_image, model {source, ...}, glb, hash, rig {status, backend,
+//         problems}, lip_sync, status rigged|static|missing, shots } }) and `motions` ([{ clip, file, licence, source_url,
+//         credit, local, shots }]), and direction/character-review.md for the director gate: one row per on-screen
+//         character, a warning for every character without a model (nothing is generated here: a paid generator runs only
+//         with the user's OK, see the character-build skill) and for every failed rig (the character shows in a static pose).
+//         model.source is kept when already set in the manifest (generated models record their generator there); otherwise
+//         "supplied" when the glb exists. Exit 1: a shot uses a clip that is not in the library or whose licence is refused.
+// review  plan, then renders with render/player.html: a turnaround per character model (4 views, 90 degrees apart, joined
+//         into render/review/characters/<slug>_turnaround.png) and the first frame of every shot with a character model
+//         (render/review/characters/<shot>_first.png; a set that is not built yet is drawn as the placeholder set), and lists
+//         them in character-review.md. Exit 1 when a frame cannot be rendered or a turnaround shows the same picture
+//         from every side (the model is not visible).
+// lipsync Reads the dialogue WAV of every line a character model speaks (shots.json characters[].line) and writes
+//         direction/lipsync.json: { fps: 30, lines: { <line id>: { file, start_s, env: [0..1 per 1/30 s] } } }
+//         (RMS loudness per window, normalised to the line's peak; design decision 4). The envelopes are part of the
+//         speaking shots' inputs hash, so those shots turn stale and `render.mjs` renders them again. Exit 1: a WAV is missing.
+// Env CAPTURE_FLAGS as for tools/render.mjs. Exit: 0 ok, 1 findings, 2 usage.
+import { spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { dirname, join, relative, resolve } from 'node:path';
+import { LIPSYNC_FPS, actionItems, charEntries, charGlbRel, charNames, charSlug, findClip, licenceVerdict, shotLines } from './lib/characters.mjs';
+import { readGlb, rigReport } from './lib/glb.mjs';
+import { ROOT, fileHash, loadManifest, modeSize, saveManifest, syncManifest } from './lib/manifest_lib.mjs';
+
+const argv = process.argv.slice(2), cmd = argv[0], filmArg = argv[1];
+if (!['plan', 'review', 'lipsync'].includes(cmd) || !filmArg || filmArg.startsWith('--') || argv.slice(2).some((a) => a !== '--json')) {
+  console.error('usage: node tools/characters.mjs plan|review|lipsync films/<t> [--json]'); process.exit(2);
+}
+const filmDir = resolve(filmArg), asJson = argv.includes('--json');
+const shotsFile = join(filmDir, 'direction', 'shots.json');
+if (!existsSync(shotsFile)) { console.error(`missing ${shotsFile}`); process.exit(2); }
+const film = JSON.parse(readFileSync(shotsFile, 'utf8'));
+const say = (s) => { if (!asJson) console.log(s); };
+
+function registry() {                // characters/*.md frontmatter -> Map(lower-case name or alias -> fields)
+  const dir = join(filmDir, 'characters'), map = new Map();
+  if (!existsSync(dir)) return map;
+  for (const f of readdirSync(dir).filter((f) => f.endsWith('.md'))) {
+    const fm = /^\uFEFF?---\r?\n([\s\S]*?)\r?\n---/.exec(readFileSync(join(dir, f), 'utf8'))?.[1];
+    if (!fm) continue;
+    const get = (k) => { const v = new RegExp(`^${k}:[ \\t]*(.*)$`, 'm').exec(fm)?.[1]?.trim().replace(/^["']|["']$/g, ''); return v || null; };
+    const rec = { file: `characters/${f}`, name: get('name') || f.replace(/\.md$/, ''), look: get('look'), reference_image: get('reference_image'), model: get('model') };
+    const aliases = (get('aliases') || '').replace(/^\[|\]$/g, '').split(',').map((s) => s.trim().replace(/^["']|["']$/g, '')).filter(Boolean);
+    for (const n of [rec.name, ...aliases]) map.set(n.toLowerCase(), rec);
+  }
+  return map;
+}
+
+function plan() {
+  const m = loadManifest(filmDir), reg = registry(), old = m.characters || {}, errors = [], warnings = [];
+  const names = [...new Set(film.shots.flatMap(charNames))];
+  const characters = {};
+  for (const name of names) {
+    const r = reg.get(name.toLowerCase()) || {}, prev = old[name] || {};
+    const rel = charGlbRel(name), file = join(filmDir, rel), has = existsSync(file);
+    const entryShots = film.shots.filter((s) => charEntries(s).some((e) => e.name === name)).map((s) => s.id);
+    const rec = { slug: charSlug(name), look: r.look ?? null, reference_image: r.reference_image ?? null,
+      model: { ...(prev.model || {}), source: prev.model?.source || (has ? 'supplied' : null), wanted: r.model ?? prev.model?.wanted ?? null },
+      glb: has ? rel : null, hash: has ? fileHash(file) : null, rig: { status: 'none', backend: null, problems: [] }, lip_sync: 'none',
+      placement: entryShots.length ? 'marks' : 'set node', status: 'missing', shots: film.shots.filter((s) => charNames(s).includes(name)).map((s) => s.id) };
+    if (has) {
+      let side = {};
+      try { side = JSON.parse(readFileSync(file.replace(/\.glb$/, '.rig.json'), 'utf8')); } catch { /* no rig record: a supplied model */ }
+      try {
+        const { gltf, bin } = readGlb(file), rig = rigReport(gltf, bin);
+        rec.rig = { status: rig.ok ? 'ok' : 'failed', backend: side.backend ?? null, problems: rig.problems };
+        rec.lip_sync = rig.jaw ? 'jaw' : rig.mouth_open ? 'mouthOpen' : 'none';
+      } catch (e) { rec.rig = { status: 'failed', backend: side.backend ?? null, problems: [`unreadable glb: ${e.message}`] }; }
+      rec.status = rec.rig.status === 'ok' ? 'rigged' : 'static';
+      if (rec.status === 'static') warnings.push(`${name}: rig failed (${rec.rig.problems.slice(0, 3).join('; ')}); the character shows in a static pose`);
+      else if (film.shots.some((s) => charEntries(s).some((e) => e.name === name && e.line)) && rec.lip_sync === 'none') warnings.push(`${name}: speaks but the model has no Jaw bone or mouthOpen morph target; no lip sync`);
+    } else warnings.push(`${name}: no model (${rel} is missing)${entryShots.length ? `; ${entryShots.join(', ')} show a labelled placeholder` : ''}. Supply a glb, or approve a paid generation for this character`);
+    characters[name] = rec;
+  }
+  const used = new Map();
+  for (const s of film.shots) for (const e of charEntries(s)) for (const it of actionItems(e, s)) if (it.clip) { if (!used.has(it.clip)) used.set(it.clip, new Set()); used.get(it.clip).add(s.id); }
+  const motions = [];
+  for (const [clip, ids] of [...used].sort()) {
+    const shots = [...ids], own = [...new Set(shots.flatMap((id) => charEntries(film.shots.find((s) => s.id === id)).map((e) => e.name)))];
+    const hit = findClip(clip);
+    if (!hit) { errors.push(`clip "${clip}" (${shots.join(', ')}) is not in assets/library/motions/ (node tools/motions.mjs list)`); continue; }
+    const v = hit.record ? licenceVerdict(hit.record, hit.local) : { ok: false, why: `no licence record ${clip}.json` };
+    if (!v.ok) { errors.push(`clip "${clip}": ${v.why}`); continue; }
+    motions.push({ clip, file: relative(ROOT, hit.file).split('\\').join('/'), licence: hit.record.licence, source_url: hit.record.source_url, credit: hit.record.credit, local: hit.local, shots, characters: own });
+  }
+  m.characters = characters; m.motions = motions;
+  syncManifest(filmDir, m); saveManifest(filmDir, m);
+  return { characters, motions, warnings, errors };
+}
+
+function reviewDoc(p, frames) {
+  const L = [`# Character review: ${film.title ?? ''}`, '', 'Written by `node tools/characters.mjs plan|review` for the director gate. Do not edit: it is rewritten on every run.', '',
+    '| character | model | source | rig | lip sync | placed by | shots | status |', '|---|---|---|---|---|---|---|---|'];
+  for (const [n, c] of Object.entries(p.characters)) L.push(`| ${n} | ${c.glb ?? 'none'} | ${c.model.source ?? 'none'} | ${c.rig.status}${c.rig.backend ? ` (${c.rig.backend})` : ''} | ${c.lip_sync} | ${c.placement} | ${c.shots.join(', ')} | ${c.status} |`);
+  L.push('', '## Warnings', '', ...(p.warnings.length ? p.warnings.map((w) => `- ${w}`) : ['None.']));
+  if (p.errors.length) L.push('', '## Errors', '', ...p.errors.map((e) => `- ${e}`));
+  L.push('', '## Motion clips', '', ...(p.motions.length ? ['| clip | licence | credit | shots |', '|---|---|---|---|', ...p.motions.map((c) => `| ${c.clip}${c.local ? ' (local)' : ''} | ${c.licence} | ${c.credit} | ${c.shots.join(', ')} |`)] : ['None used.']));
+  L.push('', '## Frames', '', ...(frames ? (frames.length ? frames.map((f) => `- ${f.what}: \`${f.path}\``) : ['Nothing to render.']) : ['Not rendered yet: run `node tools/characters.mjs review films/<title>`.']));
+  writeFileSync(join(filmDir, 'direction', 'character-review.md'), L.join('\n') + '\n');
+}
+function report(p, extra = {}) {
+  if (asJson) console.log(JSON.stringify({ ...p, ...extra }, null, 2));
+  else {
+    for (const [n, c] of Object.entries(p.characters)) say(`${n.padEnd(12)} ${c.status.padEnd(8)} model ${c.glb ?? '-'}  rig ${c.rig.status}${c.rig.backend ? ` (${c.rig.backend})` : ''}  lip sync ${c.lip_sync}  ${c.placement}  shots ${c.shots.join(',')}`);
+    for (const c of p.motions) say(`clip ${c.clip.padEnd(8)} ${c.licence}  ${c.shots.join(',')}`);
+    for (const w of p.warnings) say(`WARNING  ${w}`);
+    for (const e of p.errors) say(`ERROR    ${e}`);
+    say(`${Object.keys(p.characters).length} character(s): ${Object.values(p.characters).filter((c) => c.status === 'rigged').length} rigged, ${Object.values(p.characters).filter((c) => c.status === 'static').length} static, ${Object.values(p.characters).filter((c) => c.status === 'missing').length} without a model; ${p.motions.length} clip(s); ${p.errors.length} error(s), ${p.warnings.length} warning(s) -> direction/character-review.md`);
+  }
+}
+
+function capture(params, out, start, end) {
+  const player = join(ROOT, 'render', 'player.html');
+  const flags = process.env.CAPTURE_FLAGS?.trim() ? ['--flags', process.env.CAPTURE_FLAGS.trim()] : [];
+  const q = new URLSearchParams({ film: relative(dirname(player), filmDir).split('\\').join('/'), ...params });
+  rmSync(out, { recursive: true, force: true });
+  const r = spawnSync(process.execPath, [join(ROOT, 'vendor', 'cinecode', 'capture.mjs'), '--url', player, '--params', q.toString(), '--out', out, '--start', String(start), '--end', String(end), '--fresh', ...flags], { encoding: 'utf8', maxBuffer: 64 << 20 });
+  if (r.status !== 0) return (r.stderr || r.stdout || '').trim().split('\n').slice(-3).join(' | ') || `capture exit ${r.status}`;
+  return null;
+}
+function review() {
+  const p = plan(), m = loadManifest(filmDir), [w, h] = modeSize(m, 'draft');
+  const dir = join(filmDir, 'render', 'review', 'characters'), tmp = join(filmDir, 'render', 'tmp', 'character-review'), frames = [], failed = [];
+  mkdirSync(dir, { recursive: true });
+  const name6 = (f) => `${String(f).padStart(6, '0')}.png`;
+  for (const [name, c] of Object.entries(p.characters)) {
+    if (!c.glb) continue;
+    const err = capture({ turnaround: c.slug, w: '360', h: '480' }, tmp, 0, 3);
+    const views = [0, 1, 2, 3].map((i) => join(tmp, name6(i)));
+    if (err || !views.every((f) => existsSync(f))) { failed.push(`${name}: turnaround not rendered (${err || 'frames missing'})`); continue; }
+    if (new Set(views.map((f) => createHash('sha1').update(readFileSync(f)).digest('hex'))).size < 3) { failed.push(`${name}: the turnaround looks the same from every side (model not visible)`); continue; }
+    const out = join(dir, `${c.slug}_turnaround.png`);
+    const r = spawnSync('ffmpeg', ['-v', 'error', '-y', ...views.flatMap((f) => ['-i', f]), '-filter_complex', 'hstack=inputs=4', '-frames:v', '1', out]);
+    if (r.status !== 0) { failed.push(`${name}: ffmpeg could not join the turnaround`); continue; }
+    frames.push({ what: `${name} turnaround (front, right side, back, left side)`, path: `render/review/characters/${c.slug}_turnaround.png` });
+  }
+  for (const s of film.shots) {
+    const es = charEntries(s);
+    if (!es.length) continue;
+    const err = capture({ w: String(w), h: String(h), fallback: '1' }, tmp, s.start, s.start);
+    if (err || !existsSync(join(tmp, name6(s.start)))) { failed.push(`${s.id}: first frame not rendered (${err || 'frame missing'})`); continue; }
+    renameSync(join(tmp, name6(s.start)), join(dir, `${s.id}_first.png`));
+    frames.push({ what: `${s.id} first frame (${es.map((e) => `${e.name} at ${e.at}`).join(', ')})`, path: `render/review/characters/${s.id}_first.png` });
+  }
+  rmSync(tmp, { recursive: true, force: true });
+  p.errors.push(...failed);
+  reviewDoc(p, frames); report(p, { frames });
+  for (const f of frames) say(`frame  ${f.path}`);
+  return p.errors.length ? 1 : 0;
+}
+
+// ---- lip sync: WAV loudness envelope
+function wavEnvelope(file) {
+  const b = readFileSync(file);
+  if (b.toString('ascii', 0, 4) !== 'RIFF' || b.toString('ascii', 8, 12) !== 'WAVE') throw new Error('not a WAV file');
+  let off = 12, fmt = null, data = null;
+  while (off + 8 <= b.length) {
+    const id = b.toString('ascii', off, off + 4), len = b.readUInt32LE(off + 4);
+    if (id === 'fmt ') fmt = { tag: b.readUInt16LE(off + 8), ch: b.readUInt16LE(off + 10), rate: b.readUInt32LE(off + 12), bits: b.readUInt16LE(off + 22) };
+    else if (id === 'data') data = b.subarray(off + 8, Math.min(b.length, off + 8 + len));
+    off += 8 + len + (len % 2);
+  }
+  if (!fmt || !data) throw new Error('WAV without fmt or data chunk');
+  const bytes = fmt.bits / 8, frame = bytes * fmt.ch;
+  const read = fmt.tag === 3 && fmt.bits === 32 ? (o) => data.readFloatLE(o) : fmt.bits === 16 ? (o) => data.readInt16LE(o) / 32768
+    : fmt.bits === 24 ? (o) => data.readIntLE(o, 3) / 8388608 : fmt.bits === 32 ? (o) => data.readInt32LE(o) / 2147483648 : null;
+  if (!read) throw new Error(`WAV format ${fmt.tag}/${fmt.bits} bit is not supported`);
+  const total = Math.floor(data.length / frame), win = fmt.rate / LIPSYNC_FPS, n = Math.ceil(total / win), rms = [];
+  for (let k = 0; k < n; k++) {
+    const a = Math.floor(k * win), z = Math.min(total, Math.floor((k + 1) * win));
+    let sum = 0;
+    for (let i = a; i < z; i++) { const v = read(i * frame); sum += v * v; }
+    rms.push(Math.sqrt(sum / Math.max(1, z - a)));
+  }
+  const peak = Math.max(...rms, 1e-9);
+  let prev = 0;                    // opens at once, closes over a few frames (a mouth does not snap shut between syllables)
+  return rms.map((v) => { const x = v / peak < 0.05 ? 0 : v / peak; prev = Math.max(x, prev * 0.6); return +prev.toFixed(3); });
+}
+function lipsync() {
+  const fps = film.fps || 24, lines = {}, missing = [], m = existsSync(join(filmDir, 'production-manifest.json')) ? loadManifest(filmDir) : null;
+  const slug = (s) => String(s).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+  for (const s of film.shots) for (const e of charEntries(s)) {
+    if (!e.line) continue;
+    const d = shotLines(s).find((l) => l.id === e.line);
+    if (!d) { missing.push(`${s.id} ${e.name}: line id "${e.line}" is not a line of this shot`); continue; }
+    const entry = m?.audio?.dialogue?.find((x) => x.shot === s.id && x.cue === d.cue && x.line === d.line);
+    const file = entry?.file || `audio/dialogue/${e.line}_${slug(d.cue)}.wav`;
+    if (!existsSync(join(filmDir, file))) { missing.push(`${e.line} ${e.name}: ${file} is missing (run the voices stage first)`); continue; }
+    try { lines[e.line] = { file, start_s: +(d.start / fps).toFixed(4), env: wavEnvelope(join(filmDir, file)) }; }
+    catch (err) { missing.push(`${e.line} ${e.name}: ${file}: ${err.message}`); }
+  }
+  writeFileSync(join(filmDir, 'direction', 'lipsync.json'), JSON.stringify({ fps: LIPSYNC_FPS, lines }) + '\n');
+  if (m) { syncManifest(filmDir, m); saveManifest(filmDir, m); }
+  const stale = m ? m.shots.filter((s) => Object.values(s.clips || {}).some((c) => c.status === 'stale')).map((s) => s.id) : [];
+  if (asJson) console.log(JSON.stringify({ lines: Object.fromEntries(Object.entries(lines).map(([k, v]) => [k, { file: v.file, start_s: v.start_s, windows: v.env.length, open: v.env.filter((x) => x > 0).length }])), missing, stale }, null, 2));
+  else {
+    for (const [id, v] of Object.entries(lines)) say(`${id}  ${v.file}  ${v.env.length} window(s) at ${LIPSYNC_FPS} fps, mouth open in ${v.env.filter((x) => x > 0).length}`);
+    for (const x of missing) say(`ERROR    ${x}`);
+    say(`${Object.keys(lines).length} line(s) -> direction/lipsync.json${stale.length ? `; stale clips: ${stale.join(', ')} (render them again: node tools/render.mjs ${filmArg} --draft)` : ''}`);
+  }
+  return missing.length ? 1 : 0;
+}
+
+if (cmd === 'plan') { const p = plan(); reviewDoc(p, null); report(p); process.exit(p.errors.length ? 1 : 0); }
+else if (cmd === 'review') process.exit(review());
+else process.exit(lipsync());

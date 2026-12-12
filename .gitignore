@@ -23,3 +23,6 @@ films/*/audio/dialogue/*.wav
 films/*/audio/library/*.wav
 films/_e2e-run/
 films/dashboard.html
+films/*/export/characters/
+films/*/render/review/
+assets/library/motions/local/
