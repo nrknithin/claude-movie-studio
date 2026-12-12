@@ -23,3 +23,5 @@ films/*/audio/dialogue/*.wav
 films/*/audio/library/*.wav
 films/_e2e-run/
 films/dashboard.html
+tools/py/.venv/
+tools/py/.cache/
