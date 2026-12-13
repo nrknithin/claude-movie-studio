@@ -137,6 +137,9 @@ All tools are zero-dependency Node ESM scripts in `tools/` (run from the repo ro
 | `dialogue_lines.mjs` | `node tools/dialogue_lines.mjs <film> [--json]` lists dialogue lines with WAV status (missing, stale, ok) | 0 ok, 2 usage |
 | `sound_plan.mjs` | `node tools/sound_plan.mjs <film>` cue sheet from scenes and shots into `audio/sound-plan.md` and the manifest | 0 ok, 1 error, 2 usage |
 | `freesound.mjs` | `search "<query>" [--max-dur S] [--min-dur S] [--n 10] [--json]`, `fetch <id> --film <film> [...]`, `import <path> --film <film> --source ... --licence ... --author ...`, `oauth [--code <code>\|--refresh]` | 0 ok, 1 failure or licence rejected, 2 usage or missing credentials |
+| `look.mjs` | `node tools/look.mjs <film> [--check] [--json]` copies the director card's `## Look` json block (exposure, bloom, grade, depth of field, per-scene overrides) to `direction/look.json` for the player | 0 ok, 1 missing or invalid block, 2 usage |
+| `polyhaven.mjs` | `search hdris\|textures\|models "<words>"`, `fetch hdri\|texture\|model <id> --film <film> [--res 1k] [--set <set>]`: Poly Haven assets (CC0, no key) into `assets/library/polyhaven/` with a row in `assets/library/LICENSES.csv`; `POLYHAVEN_MOCK=1` for offline fixtures | 0 ok, 1 failure or nothing found, 2 usage |
+| `glb_lights.mjs` | `node tools/glb_lights.mjs <film> [--set <slug>] [--convert]` reports the light units of the set glbs, converts Blender's default photometric units to three.js units (x 1/683) and records `light_units` in `sets.json`; the proof is `node tools/render.mjs <film> --check-exposure` (exit 1 above 5 % clipped pixels) | 0 ok, 1 a glb looks unconverted, 2 usage |
 | `mix.mjs` | `node tools/mix.mjs <film> [--lufs -14] [--tp -1]` builds `audio/mix.wav`, ducks ambience and music under dialogue, loudnorm two-pass | 0 ok, 1 failure, 2 usage |
 | `compose.mjs` | `node tools/compose.mjs <film> --draft\|--final [--compositor ffmpeg] [--allow-mock]` (`--final` refuses mock dialogue without `--allow-mock`) joins clips, titles, transitions, audio and end credits | 0 ok, 1 failure, 2 usage, 3 compositor not installed (hyperframes) |
 | `workflow_check.mjs` | `node tools/workflow_check.mjs [--contract <file>] [--json]` checks the stage I/O contract `tools/workflow.json`: every input has a producer, every output a reader or deliverable mark, the studio skill and the contract name the same skills and tools, no orphan tools | 0 clean, 1 findings, 2 usage |
@@ -162,6 +165,7 @@ All tools are zero-dependency Node ESM scripts in `tools/` (run from the repo ro
 | ffmpeg | Encoding, compositing, mixing, loudness normalisation |
 | Gemini TTS via `studio-tts` MCP (`mcp/gemini-tts`) | Dialogue voices; depends on `@modelcontextprotocol/sdk` and `zod` |
 | [Freesound](https://freesound.org) API | Ambience, SFX, music (CC0 and CC-BY only), credited in the end credits |
+| [Poly Haven](https://polyhaven.com) API | HDRIs (image-based light), textures and models, all CC0; listed in the end credits |
 | HyperFrames (HeyGen, Apache-2.0) | Optional compositor, planned; not installed, compose falls back to ffmpeg |
 
 ## Repository layout
@@ -289,7 +293,7 @@ Everything below runs inside `/film` as one workflow. No stage depends on a tool
 | 1 | `add-end-to-end-workflow-check` | Stage input and output contract (`tools/workflow.json`), `workflow_check`, and `npm run e2e`, which runs every stage offline on a fixture film, including an interrupted and resumed render | done 2026-12-12 |
 | 2 | `add-voice-qa` | Every voice line checked automatically: words said (local Whisper), voice direction read aloud, length, pauses, pitch per character | before the Milestone 1 restart |
 | 3 | `milestone-1-short-film` | The first real short through every stage (paused 2026-12-11, restarts after the specs) | after 1-2 |
-| 4 | `improve-render-look` | Correct exposure, ACES tone mapping, post effects (bloom, grain, grade, depth of field), Poly Haven CC0 HDRIs and textures | after Milestone 1 |
+| 4 | `improve-render-look` | Correct exposure, ACES tone mapping, post effects (bloom, grain, grade, depth of field), Poly Haven CC0 HDRIs and textures | done 2026-12-12 |
 | 5 | `add-story-cuts` | One story, several cuts: the full film (16:9) and 30-60 s reels (9:16) that are each a complete story loop, re-rendered rather than cropped, with captions and a mix per part | after Milestone 1 |
 | 6 | `add-language-versions` | One picture, several languages (English and Malayalam first): dialogue, mix and captions per language | after Milestone 1 |
 | 7 | `add-sculta-set-builder` | Spike Sculta as a light headless set builder; if it passes, choose the builder per set and build the cameras in three.js from `shots.json` | spike any time, rest after Milestone 1 |
@@ -309,6 +313,7 @@ Known limitations:
 - [three.js](https://github.com/mrdoob/three.js) (MIT)
 - [OpenSpec](https://github.com/Fission-AI/OpenSpec) by Fission-AI (MIT)
 - [Freesound](https://freesound.org) and its contributors (sounds are individually licensed)
+- [Poly Haven](https://polyhaven.com) and its contributors (HDRIs, textures, models; CC0)
 - [Model Context Protocol SDK](https://github.com/modelcontextprotocol/typescript-sdk) and [zod](https://github.com/colinhacks/zod) (MIT)
 
 Full list with pinned commits: [NOTICE.md](NOTICE.md).

@@ -1,6 +1,7 @@
 // End-credits text builder shared by compose.mjs (card + credits.txt) and mix.mjs (duration). Zero dependencies.
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { readAssetRows } from './assets_lib.mjs';
 import { castFor, languagesOf } from './lang.mjs';
 
 export function loadSidecars(filmDir) {
@@ -24,7 +25,7 @@ export function creditsEnabled(m, filmDir) {
   if (soundUsed(m)) return true;
   if (ec?.enabled === false) return false;
   if (ec?.enabled === true) return true;
-  return !!(m.credits || loadSidecars(filmDir).length);
+  return !!(m.credits || loadSidecars(filmDir).length || readAssetRows(filmDir).length);
 }
 
 // -> { lines[], text, dur } ; dur = end_credits.dur || max(5, lines * 0.6)
@@ -62,6 +63,9 @@ export function buildCredits(m, filmDir) {
   };
   section('SOUND', [...(m.audio?.ambience || []), ...(m.audio?.sfx || [])]);
   section('MUSIC', m.audio?.music);
+  // visual assets fetched into assets/library/ (tools/polyhaven.mjs): one line each (CC0 needs no credit; we give one anyway)
+  const assets = [...new Set(readAssetRows(filmDir).map((r) => r.credit).filter(Boolean))];
+  if (assets.length) L.push('ASSETS', '', ...assets, '');
   L.push('MADE WITH', '', 'cinecode (MIT) — Sarp Yıldız', 'escapement (MIT) — Leon Lin', 'three.js (MIT)', 'FFmpeg', '');
   while (L.length && L[L.length - 1] === '') L.pop();
   const dur = m.timeline?.end_credits?.dur ?? Math.max(5, L.length * 0.6);
