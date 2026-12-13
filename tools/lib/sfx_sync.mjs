@@ -13,6 +13,7 @@ export const SR = 48000;
 export const ATTACK_WIN = 0.001;     // s, RMS window for the attack search
 export const ATTACK_REL = 0.25;      // -12 dB below the loudest window: the first window above it is "the hit"
 export const PEAK_WIN = 0.05;        // s, smoothing window for the swell peak
+export const SFX_TP_TOLERANCE = 0.3;   // dB: loudnorm's measured output peak may sit this far above its target; the check fails beyond it (so the real limit is -2.2 dBTP)
 export const SFX_TP_CEILING = -2.5;  // dBTP ceiling of a mix that holds frame-synced effects
 export const ALIGNS = ['attack', 'peak', 'start'];
 export const PEAK_WORDS = /\b(swell|rise|riser|build|crescendo|surge|ramp|growl up|sting up)/i;   // label words that default to align "peak"

@@ -243,6 +243,7 @@ if (existsSync(cutsFile)) {
     const movesFromStart = (s) => s.action_from_frame_1 === true || (s.camera && typeof s.camera === 'object' && s.camera.move && typeof s.camera.move === 'object' && s.camera.move.moving_at_start === true);
     const openingCheck = (label, firstItem) => {
       const s = firstItem && byId.get(String(firstItem.shot));
+      if (s && Number(firstItem.in) > 0) { pw(`${label}first shot ${s.id} opens mid-shot (in ${firstItem.in}); its frame-1 motion flags do not describe the opening frame, so the opening rule is not checked here (verify motion on the clip)`); return; }
       if (s && !movesFromStart(s)) pw(`${label}first shot ${s.id} does not move from frame 1 (set action_from_frame_1: true or camera.move.moving_at_start: true; opening rule)`);
     };
     openingCheck('', (p.shots || [])[0]);

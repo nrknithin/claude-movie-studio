@@ -133,8 +133,8 @@ export function runLevel(runs, frame) {            // player and tests: the leve
 // A blink that finds no free moment inside its allowed range moves to the first free moment after it (counted in `late`).
 export function blinkTimes(seed, duration, spoken) {
   const rand = rng(seed), busy = spoken.map(([a, z]) => [a - LIP.BLINK_DUR_S, z]).sort((a, b) => a[0] - b[0]);
-  const free = (t) => !busy.some(([a, z]) => t > a && t < z);
-  const nextFree = (t) => { let x = t; for (let i = 0; i < busy.length + 1; i++) { const hit = busy.find(([a, z]) => x > a && x < z); if (!hit) return x; x = hit[1]; } return x; };
+  const free = (t) => !busy.some(([a, z]) => t > a + 1e-6 && t < z - 1e-6);
+  const nextFree = (t) => { let x = t; for (let i = 0; i < busy.length + 1; i++) { const hit = busy.find(([a, z]) => x > a + 1e-6 && x < z - 1e-6); if (!hit) return x; x = hit[1]; } return x; };
   const times = []; let late = 0, prev = 0;
   for (;;) {
     const lo = prev + LIP.BLINK_MIN_S, hi = prev + LIP.BLINK_MAX_S;
@@ -148,8 +148,10 @@ export function blinkTimes(seed, duration, spoken) {
       t = found;
     }
     t = Math.round(t * LIP.FPS) / LIP.FPS;                               // blinks start on a 1/30 s frame
+    // rounding may land back inside a word: test the frame time itself and step forward to the first frame at or after the word end
+    for (let i = 0; i < busy.length + 1 && !free(t); i++) { const hit = busy.find(([a, z]) => t > a + 1e-6 && t < z - 1e-6); t = Math.ceil((hit[1] - 1e-6) * LIP.FPS) / LIP.FPS; late++; }
     if (t + LIP.BLINK_DUR_S > duration) break;
-    times.push(+t.toFixed(4)); prev = t;
+    times.push(+t.toFixed(6)); prev = t;
   }
   return { times, late };
 }

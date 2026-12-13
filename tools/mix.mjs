@@ -38,7 +38,7 @@ import { getCut, pad2, partItems, partManifest, partMixFile } from './lib/cuts.m
 import { buildCredits, creditsEnabled, inAudioCut } from './lib/credits.mjs';
 import { filterScriptArgs } from './lib/ffmpeg.mjs';
 import { fileURLToPath } from 'node:url';
-import { SFX_TP_CEILING, onsetOf, placeSfx } from './lib/sfx_sync.mjs';
+import { SFX_TP_CEILING, SFX_TP_TOLERANCE, onsetOf, placeSfx } from './lib/sfx_sync.mjs';
 import { audioView, langArg, langAudio, languagesOf, mixRel, otherLanguages, resolveLang, runForAllLanguages } from './lib/lang.mjs';
 
 const argv = process.argv.slice(2);
@@ -149,6 +149,7 @@ let r = ff(['-loglevel', 'error', '-y', ...inputs, ...filterScriptArgs(graph), '
 if (r.status !== 0) fail(`premix failed (graph kept: ${graph}): ${r.stderr.trim().split('\n').slice(-3).join(' | ')}`);
 // loudnorm pass 1 (measure) -> pass 2 (linear)
 const synced = cues.filter((c) => c.placed), TPX = TP_GIVEN || !synced.length ? TP : Math.min(TP, SFX_TP_CEILING);
+if (TP_GIVEN && synced.length && TP > SFX_TP_CEILING) console.error(`mix: --tp ${TP} overrides the ${SFX_TP_CEILING} dBTP ceiling of a mix with frame-synced effects`);
 const LN = `I=${LUFS}:TP=${TPX}:LRA=11`;
 r = ff(['-y', '-i', pre, '-af', `loudnorm=${LN}:print_format=json`, '-f', 'null', '-']);
 const js = /\{[^{}]*"input_i"[^{}]*\}/s.exec(r.stderr || ''); if (!js) fail('loudnorm pass 1 produced no measurement');
@@ -163,7 +164,7 @@ let tpOut = null;
 if (synced.length) {   // a mix with frame-synced effects must really stay under the ceiling: measure the written file
   const mj = /\{[^{}]*"input_i"[^{}]*\}/s.exec(ff(['-y', '-i', outFile, '-af', 'loudnorm=print_format=json', '-f', 'null', '-']).stderr || '');
   tpOut = mj ? +JSON.parse(mj[0]).input_tp : null;
-  if (tpOut != null && tpOut > TPX + 0.3) fail(`true peak ${tpOut} dBTP is over the ${TPX} dBTP ceiling of a mix with frame-synced effects (lower the volume of the loudest cue)`);
+  if (tpOut != null && tpOut > TPX + SFX_TP_TOLERANCE) fail(`true peak ${tpOut} dBTP is over the ${TPX} dBTP ceiling of a mix with frame-synced effects (lower the volume of the loudest cue)`);
 }
 return { cues, groups, hasD, me, outFile, tp: TPX, tpOut };
 }

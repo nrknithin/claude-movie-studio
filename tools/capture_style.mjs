@@ -20,7 +20,7 @@
 // Exit: 0 ok, 1 findings or a failed selftest, 2 usage, 3 Python venv requested and not available.
 import { spawnSync } from 'node:child_process';
 import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
-import { basename, join, resolve } from 'node:path';
+import { basename, isAbsolute, join, relative, resolve } from 'node:path';
 import { createHash } from 'node:crypto';
 import { ROOT } from './lib/manifest_lib.mjs';
 import { K, STYLES_DIR, STYLE_FILE, aggregate, cameraShares, classifyMotion, lookDefaults, measureRef, sha16, styleFindings, styleRow } from './lib/style.mjs';
@@ -46,7 +46,8 @@ export function pythonStatus() {
   return o.status === 0 ? { ok: true, versions: o.stdout.trim() } : { ok: false, why: `venv ${VENV} cannot import numpy and cv2 (${(o.stderr || '').trim().split('\n').pop()})` };
 }
 function setupPython() {
-  if (!process.env.STYLE_VENV && !argv.includes('--force')) console.error(`capture_style: STYLE_VENV is not set; the venv goes to ${VENV} inside the repo tree (git-ignored). Prefer a folder outside the repo.`);
+  const inRepo = !relative(ROOT, VENV).startsWith('..') && !isAbsolute(relative(ROOT, VENV));
+  if (inRepo && !argv.includes('--force')) stop(2, `the venv would be created inside the repo (${VENV}). Set STYLE_VENV to a folder outside the repo, or pass --force to build it in the repo anyway`);
   if (!existsSync(venvPy)) {
     const cands = process.env.STYLE_PYTHON ? [process.env.STYLE_PYTHON] : process.platform === 'win32' ? ['python', 'py'] : ['python3', 'python'];
     const py = cands.find((c) => spawnSync(c, ['--version'], { encoding: 'utf8' }).status === 0);

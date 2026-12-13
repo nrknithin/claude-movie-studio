@@ -3,7 +3,7 @@
 // (in a <details>) its status, story, screenplay, direction, generated assets, results and every file in readable form.
 // Usage: node tools/dashboard.mjs [--films <dir>] [--out <file>] [--only <name,name>] [--json] [--watch [--interval <s>]] [--no-frames]
 //   default --films films, --out films/dashboard.html (git-ignored). Links, video and audio players use paths relative to
-//   the output file, so open it from the repo (file:// or any static server). Read-only: never writes into a film folder.
+//   the output file, so open it from the repo (file:// or any static server). Read-only except one git-ignored cache: films/<t>/render/dashboard-frames/ (frame strips; the storage panel lists it).
 //   A project = a folder under --films with story.md or production-manifest.json (scratch folders like _tts-out are skipped).
 //   --json prints the collected data instead of writing HTML.
 //   Reel parts tab (outputs.reels / reels_draft, direction/cuts.json, plot/reel-split.md, reviews.final_cut.cuts) with draft and final

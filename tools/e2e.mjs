@@ -57,7 +57,7 @@ import { copyFileSync, cpSync, existsSync, mkdirSync, readFileSync, readdirSync,
 import { join } from 'node:path';
 import { ROOT } from './lib/manifest_lib.mjs';
 import { buildTimeline } from './lib/timeline.mjs';
-import { clickSamples, measure, swellSamples, wavOf } from './lib/sfx_sync.mjs';
+import { SFX_TP_TOLERANCE, clickSamples, measure, swellSamples, wavOf } from './lib/sfx_sync.mjs';
 import { languageVersions } from './lib/e2e_langs.mjs';
 
 const argv = process.argv.slice(2);
@@ -225,7 +225,11 @@ async function main() {
   // ---- add-style-capture steps ----
   // a captured style: the synthetic-reference selftest (core path always, opencv path when the scratchpad venv exists), then the
   // film wiring: two tiny grey clips -> capture -> use --write -> preproduction_check wants the card's Style row
-  node('preproduction', 'capture_style --selftest', 'tools/capture_style.mjs', ['--selftest']);
+  {
+    const so = node('preproduction', 'capture_style --selftest', 'tools/capture_style.mjs', ['--selftest'], { quiet: true });
+    const cv = /^.*opencv path.*$/mi.exec(so)?.[0]?.trim() || 'opencv path: no line reported';
+    okLine('preproduction', 'style opencv path', /SKIP/i.test(cv) ? `SKIPPED (not covered): ${cv}; set STYLE_VENV=<scratch venv>` : `ran: ${cv}`);
+  }
   {
     const sd = join(DIR, '_styles'), rd = DIR;
     for (const [n, c] of [['a', '0x606060'], ['b', '0x707070']]) spawnSync('ffmpeg', ['-v', 'error', '-y', '-f', 'lavfi', '-i', `color=c=${c}:s=180x320:r=25:d=3`, '-pix_fmt', 'yuv420p', join(rd, `_ref-${n}.mp4`)]);
@@ -377,6 +381,15 @@ async function main() {
   node('voices', 'characters lipsync', 'tools/characters.mjs', ['lipsync', FILM]);
   const lip = JSON.parse(readFileSync(join(DIR, 'direction', 'lipsync.json'), 'utf8')).lines?.S01_01;
   if (!lip || !lip.env.some((v) => v > 0.5)) fail('voices/lipsync', 'direction/lipsync.json has no open-mouth envelope for S01_01');
+  {   // dense speech: no blink (0.12 s) overlaps a word window once rounded to its frame
+    const { blinkTimes } = await import('./lib/lipsync.mjs');
+    let bad = 0;
+    for (let seed = 1; seed <= 60; seed++) {
+      const sp = []; let t = 1; while (t < 58) { const a = t + ((seed * 13) % 10) / 30, z = a + 0.1 + ((seed * t) % 7) / 20; sp.push([a, z]); t = z + 0.05 + ((seed + t) % 5) / 30; }
+      for (const b of blinkTimes(seed, 60, sp).times) if (sp.some(([a, z]) => Math.min(b + 0.12, z) - Math.max(b, a) > 1e-6)) bad++;
+    }
+    if (bad) fail('voices/lipsync', `${bad} blink(s) overlap a spoken word in the dense-speech check`);
+  }
   {   // ---- add-word-timed-lipsync steps: word times, mouth shapes held 2+ frames, seeded blinks, expression/look lead, old files render
     const { LIP } = await import('./lib/lipsync.mjs');
     const lf = join(DIR, 'direction', 'lipsync.json'), text0 = readFileSync(lf, 'utf8'), J = JSON.parse(text0), L = J.lines.S01_01, bad = (m) => fail('voices/word-lipsync', m);
@@ -533,7 +546,7 @@ async function main() {
     const c1 = probeAt(compFrame('S01', EV1), 0.4, 0.9, 'attack', 'door slam'), c2 = probeAt(compFrame('S02', EV2), 0.9, 1.8, 'peak', 'light swell');
     for (const c of [c1, c2]) if (!(c.err <= 1 / fps)) fail('sound/sfx-sync', `${c.want}: measured ${c.ms} ms off its event frame in audio/mix.wav (limit ${(1000 / fps).toFixed(1)} ms)`);
     const pk = /Peak:\s+(-?[\d.]+) dBFS/.exec(spawnSync('ffmpeg', ['-hide_banner', '-nostdin', '-i', join(SD, 'audio', 'mix.wav'), '-af', 'ebur128=peak=true', '-f', 'null', '-'], { encoding: 'utf8' }).stderr.split('Summary')[1] || '');
-    if (!pk || Number(pk[1]) > -2.5 + 0.3) fail('sound/sfx-sync', `true peak of the synced mix is ${pk?.[1]} dBTP, ceiling -2.5`);
+    if (!pk || Number(pk[1]) > -2.5 + SFX_TP_TOLERANCE) fail('sound/sfx-sync', `true peak of the synced mix is ${pk?.[1]} dBTP, ceiling -2.5`);
     okLine('sound', 'sfx sync: frame-exact', `door slam attack ${c1.ms} ms, light swell peak ${c2.ms} ms off the event frame (limit ${(1000 / fps).toFixed(1)} ms); frames ${pl.map((x) => x.start_frame).join(',')}; peak ${pk[1]} dBTP`);
     node('sound', 'sfx_sync report', 'tools/sfx_sync.mjs', ['report', SUB], { quiet: true });
     rmSync(SD, { recursive: true, force: true });

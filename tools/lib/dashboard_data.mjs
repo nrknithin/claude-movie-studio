@@ -1,7 +1,7 @@
 // dashboard_data.mjs - data collectors for tools/dashboard.mjs: reel parts, the "Needs you" list, review prompts, the first-second
 // frame strip and the storage panel. Zero dependencies (ffmpeg only for the frame strip). Everything here only READS a film; the one
-// thing written is the frame cache under films/<t>/render/dashboard-frames/<file hash>/ (git-ignored, safe to delete, rebuilt on demand).
-// Nothing in this file deletes anything: the storage panel only lists sizes and prints commands for the maintainer to run.
+// thing written is the frame cache under films/<t>/render/dashboard-frames/<file hash>/ (git-ignored, safe to delete, rebuilt on demand;
+// folders of changed files are not pruned: nothing here deletes, the storage panel lists the cache with a command to clear it).
 import { createHash } from 'node:crypto';
 import { createReadStream, existsSync, lstatSync, readFileSync, readdirSync, statSync, writeFileSync, mkdirSync } from 'node:fs';
 import { basename, join, relative, sep } from 'node:path';
@@ -148,25 +148,28 @@ export function dirBytes(dir) {   // like du: lstat, never follows symlinks, nev
 }
 // Rows: { path (relative to repo root or absolute), label, bytes, files, safe, why, cmd }. `cmd` is printed for the maintainer; this
 // module never runs it. Anything not "safe" has no command.
+// Platform-specific text for the maintainer to run; the dashboard never runs it. Paths are shown relative to the repo when inside it.
+const removeCmd = (abs) => process.platform === 'win32' ? `Remove-Item -Recurse -Force "${abs}"` : `rm -rf '${abs.replace(/'/g, `'\\''`)}'`;
 export function storageRows(repoRoot, filmsDir, filmNames) {
   const rows = [], rel = (p) => relative(repoRoot, p).split(sep).join('/') || p;
   const add = (abs, label, safe, why) => {
     if (!existsSync(abs)) return;
     const { bytes, files } = dirBytes(abs);
-    rows.push({ path: rel(abs), label, bytes, files, safe, why, cmd: safe ? `rm -rf ${JSON.stringify(rel(abs)).slice(1, -1).replace(/ /g, '\\ ')}` : '' });
+    rows.push({ path: rel(abs), label, bytes, files, safe, why, cmd: safe ? removeCmd(abs) : '' });
   };
   for (const n of filmNames) {
     const d = join(filmsDir, n);
     add(join(d, 'render', 'frames'), `${n}: render frames`, true, 'PNG frames of the last render; render.mjs makes them again, the clips are kept');
-    add(join(d, 'render', 'tmp'), `${n}: render tmp`, true, 'scratch of a running render');
+    add(join(d, 'render', 'tmp'), `${n}: render tmp`, false, 'scratch of a render that may be running: clear only when no render is running');
     add(join(d, 'render', 'cuts'), `${n}: cut views`, true, 'per-cut work copy (reframed glb and direction); cut_plan and render --cut rebuild it');
     add(join(d, 'render', 'clips'), `${n}: shot clips`, false, 'rendered shot clips: deleting means rendering every shot again (slow); clear only to start over');
     add(join(d, 'render', 'dashboard-frames'), `${n}: dashboard frame cache`, true, 'this dashboard\'s first-second JPEG cache; the next run makes it again');
-    add(join(d, 'audio', 'tts-out'), `${n}: tts-out`, true, 'raw TTS output before voice_post; the normalised lines in audio/dialogue are the ones used');
+    add(join(d, 'audio', 'tts-out'), `${n}: tts-out`, false, 'raw PAID Gemini TTS output; voice_post needs it to re-normalise a line, and making it again costs per use');
     add(join(d, 'audio', 'library', '_src'), `${n}: sound sources`, true, 'downloaded originals of imported sounds; the trimmed files in audio/library stay');
     add(join(d, 'reference'), `${n}: reference videos`, false, 'analysis copies of reference reels: git-ignored, never published; keep until the style is captured');
   }
-  add(join(filmsDir, '_tts-out'), 'films/_tts-out (TTS scratch)', true, 'raw and mock TTS output shared by every film; voice_post output is elsewhere');
+  add(join(filmsDir, '_tts-out'), 'films/_tts-out (TTS scratch)', false, 'raw PAID Gemini TTS output of every film (voices skill step 5 reads it); only the mock/ subfolder is free to recreate');
+  add(join(filmsDir, '_tts-out', 'mock'), 'films/_tts-out/mock (mock TTS)', true, 'tone WAVs of tools/tts_mock.mjs; free to recreate');
   const venvs = [process.env.VOICE_QA_VENV, join(repoRoot, 'tools', 'py', '.venv'), join(repoRoot, 'tools', 'py', '.cache')].filter(Boolean);
   for (const v of [...new Set(venvs)]) add(v, `venv / cache ${basename(v)}`, true, 'Python environment made from tools/py/requirements.txt; the tool makes it again on first use');
   return rows;
