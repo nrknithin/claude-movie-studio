@@ -63,7 +63,7 @@ export function mixHash(m, filmDir, tl, creditsDur = 0) {
   const item = (e) => ({ file: e.file || null, f: fstat(e.file), start: e.start ?? null, dur: e.dur ?? null, shot: e.shot ?? null, scene: e.scene ?? null, volume: e.volume ?? null });
   return hashOf({
     fps: m.fps,
-    dialogue: (au.dialogue || []).map((d) => ({ shot: d.shot, start: d.start ?? null, volume: d.volume ?? null, file: d.file || null, f: fstat(d.file) })),
+    dialogue: (au.dialogue || []).map((d) => ({ shot: d.shot, start: d.start ?? null, volume: d.volume ?? null, file: d.file || null, f: fstat(d.file), ...(d.qa === 'fail' ? { qa: 'fail' } : {}) })),
     ambience: (au.ambience || []).map(item), sfx: (au.sfx || []).map(item), music: (au.music || []).map(item),
     timeline: tl.seg.filter((s) => s.kind !== 'credits').map((s) => ({ kind: s.kind, id: s.id, start: s.start, frames: s.frames, in: s.in ?? null, trans: s.trans,
       title: s.title ? { text: s.title.text, dur: s.title.dur } : null })),

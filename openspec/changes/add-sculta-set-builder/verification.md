@@ -128,6 +128,15 @@ Known and left as they are (small):
   tool writes); the player also accepts an unwrapped table.
 - `SCULTA_CLI` must be the `.mjs` file or a real executable; a Windows `.cmd` shim is not started (no shell).
 
+## Merge of main (2026-12-13)
+
+Merged `origin/main` at 9386b99 (voice QA, PR #10). Conflicts only in `MEMORY.md` (both notes kept) and the header comment of
+`tools/e2e.mjs` (both descriptions kept); the e2e steps of both changes merged without overlap. After the merge:
+`node tools/workflow_check.mjs` exit 0 (8 stages, 18 skills, 20 stage tools), `npm run e2e` exit 0 (47 s; kitchen built by
+`sculta_build` from the recorded build, sculta refusal without the spike marker, camera sources S01/S02 `shots.json` and S03
+`glb`; `voice_qa`, its rerun, `--selftest`, the qa-fail line left out of the mix and refused by `compose --final`),
+`npm run spec:validate` 19 passed, 0 failed. Sculta was not installed for this run, so the live build path was not repeated.
+
 ## Not verified
 
 - **Laptop live Blender**: the Blender side of 3.1 is the headless `bpy` 5.3.0 module (cloud exception), not the
