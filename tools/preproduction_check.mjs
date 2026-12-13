@@ -17,12 +17,15 @@
 //              location, description, time_of_day, lighting, props, characters (shots is added in the shots stage)
 //   builder    optional per set: builder blender|sculta (default blender), lights[], animations[] (shapes: tools/lib/sets_lib.mjs);
 //              a set with builder sculta is refused while MEMORY.md (or --memory <file>) has no `sculta-spike: PASS`
+//   style      when direction/style.json exists (tools/capture_style.mjs use): it matches styles/<name>.json, its look block is valid,
+//              the card has a "| Style | <name> ..." row and the card's grade temperature stays within 0.5 of the style's
 // Preproduction is marked done only after this exits 0.
 // Exit: 0 clean, 1 findings, 2 usage (no film dir, no manifest, no assembled screenplay).
 import { existsSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { loadManifest, manifestPath } from './lib/manifest_lib.mjs';
 import { lookFindings, lookSyncFinding } from './lib/look.mjs';
+import { styleFindings } from './lib/style.mjs';
 import { hasName, readBreakdown, readScenes, screenplayFile, parseSlugline } from './lib/screenplay.mjs';
 import { MEMORY_FILE, builderOf, scultaSpikePassed, setExtrasFindings } from './lib/sets_lib.mjs';
 
@@ -107,6 +110,9 @@ if (card) {
   for (const f of lk.findings) add('look', f);
   if (!lk.findings.length) { const f = lookSyncFinding(filmDir, lk.look, pos[0]); if (f) add('look', f); }
 }
+
+// captured style (only when direction/style.json exists: the film follows styles/<name>.json; tools/capture_style.mjs)
+for (const f of styleFindings(filmDir)) add('style', f);
 
 // sets.json and manifest sets
 const setsFile = join(filmDir, 'direction', 'sets.json');

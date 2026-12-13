@@ -25,6 +25,10 @@ Optional external tools (not in this repo, not a dependency):
 |---|---|---|---|
 | Sculta (`sculta-3d` 0.4.6) | `tools/sculta_build.mjs` runs its CLI as a separate program for sets with `builder: sculta` (path in `SCULTA_CLI`) | https://www.npmjs.com/package/sculta-3d | GPL-3.0-or-later. Never copied into this MIT repo and never added to `package.json`; installed by the user outside the repo. `tools/fixtures/e2e/sculta/kitchen.glb` is a model it exported from this repo's own script `tools/fixtures/e2e/shots/direction/sets/kitchen.sculta` (output of the program, no Sculta code). |
 
+Ideas (not code) from FavStash (https://github.com/alisadiq-ai/favstash-ai-video-editing-skills, Apache-2.0) shaped `tools/capture_style.mjs` (capturing a reference style by measuring reels); nothing of FavStash was read, copied or vendored, the code is this repo's own.
+
+Optional Python packages for `tools/py/measure_style.py`, installed by the user into a venv outside the repo (`tools/py/requirements-style.txt`): numpy (BSD-3-Clause) and opencv-python-headless (Apache-2.0; bundles FFmpeg under LGPL-2.1). Not part of this repo.
+
 Sound assets (Freesound and others) are not vendored: each file carries its own licence (CC0 or CC-BY only), recorded per film in `films/<t>/audio/library/LICENSES.csv`.
 
 Visual assets from Poly Haven (HDRIs, textures, models; all CC0) are not vendored either: `tools/polyhaven.mjs` downloads them per film into `films/<t>/assets/library/polyhaven/` (git-ignored) and records each in `films/<t>/assets/library/LICENSES.csv`. The test HDRI `tools/fixtures/polyhaven/fixture_sky_1k.hdr` and the LUTs in `render/luts/` are generated or written for this repository (MIT), not third-party assets. The player's post-processing uses three.js's own add-ons from `node_modules/three/examples/jsm` (MIT, same package).
