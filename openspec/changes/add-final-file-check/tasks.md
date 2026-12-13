@@ -13,5 +13,5 @@
 
 - [x] 3.1 `tools/fixtures/make_qc_fixtures.mjs` and e2e steps (design 9).
 - [x] 3.2 `node tools/workflow_check.mjs`, `npm run spec:validate`, `node tools/e2e.mjs --no-cuts` pass.
-- [ ] 3.3 Full `npm run e2e` (with the reels cut) passes: the integrator runs it once (the reel parts' first-second gate and caption note are asserted there).
+- [x] 3.3 Full `npm run e2e` (with the reels cut) passes: the integrator runs it once (the reel parts' first-second gate and caption note are asserted there).
 - [ ] 3.4 Maintainer: confirm the caption position on a real Instagram preview (design 6).

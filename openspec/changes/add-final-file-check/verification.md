@@ -23,3 +23,8 @@ See design.md 3: black window 0.5 s at mean gray 24, still limit 1.5, black/froz
 ## Not run
 
 The reels-cut e2e; real Instagram preview; any check against a real (non-fixture) film.
+
+
+## Integration run (branch claude/favstash-borrowings, 2026-12-13)
+
+`node tools/workflow_check.mjs` exit 0; `npm run spec:validate` exit 0 (25 passed); `npm run e2e` as one command exit 0 (no-cuts run PASS in 161 s, full reels run PASS in 901 s) with this change's e2e steps in the output.

@@ -13,5 +13,5 @@
 
 - [x] 3.1 `tools/fixtures/make_hooks_fixture.mjs` and e2e `hooks` steps (design 9).
 - [x] 3.2 `node tools/workflow_check.mjs`, `npm run spec:validate`, `node tools/e2e.mjs --no-cuts` pass.
-- [ ] 3.3 Full `npm run e2e` (with the reels cut) passes and the e2e reel-split still lints with notes only: the integrator runs it once.
+- [x] 3.3 Full `npm run e2e` (with the reels cut) passes and the e2e reel-split still lints with notes only: the integrator runs it once.
 - [ ] 3.4 Maintainer: watch one real draft with the sound off (muted test) and pick the opening variants on real frames.

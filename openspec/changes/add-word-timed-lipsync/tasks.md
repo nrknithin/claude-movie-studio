@@ -18,4 +18,4 @@
 
 - [x] 4.1 e2e (`--no-cuts`): word times by syllable split with mock voices, mouth shapes held 2+ frames, blinks seeded and outside words and identical on a second run, expression and look 0.1 s before the word, the five picture differences, an envelope-only file still opens the mouth, `validate_shots_ext` refuses a look on word 9.
 - [ ] 4.2 Word times from a real recogniser on a real line (needs the Whisper model in the venv cache; see verification.md).
-- [ ] 4.3 The full `npm run e2e` with the reels cut (run once by the integrator).
+- [x] 4.3 The full `npm run e2e` with the reels cut (run once by the integrator).

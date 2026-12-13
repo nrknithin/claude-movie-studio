@@ -11,4 +11,4 @@
 
 - [x] 3.1 `tools/fixtures/make_dashboard_fixtures.mjs` and the marked e2e block (reel tab, needs, strip, cache hit, no ffmpeg, no frames, read-only, watch).
 - [x] 3.2 `node tools/workflow_check.mjs`, `npm run spec:validate`, `node tools/e2e.mjs --no-cuts` pass.
-- [ ] 3.3 Full `npm run e2e` (with the reels cut) passes: the integrator runs it once (the reel-parts tab on the real fixture film is asserted there).
+- [x] 3.3 Full `npm run e2e` (with the reels cut) passes: the integrator runs it once (the reel-parts tab on the real fixture film is asserted there).

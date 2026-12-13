@@ -15,4 +15,4 @@
 - [x] 3.1 `node tools/sfx_sync.mjs selftest` (generated clicks and swells).
 - [x] 3.2 e2e block: a generated click (attack at 0.3 s) and swell (peak at 0.7 s) mixed in a mini film; whole-frame start frames; the written mix measured back within one frame of the event frame; true peak under the ceiling.
 - [x] 3.3 Films without events: `mix_hash` equal to the one the base code computes.
-- [ ] 3.4 `npm run e2e` (full, with reels) once by the integrator.
+- [x] 3.4 `npm run e2e` (full, with reels) once by the integrator.

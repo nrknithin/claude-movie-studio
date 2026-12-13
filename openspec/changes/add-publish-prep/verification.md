@@ -20,3 +20,8 @@ Secret scan before the commit: `git diff --cached --name-only | grep -E '(^|/)\.
 ## Decisions where the brief is silent
 
 See design.md: platform limits (decision 2), CRF 16 with preset medium and `-profile:v high` (3), the cover rule and its constants (5), caption layout, credit sections and the credits fallback file (6), audio copied when already AAC 48 kHz (3), `film-16x9` keeps the source size (2), gate rules (8), primary language only (10).
+
+
+## Integration run (branch claude/favstash-borrowings, 2026-12-13)
+
+`node tools/workflow_check.mjs` exit 0; `npm run spec:validate` exit 0 (25 passed); `npm run e2e` as one command exit 0 (no-cuts run PASS in 161 s, full reels run PASS in 901 s) with this change's e2e steps in the output.

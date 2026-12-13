@@ -21,3 +21,8 @@ Run 2026-12-13 in a Linux cloud container (no GPU; `CAPTURE_FLAGS="--enable-unsa
 ## Decisions where the brief is silent
 
 All are named constants in `tools/lib/lipsync.mjs` (`LIP`), copied into `lipsync.json` as `rules`, and explained in design.md: blink length 0.12 s; "never inside a word" means the whole 0.12 s blink must not touch a word; a blink with no free moment in its 2.4-4.2 s range moves to the first free moment after it (`late`); mouth levels in steps of 0.25 from vowels and loudness; pause weights after commas (0.5) and full stops (1.5 syllables) in the even split; look change 0.1 s early and eased over 0.15 s; the look target and expression data live in shots.json (`expression`, `expressions`, `looks`, anchored to 1-based words of the line). Blinks are only written for a model with a blink morph target.
+
+
+## Integration run (branch claude/favstash-borrowings, 2026-12-13)
+
+`node tools/workflow_check.mjs` exit 0; `npm run spec:validate` exit 0 (25 passed); `npm run e2e` as one command exit 0 (no-cuts run PASS in 161 s, full reels run PASS in 901 s) with this change's e2e steps in the output.

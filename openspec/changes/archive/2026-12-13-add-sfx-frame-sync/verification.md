@@ -14,3 +14,8 @@ Run 2026-12-13 in a Linux cloud container (Node 22, ffmpeg 6.1). No paid call, n
 | — | `node tools/env_keys_check.mjs` | exit 0 | exit 0 | PASS |
 
 Not run: the full `npm run e2e` with the reels cut (the integrator runs it once); a reel part mix with a synced effect (the code uses the part's own timeline; only the full-film mix is exercised); a mix of a real Freesound effect (only generated tones); listening tests.
+
+
+## Integration run (branch claude/favstash-borrowings, 2026-12-13)
+
+`node tools/workflow_check.mjs` exit 0; `npm run spec:validate` exit 0 (25 passed); `npm run e2e` as one command exit 0 (no-cuts run PASS in 161 s, full reels run PASS in 901 s) with this change's e2e steps in the output.

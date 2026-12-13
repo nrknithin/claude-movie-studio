@@ -23,3 +23,8 @@ See design.md 4-5: `OPENING_LINE_MAX_S` 3, `OPENING_WPS` 2.5 (only to estimate a
 ## Not run
 
 The reels e2e; render or compose of opening variants (the variants are planned by `cut_plan` and rendered through the existing `cutShotIds` path, but no clip of an unpicked variant was rendered here); a real draft with the sound off.
+
+
+## Integration run (branch claude/favstash-borrowings, 2026-12-13)
+
+`node tools/workflow_check.mjs` exit 0; `npm run spec:validate` exit 0 (25 passed); `npm run e2e` as one command exit 0 (no-cuts run PASS in 161 s, full reels run PASS in 901 s) with this change's e2e steps in the output.

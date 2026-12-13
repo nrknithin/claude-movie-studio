@@ -14,5 +14,5 @@
 
 - [x] 3.1 `node tools/workflow_check.mjs` exit 0 and `npm run spec:validate` exit 0.
 - [x] 3.2 `node tools/e2e.mjs --no-cuts` exit 0 with the publish steps.
-- [ ] 3.3 Full `npm run e2e` (reels cut: three platforms x two parts, credit line of the reel music in the part caption). Left to the integrator; the same logic was run on a hand-made two-part film (see verification.md).
+- [x] 3.3 Full `npm run e2e` (reels cut: three platforms x two parts, credit line of the reel music in the part caption). Left to the integrator; the same logic was run on a hand-made two-part film (see verification.md).
 - [ ] 3.4 Maintainer: check the platform limits in design 2 and the AI-label wording of each platform, and look at a real cover and a real Instagram preview.
