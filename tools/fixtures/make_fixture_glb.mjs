@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // make_fixture_glb.mjs - writes a minimal test glb for one set of a shots.json (no Blender). Zero deps.
 // Usage: node tools/fixtures/make_fixture_glb.mjs <shots.json> <set> <out.glb> [--omit CAM_S03,PROP_X] [--animate abs|slid]
-//        [--lens 35:50] [--char-clip <seconds>]
+//        [--lens 35:50] [--char-clip <seconds>] [--light-units three|spec]
 // Contents: a 20x20 m ground mesh; one directional key light (KHR_lights_punctual); one static perspective camera node CAM_<id> per shot of that set (looking at the
 // centre from a per-shot angle, yfov from camera.lens_mm, extras frame_start, frame_last, lens_mm_start, lens_mm_end);
 // one empty node CHR_<KEY> per character and PROP_<KEY> per prop of the set's shots (KEY = obj_key: non-alphanumerics -> "_",
@@ -12,19 +12,24 @@
 // --lens A:B    : extras lens_mm_start A, lens_mm_end B on every camera (a zoom; yfov from A).
 // --char-clip S : every CHR_ node gets a visible 0.5 x 1.7 x 0.3 m box and an animation CHR_<KEY>_walk moving it 2 m along +X
 //                 from 0 to S seconds (for the no-looping check: the pose must hold after S).
+// Character model entries (characters[] objects, tools/lib/characters.mjs) get no CHR_ node: the set gets one empty node
+// per mark they name (`at`, action `to`, a MARK_ `look_at`), 1.5 m apart on a line at z = 1, in order of first use.
+// --light-units spec : the key light's intensity is written the way Blender's glTF exporter does by default (sun strength
+//                 3 W/m2 x 683 = 2049 lux), i.e. NOT in three.js units: the frame overexposes until tools/glb_lights.mjs
+//                 --convert fixes the glb. Default three: intensity 3.
 // For fixtures and tests only: real sets come from the blender-build stage. Exit 0 ok, 1 nothing to write, 2 usage.
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
 
 const argv = process.argv.slice(2);
-const VALUED = ['--omit', '--animate', '--lens', '--char-clip'];
-const USAGE = 'Usage: node tools/fixtures/make_fixture_glb.mjs <shots.json> <set> <out.glb> [--omit CAM_S03,PROP_X] [--animate abs|slid] [--lens 35:50] [--char-clip <seconds>]';
+const VALUED = ['--omit', '--animate', '--lens', '--char-clip', '--light-units'];
+const USAGE = 'Usage: node tools/fixtures/make_fixture_glb.mjs <shots.json> <set> <out.glb> [--omit CAM_S03,PROP_X] [--animate abs|slid] [--lens 35:50] [--char-clip <seconds>] [--light-units three|spec]';
 const pos = argv.filter((a, i) => !a.startsWith('--') && !VALUED.includes(argv[i - 1]));
 const opt = (k) => { const i = argv.indexOf(k); return i >= 0 ? (argv[i + 1] ?? '') : null; };
 const bad = argv.some((a) => a.startsWith('--') && !VALUED.includes(a));
-const animate = opt('--animate'), lensOpt = opt('--lens'), charClip = opt('--char-clip');
+const animate = opt('--animate'), lensOpt = opt('--lens'), charClip = opt('--char-clip'), lightUnits = opt('--light-units') ?? 'three';
 const lensPair = lensOpt == null ? null : lensOpt.split(':').map(Number);
-if (bad || pos.length !== 3 || opt('--omit') === '' || (animate != null && !['abs', 'slid'].includes(animate))
+if (bad || !['three', 'spec'].includes(lightUnits) || pos.length !== 3 || opt('--omit') === '' || (animate != null && !['abs', 'slid'].includes(animate))
   || (lensPair && (lensPair.length !== 2 || !lensPair.every((v) => v > 0))) || (charClip != null && !(+charClip > 0))) { console.error(USAGE); process.exit(2); }
 const [shotsFile, setName, out] = pos;
 const omit = new Set(opt('--omit') ? opt('--omit').split(',').map((s) => s.trim()).filter(Boolean) : []);
@@ -91,11 +96,13 @@ function lookQuat(p, t) {
 }
 
 const nodes = [{ name: 'Ground', mesh: 0 }, { name: 'Key', extensions: { KHR_lights_punctual: { light: 0 } }, translation: [4, 8, 4], rotation: lookQuat([4, 8, 4], [0, 0, 0]) }], cameras = [];
-shots.forEach((s, i) => {
+// a shot with camera_from borrows another shot's camera at render time (tools/lib/reframe.mjs): it gets no camera node here
+const camShots = shots.filter((s) => s.camera_from === undefined);
+camShots.forEach((s, i) => {
   const name = `CAM_${s.id}`;
   if (omit.has(name)) return;
   const lens = +s.camera?.lens_mm || 35, [l0, l1] = lensPair || [lens, lens];
-  const a = (i - (shots.length - 1) / 2) * 0.5, p = [Math.sin(a) * 6, 1.6, Math.cos(a) * 6];
+  const a = (i - (camShots.length - 1) / 2) * 0.5, p = [Math.sin(a) * 6, 1.6, Math.cos(a) * 6];
   cameras.push({ type: 'perspective', perspective: { aspectRatio: aspect, yfov: 2 * Math.atan(18 / l0 / aspect), znear: 0.05, zfar: 300 } });
   nodes.push({ name, camera: cameras.length - 1, translation: p, rotation: lookQuat(p, [0, 1, 0]),
     extras: { frame_start: s.start, frame_last: s.end - 1, lens_mm_start: l0, lens_mm_end: l1 } });
@@ -104,7 +111,7 @@ shots.forEach((s, i) => {
     addTranslationAnim(`${name}_action`, nodes.length - 1, [(s.start - off) / FPS, (s.end - 1 - off) / FPS], [...p, ...q]);
   }
 });
-const chars = [...new Set(shots.flatMap((s) => s.characters || []))], props = [...new Set(shots.flatMap((s) => s.props || []))];
+const chars = [...new Set(shots.flatMap((s) => (s.characters || []).filter((c) => typeof c === 'string')))], props = [...new Set(shots.flatMap((s) => s.props || []))];
 chars.forEach((c, i) => {
   const n = `CHR_${objKey(c)}`;
   if (omit.has(n)) return;
@@ -112,12 +119,15 @@ chars.forEach((c, i) => {
   nodes.push({ name: n, translation: [x, 0, 0], ...(bodyMesh != null ? { mesh: bodyMesh } : {}) });
   if (charClip != null) addTranslationAnim(`${n}_walk`, nodes.length - 1, [0, +charClip], [x, 0, 0, x + 2, 0, 0]);
 });
+const marks = [...new Set(shots.flatMap((s) => (s.characters || []).filter((c) => c && typeof c === 'object').flatMap((c) => [c.at,
+  ...(Array.isArray(c.action) ? c.action.map((a) => a?.to) : []), c.look_at]).filter((v) => /^MARK_/.test(v || ''))))];
+marks.forEach((mk, i) => { if (!omit.has(mk)) nodes.push({ name: mk, translation: [(i - (marks.length - 1) / 2) * 1.5, 0, 1] }); });
 props.forEach((p, i) => { const n = `PROP_${objKey(p)}`; if (!omit.has(n)) nodes.push({ name: n, translation: [(i - (props.length - 1) / 2) * 1.6, 0, -2] }); });
 
 const gltf = {
   asset: { version: '2.0', generator: 'claude-movie-studio make_fixture_glb' },
   extensionsUsed: ['KHR_lights_punctual'],
-  extensions: { KHR_lights_punctual: { lights: [{ name: 'Key', type: 'directional', color: [1, 0.95, 0.88], intensity: 3 }] } },
+  extensions: { KHR_lights_punctual: { lights: [{ name: 'Key', type: 'directional', color: [1, 0.95, 0.88], intensity: lightUnits === 'spec' ? 3 * 683 : 3 }] } },
   scene: 0, scenes: [{ name: setName, nodes: nodes.map((_, i) => i) }], nodes, cameras: cameras.length ? cameras : undefined,
   meshes, materials, animations: animations.length ? animations : undefined,
   buffers: [{ byteLength: byteOffset }], bufferViews, accessors,
@@ -130,5 +140,5 @@ header.write('glTF', 0); header.writeUInt32LE(2, 4); header.writeUInt32LE(12 + 8
 jh.writeUInt32LE(json.length, 0); jh.write('JSON', 4); bh.writeUInt32LE(binPadded.length, 0); bh.write('BIN\0', 4);
 mkdirSync(dirname(out), { recursive: true });
 writeFileSync(out, Buffer.concat([header, jh, json, bh, binPadded]));
-console.log(`wrote ${out}: ${nodes.length} node(s) (${cameras.length} camera(s), ${chars.length} character(s), ${props.length} prop(s)), ${animations.length} animation(s)`
+console.log(`wrote ${out}: ${nodes.length} node(s) (${cameras.length} camera(s), ${chars.length} character(s), ${props.length} prop(s), ${marks.length} mark(s)), ${animations.length} animation(s)`
   + `${animate ? `, cameras ${animate}` : ''}${lensPair ? `, lens ${lensPair.join('->')} mm` : ''}${omit.size ? `, omitted ${[...omit].join(', ')}` : ''}`);

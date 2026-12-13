@@ -29,3 +29,8 @@ CHR_ODD = cyl(0.18, 1.4, segs=16, at=(1.0, 0.15, 0.7))
   | mat("odd", color=(0.2, 0.35, 0.6), roughness=0.7)
 LAMP_SHADE = cone(0.2, 0.04, 0.16, at=(0, 0, 1.95))
   | mat("lamp_shade", color=(0.9, 0.8, 0.55), emissive=(1.0, 0.8, 0.5), roughness=0.6)
+# Marks for the character model (the player stands it on these nodes): invisible 1 cm pads on the floor.
+MARK_stove = box(0.1, 0.1, 0.01, at=(-1.4, 1.1, 0.005))
+  | mat("mark_pad", color=(1.0, 1.0, 1.0), alpha=0.0, roughness=1.0)
+MARK_table = box(0.1, 0.1, 0.01, at=(0.0, -0.9, 0.005))
+  | mat("mark_pad", color=(1.0, 1.0, 1.0), alpha=0.0, roughness=1.0)

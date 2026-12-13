@@ -1,0 +1,3 @@
+# Radiance .hdr files are binary: a line-ending conversion on checkout (core.autocrlf on Windows) would corrupt them
+# and break the md5 check of the Poly Haven mock fixture in npm run e2e.
+*.hdr binary

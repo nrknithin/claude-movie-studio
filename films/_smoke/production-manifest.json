@@ -6,7 +6,7 @@
   "width": 640,
   "height": 360,
   "created": "2026-12-08T11:42:17.829Z",
-  "updated": "2026-12-12T17:34:26.676Z",
+  "updated": "2026-12-12T17:14:37.944Z",
   "stages": {
     "plot": {
       "status": "done",
@@ -30,7 +30,7 @@
     },
     "shots": {
       "status": "in_progress",
-      "updated": "2026-12-12T17:34:19.724Z",
+      "updated": "2026-12-12T17:14:30.965Z",
       "outputs": [
         "direction/shots.json"
       ],
@@ -155,16 +155,16 @@
       "renderer": "three",
       "renderer_scene": "three",
       "status": "rendered",
-      "inputs_hash": "8cfcf9d8e2b07d38",
+      "inputs_hash": "bb9f0052d6046382",
       "dialogue_hash": "2814bca70a6fd8af",
       "clips": {
         "draft": {
           "path": "render/clips/draft/S01.mp4",
-          "hash": "d670a0d7e84856fd",
+          "hash": "d67dc691e7eefacb",
           "variant": "fallback",
           "status": "rendered",
           "frames": 48,
-          "rendered_at": "2026-12-12T17:34:22.039Z"
+          "rendered_at": "2026-12-12T17:14:33.460Z"
         }
       },
       "error": null
@@ -179,16 +179,16 @@
       "renderer": "three",
       "renderer_scene": "three",
       "status": "rendered",
-      "inputs_hash": "b30a240353cc3e10",
+      "inputs_hash": "0c183adffc6d5220",
       "dialogue_hash": "4f53cda18c2baa0c",
       "clips": {
         "draft": {
           "path": "render/clips/draft/S02.mp4",
-          "hash": "7fca932a187dbe44",
+          "hash": "4e7c436dc0e1499d",
           "variant": "fallback",
           "status": "rendered",
           "frames": 48,
-          "rendered_at": "2026-12-12T17:34:24.311Z"
+          "rendered_at": "2026-12-12T17:14:35.636Z"
         }
       },
       "error": null
@@ -203,16 +203,16 @@
       "renderer": "three",
       "renderer_scene": "three",
       "status": "rendered",
-      "inputs_hash": "0d4969e4de6a0d6b",
+      "inputs_hash": "6364e065cbdd61b6",
       "dialogue_hash": "4f53cda18c2baa0c",
       "clips": {
         "draft": {
           "path": "render/clips/draft/S03.mp4",
-          "hash": "4bc143dc6ff3a1e7",
+          "hash": "cd00a63f806bc9ab",
           "variant": "fallback",
           "status": "rendered",
           "frames": 48,
-          "rendered_at": "2026-12-12T17:34:26.673Z"
+          "rendered_at": "2026-12-12T17:14:37.940Z"
         }
       },
       "error": null

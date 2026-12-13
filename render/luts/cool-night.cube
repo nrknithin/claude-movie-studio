@@ -1,0 +1,12 @@
+# cool-night: built-in grade LUT of the claude-movie-studio player (written by hand for this repo, MIT).
+# Applied after tone mapping on display values: red and green pulled down, blacks lifted slightly to blue.
+TITLE "cool-night"
+LUT_3D_SIZE 2
+0.000 0.000 0.030
+0.820 0.000 0.030
+0.000 0.920 0.030
+0.820 0.920 0.030
+0.000 0.000 1.000
+0.820 0.000 1.000
+0.000 0.920 1.000
+0.820 0.920 1.000

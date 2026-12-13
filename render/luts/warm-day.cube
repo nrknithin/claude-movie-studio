@@ -1,0 +1,12 @@
+# warm-day: built-in grade LUT of the claude-movie-studio player (written by hand for this repo, MIT).
+# Applied after tone mapping on display values: blue pulled down, blacks lifted slightly to warm.
+TITLE "warm-day"
+LUT_3D_SIZE 2
+0.020 0.010 0.000
+1.000 0.010 0.000
+0.020 0.960 0.000
+1.000 0.960 0.000
+0.020 0.010 0.860
+1.000 0.010 0.860
+0.020 0.960 0.860
+1.000 0.960 0.860

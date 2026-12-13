@@ -9,6 +9,10 @@
 //   renderer   every renderer=blender scene has a row with a non-empty reason in the card's "## Renderer" table
 //   card       direction/director-card.md exists, manifest direction.director_card points at it, and its Format row
 //              "| Format | <fps> fps, <W>x<H> ..." matches manifest fps/width/height
+//   look       the card has a "## Look" section with a fenced json look block (keys/ranges: tools/lib/look.mjs; required
+//              exposure, contrast, grain, bloom, grade, scenes), its scenes.<n> overrides name manifest scenes, its LUTs exist,
+//              and direction/look.json equals it (node tools/look.mjs films/<t>)
+//   hdri       a set's optional sets.json `hdri` is a film-relative path to an existing .hdr file
 //   sets.json  every scene set is in direction/sets.json and in manifest sets; no unused sets.json entry; every entry has
 //              location, description, time_of_day, lighting, props, characters (shots is added in the shots stage)
 //   builder    optional per set: builder blender|sculta (default blender), lights[], animations[] (shapes: tools/lib/sets_lib.mjs);
@@ -18,6 +22,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { loadManifest, manifestPath } from './lib/manifest_lib.mjs';
+import { lookFindings, lookSyncFinding } from './lib/look.mjs';
 import { hasName, readBreakdown, readScenes, screenplayFile, parseSlugline } from './lib/screenplay.mjs';
 import { MEMORY_FILE, builderOf, scultaSpikePassed, setExtrasFindings } from './lib/sets_lib.mjs';
 
@@ -96,6 +101,13 @@ for (const s of scenes) if (s.renderer === 'blender') {
   else if (r.renderer && r.renderer !== 'blender') add('renderer', `scene ${s.number}: card Renderer table says ${r.renderer}, manifest says blender`);
 }
 
+// look block -> look.json
+if (card) {
+  const lk = lookFindings(filmDir, scenes.map((s) => s.number));
+  for (const f of lk.findings) add('look', f);
+  if (!lk.findings.length) { const f = lookSyncFinding(filmDir, lk.look, pos[0]); if (f) add('look', f); }
+}
+
 // sets.json and manifest sets
 const setsFile = join(filmDir, 'direction', 'sets.json');
 let table = null;
@@ -111,6 +123,10 @@ if (table) for (const [slug, e] of Object.entries(table)) {
   for (const k of ['location', 'description', 'time_of_day', 'lighting', 'props', 'characters']) if (!(k in (e || {})) || e[k] === '' || e[k] == null) add('sets.json', `sets.json "${slug}": missing '${k}'`);
   for (const msg of setExtrasFindings(slug, e)) add('builder', msg);
   if (builderOf(e) === 'sculta' && !scultaSpikePassed(memoryFile)) add('builder', `sets.json "${slug}": builder sculta is not enabled (no "sculta-spike: PASS" line in ${mi >= 0 ? args[mi + 1] : 'MEMORY.md'})`);
+  if (e && e.hdri != null) {
+    if (typeof e.hdri !== 'string' || !/\.hdr$/i.test(e.hdri) || e.hdri.includes('..') || /^([\\/]|[A-Za-z]:)/.test(e.hdri)) add('hdri', `sets.json "${slug}": hdri ${JSON.stringify(e.hdri)} must be a film-relative path to a .hdr file`);
+    else if (!existsSync(join(filmDir, e.hdri))) add('hdri', `sets.json "${slug}": hdri file ${e.hdri} not found (node tools/polyhaven.mjs fetch hdri <id> --film ${pos[0]} --set ${slug})`);
+  }
 }
 
 if (json) console.log(JSON.stringify({ film: pos[0], ok: !findings.length, findings }, null, 2));

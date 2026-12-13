@@ -1,0 +1,11 @@
+clip,file,licence,source_url,credit,redistribute
+crouch,crouch.glb,CC0-1.0,https://github.com/nrknithin/claude-movie-studio/blob/main/tools/fixtures/make_character_glb.mjs,"Motion ""crouch"": procedural clip, claude-movie-studio (CC0)",yes
+fall,fall.glb,CC0-1.0,https://github.com/nrknithin/claude-movie-studio/blob/main/tools/fixtures/make_character_glb.mjs,"Motion ""fall"": procedural clip, claude-movie-studio (CC0)",yes
+idle,idle.glb,CC0-1.0,https://github.com/nrknithin/claude-movie-studio/blob/main/tools/fixtures/make_character_glb.mjs,"Motion ""idle"": procedural clip, claude-movie-studio (CC0)",yes
+look,look.glb,CC0-1.0,https://github.com/nrknithin/claude-movie-studio/blob/main/tools/fixtures/make_character_glb.mjs,"Motion ""look"": procedural clip, claude-movie-studio (CC0)",yes
+reach,reach.glb,CC0-1.0,https://github.com/nrknithin/claude-movie-studio/blob/main/tools/fixtures/make_character_glb.mjs,"Motion ""reach"": procedural clip, claude-movie-studio (CC0)",yes
+run,run.glb,CC0-1.0,https://github.com/nrknithin/claude-movie-studio/blob/main/tools/fixtures/make_character_glb.mjs,"Motion ""run"": procedural clip, claude-movie-studio (CC0)",yes
+scared,scared.glb,CC0-1.0,https://github.com/nrknithin/claude-movie-studio/blob/main/tools/fixtures/make_character_glb.mjs,"Motion ""scared"": procedural clip, claude-movie-studio (CC0)",yes
+sit,sit.glb,CC0-1.0,https://github.com/nrknithin/claude-movie-studio/blob/main/tools/fixtures/make_character_glb.mjs,"Motion ""sit"": procedural clip, claude-movie-studio (CC0)",yes
+turn,turn.glb,CC0-1.0,https://github.com/nrknithin/claude-movie-studio/blob/main/tools/fixtures/make_character_glb.mjs,"Motion ""turn"": procedural clip, claude-movie-studio (CC0)",yes
+walk,walk.glb,CC0-1.0,https://github.com/nrknithin/claude-movie-studio/blob/main/tools/fixtures/make_character_glb.mjs,"Motion ""walk"": procedural clip, claude-movie-studio (CC0)",yes

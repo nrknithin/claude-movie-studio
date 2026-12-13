@@ -17,7 +17,7 @@
         {
           "name": "LIGHT_PRACTICAL",
           "type": "point",
-          "color": "#ffc98a",
+          "color": "#8fa8ff",
           "intensity": 14,
           "position": [
             0,
@@ -45,7 +45,7 @@
         {
           "name": "LIGHT_FILL",
           "type": "ambient",
-          "color": "#404a66",
+          "color": "#5a74c8",
           "intensity": 0.6
         }
       ],

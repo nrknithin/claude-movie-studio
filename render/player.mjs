@@ -12,6 +12,9 @@
 //   fallback=1    fill only what is missing: a set without export/<set>.glb gets the placeholder set, a shot without its
 //                 CAM_<id> node gets the derived camera, a character/prop without its CHR_/PROP_ node gets a labelled
 //                 placeholder inside the glb set. An existing glb is always used.
+//   mode=draft    cheap post path: no depth of field, bloom at half resolution (render.mjs sets mode=draft|final)
+//   turnaround=<slug>  character review: only export/characters/<slug>.glb in its rest pose on a neutral stage, 4 frames
+//                 (frame i = the model turned i x 90 degrees: front, right side, back, left side); no set is loaded
 //   capture=1     added by capture.mjs, ignored
 //
 // Per shot: set -> export/<set>.glb (cached per set). Camera = object CAM_<shotid> in the glb, animated by its own clip
@@ -36,12 +39,59 @@
 // key + ambient is not), animations[] move glb nodes (translate, rotate_deg about a pivot, relative to the exported pose)
 // or set a listed light's intensity, keyed at absolute film frames. An animation whose node is not in the glb throws
 // "sets.json animation node <name> is not in export/<set>.glb" for the shots of that set.
+// CHARACTER MODELS (shots.json characters[] objects {name, at, action, look_at, line}; rules in tools/lib/characters.mjs):
+//   model   <film>/export/characters/<slug>.glb, loaded once per character. Missing -> a labelled capsule stands in.
+//           A failed rig -> the model is shown in its rest pose (static) and READY reports a `qc` line (capture.mjs logs
+//           it). "Failed" is the rule of tools/lib/glb.mjs rigReport (glb_inspect --rig): no skin, one of the 16 required
+//           bones missing, a mesh without the skin, or a vertex without a skin weight.
+//   place   on the set's MARK_ node `at` (position + facing of the node); an action item with `to` walks it in a straight
+//           line to that mark between the item's start and end, facing the way it walks. A missing MARK_ node throws
+//           "missing node MARK_x in export/<set>.glb" (fallback=1: a position derived from the mark's name).
+//   motion  each action clip is one of the model's own animations of that name, else ../assets/library/motions/<clip>.glb
+//           (then local/<clip>.glb), retargeted by bone name: the clip's rotation of each standard bone relative to its
+//           rest pose, in model space, is applied to the same bone of the character (both rest poses must be a T-pose
+//           facing +Z); the hips travel is scaled by the hip height. Clips are baked at 30 samples per second when the page
+//           loads and sampled at FILM TIME (frame/fps minus the item's start), so a frame never depends on what was
+//           rendered before it. Looping clips (record `loop`) wrap, others hold their last pose. Consecutive items
+//           cross-fade over 0.2 s. A clip that is nowhere throws "missing motion clip" (fallback=1: rest pose).
+//   look_at turns the Head bone toward a mark, "camera" or another character (at most 70 degrees sideways, 30 up/down).
+//   lip sync: <film>/direction/lipsync.json (tools/characters.mjs lipsync) holds a loudness envelope per spoken line at
+//           30 fps; the value at film time drops the Jaw bone (up to 20 degrees, about the character's left-right axis) or
+//           drives the mouthOpen morph target.
+//           No envelope yet (before the voices stage) or neither on the model: the mouth stays shut.
+//           A film with language versions has ONE picture: the envelopes are those of the primary language's lines
+//           (tools/characters.mjs lipsync), whatever language a version is heard in.
+//   scene   a character model is added to its shot's set scene (the THREE.Scene that wraps the set glb), so it is lit
+//           by the set's lights and HDRI environment, fogged, and drawn through the same post chain as the set; the
+//           depth-of-field "auto" focus and tools/render.mjs --check-exposure see it too.
+// LOOK (per shot, later wins): built-in defaults < shots.json look_params < direction/look.json film < look.json
+// scenes.<scene number> < shot.look_params. look.json (written by tools/look.mjs from the director card; keys in
+// tools/lib/look.mjs) is optional: without it the look is shots.json look_params as before. With it the tone mapping
+// defaults to ACES. Exposure = exposure * 2^exposure_ev. grade.temperature/tint are a white balance on the gain.
+// POST CHAIN (three.js add-ons only; used for a shot when bloom, a LUT or depth of field is on, otherwise the single
+// grade pass below runs as before): RenderPass -> BokehPass (dof; final only) -> UnrealBloomPass -> grade (lift/gain/
+// gamma, saturation, contrast, vignette, grain; linear light) -> OutputPass (tone mapping + sRGB) -> LUTPass (.cube).
+// LUTs: grade.lut = built-in name (render/luts/<name>.cube) or a film-relative .cube path; all preloaded before READY.
+// HDRI: direction/sets.json sets.<set>.hdri (film-relative .hdr) lights the set as scene.environment (PMREM);
+// hdri_intensity (default 1), hdri_rotation_deg (default 0), hdri_background true shows it instead of look.background.
+// A set with an hdri gets no hemisphere fill (the environment is the ambient). A named hdri that cannot be loaded
+// fails that set's shots with "missing hdri <path>" unless fallback=1.
+// A set glb is wrapped in a THREE.Scene, so look.background and look.fog apply to glb sets too.
 // Nothing reads the wall clock or Math.random: every frame is a function of its index.
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { HDRLoader } from 'three/addons/loaders/HDRLoader.js';
+import { LUTCubeLoader } from 'three/addons/loaders/LUTCubeLoader.js';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { BokehPass } from 'three/addons/postprocessing/BokehPass.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { LUTPass } from 'three/addons/postprocessing/LUTPass.js';
 
 const q = new URLSearchParams(location.search);
-const DEBUG = q.get('debug') === '1', FALLBACK = q.get('fallback') === '1';
+const DEBUG = q.get('debug') === '1', FALLBACK = q.get('fallback') === '1', DRAFT = q.get('mode') === 'draft';
 const filmParam = q.get('film');
 if (!filmParam) throw new Error('missing ?film=<path to films/<title>>');
 
@@ -59,13 +109,20 @@ const DEFAULT_LOOK = {
   lift: [0, 0, 0], gain: [1, 1, 1], vignette: 0.25, grain: 0.015,
   background: '#14161c', fog: 0.0, ambient: 0.45,
   key: { color: '#fff1dc', intensity: 2.6, azimuth_deg: 40, elevation_deg: 45 },
+  exposure_ev: 0, bloom: { strength: 0, radius: 0.4, threshold: 0.85 },
+  grade: { temperature: 0, tint: 0, lut: null, lut_intensity: 1 }, dof: null,
 };
 const TONEMAPS = {
   none: THREE.NoToneMapping, linear: THREE.LinearToneMapping, reinhard: THREE.ReinhardToneMapping,
   cineon: THREE.CineonToneMapping, aces: THREE.ACESFilmicToneMapping, agx: THREE.AgXToneMapping,
   neutral: THREE.NeutralToneMapping,
 };
-const mergeLook = (a, b) => ({ ...a, ...(b || {}), key: { ...a.key, ...((b || {}).key || {}) } });
+const mergeLook = (a, b) => {
+  b = b || {};
+  const sub = (k) => ({ ...(a[k] || {}), ...(b[k] || {}) });
+  return { ...a, ...b, key: sub('key'), bloom: sub('bloom'), grade: sub('grade'), dof: 'dof' in b ? (b.dof ? { ...(a.dof || {}), ...b.dof } : null) : a.dof };
+};
+const optJson = async (url) => { try { const r = await fetch(url, { cache: 'no-store' }); return r.ok ? await r.json() : null; } catch { return null; } };
 
 async function main() {
   const film = await (await fetch(FILM + 'direction/shots.json', { cache: 'no-store' })).json();
@@ -74,9 +131,15 @@ async function main() {
   const W = +q.get('w') || film.width || 1920, H = +q.get('h') || film.height || 1080;
   const SEED = +q.get('seed') || film.seed || 7;
   const FRAMES = shots[shots.length - 1].end;
-  const baseLook = mergeLook(DEFAULT_LOOK, film.look_params);
-  let setsJson = {};   // optional: builder, lights[], animations[] per set
-  try { const r = await fetch(FILM + 'direction/sets.json', { cache: 'no-store' }); if (r.ok) { const j = await r.json(); setsJson = j.sets ?? j; } } catch { /* no sets.json */ }
+  const lookJson = await optJson(FILM + 'direction/look.json');
+  const setsJson = ((await optJson(FILM + 'direction/sets.json')) || {}).sets || {};
+  let baseLook = mergeLook(DEFAULT_LOOK, film.look_params);
+  if (lookJson) baseLook = mergeLook(baseLook, { tone_mapping: 'ACES', ...(lookJson.film || {}) });
+  const lookCache = new Map();
+  const lookFor = (shot) => {
+    if (!lookCache.has(shot.id)) lookCache.set(shot.id, mergeLook(mergeLook(baseLook, lookJson?.scenes?.[String(shot.scene?.number)]), shot.look_params));
+    return lookCache.get(shot.id);
+  };
 
   const renderer = new THREE.WebGLRenderer({ antialias: false, preserveDrawingBuffer: true, powerPreference: 'high-performance' });
   renderer.setPixelRatio(1); renderer.setSize(W, H, false);
@@ -89,10 +152,10 @@ async function main() {
   // ---- grade pass: scene -> half-float target -> shader (lift/gain/gamma, saturation, contrast, vignette, grain) ->
   // screen, where renderer.toneMapping + colour space are applied by the shader chunks.
   const rt = new THREE.WebGLRenderTarget(W, H, { type: THREE.HalfFloatType, samples: 4 });
-  const gradeMat = new THREE.ShaderMaterial({
+  const gradeMaterial = (toScreen) => new THREE.ShaderMaterial({
     depthTest: false, depthWrite: false,
     uniforms: {
-      tDiffuse: { value: rt.texture }, contrast: { value: 1 }, saturation: { value: 1 }, gamma: { value: 1 },
+      tDiffuse: { value: toScreen ? rt.texture : null }, contrast: { value: 1 }, saturation: { value: 1 }, gamma: { value: 1 },
       lift: { value: new THREE.Vector3() }, gain: { value: new THREE.Vector3(1, 1, 1) },
       vignette: { value: 0 }, grain: { value: 0 }, seed: { value: 0 }, res: { value: new THREE.Vector2(W, H) },
     },
@@ -112,25 +175,377 @@ async function main() {
         c *= 1.0 - vignette * smoothstep(0.35, 1.0, length(d));
         c += (hash(floor(vUv * res)) - 0.5) * grain;
         gl_FragColor = vec4(c, 1.0);
-        #include <tonemapping_fragment>
-        #include <colorspace_fragment>
+        ${toScreen ? '#include <tonemapping_fragment>\n        #include <colorspace_fragment>' : ''}
       }`,
   });
+  const gradeMat = gradeMaterial(true);          // single-pass path: grade + tone mapping + colour space to the screen
   const quadScene = new THREE.Scene();
   quadScene.add(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), gradeMat));
   const quadCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
 
+  const loader = new GLTFLoader();
+  // characters[] entries: a name (a CHR_ node of the set glb) or a character model object
+  const namedChars = (s) => (s.characters || []).filter((c) => typeof c === 'string');
+  const modelChars = (s) => (s.characters || []).filter((c) => c && typeof c === 'object' && typeof c.name === 'string');
+  function hashStr(s) { let h = 2166136261; for (const ch of s) { h ^= ch.charCodeAt(0); h = Math.imul(h, 16777619); } return h >>> 0; }
+  function colorFor(s, sat = 0.55, lig = 0.55) { return new THREE.Color().setHSL((hashStr(s) % 360) / 360, sat, lig); }
+  function label(text, color) {
+    const c = document.createElement('canvas'); c.width = 512; c.height = 128;
+    const g = c.getContext('2d');
+    g.fillStyle = 'rgba(0,0,0,0.55)'; g.fillRect(0, 0, 512, 128);
+    g.fillStyle = color; g.font = 'bold 56px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.fillText(text.length > 18 ? text.slice(0, 17) + '.' : text, 256, 64);
+    const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(c), depthTest: false, toneMapped: false }));
+    sp.scale.set(1.6, 0.4, 1); sp.renderOrder = 10;
+    return sp;
+  }
+
+  // ---- character models -----------------------------------------------------------------------------------------
+  const MOTIONS = new URL('../assets/library/motions/', import.meta.url).href;
+  const SAMPLE = 30, BLEND_S = 0.2;
+  const STD = ['Hips', 'Spine', 'Spine1', 'Spine2', 'Neck', 'Head', 'Jaw', 'LeftShoulder', 'LeftArm', 'LeftForeArm', 'LeftHand', 'RightShoulder', 'RightArm', 'RightForeArm', 'RightHand',
+    'LeftUpLeg', 'LeftLeg', 'LeftFoot', 'LeftToeBase', 'RightUpLeg', 'RightLeg', 'RightFoot', 'RightToeBase'];
+  const STD_KEY = new Map(STD.map((n) => [n.toLowerCase(), n]));
+  const canon = (n) => STD_KEY.get(String(n || '').replace(/^mixamorig\d*[:_]?/i, '').toLowerCase()) || null;
+  const slugOf = (n) => String(n).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+  const characters = new Map(), motions = new Map();
+  const _q = new THREE.Quaternion(), _q2 = new THREE.Quaternion(), _v = new THREE.Vector3(), _v2 = new THREE.Vector3();
+
+  // same rule as tools/lib/glb.mjs rigReport, on the raw glb (three.js rebinds weightless vertices when it loads a mesh)
+  const REQUIRED = ['Hips', 'Spine', 'Neck', 'Head', 'LeftUpLeg', 'LeftLeg', 'LeftFoot', 'RightUpLeg', 'RightLeg', 'RightFoot',
+    'LeftArm', 'LeftForeArm', 'LeftHand', 'RightArm', 'RightForeArm', 'RightHand'];
+  function rigProblems(buf) {
+    const dv = new DataView(buf), out = [];
+    let off = 12, g = null, bin = null;
+    while (off + 8 <= dv.byteLength) {
+      const len = dv.getUint32(off, true), type = dv.getUint32(off + 4, true);
+      if (type === 0x4e4f534a) g = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, off + 8, len)));
+      else if (type === 0x004e4942) bin = off + 8;
+      off += 8 + len;
+    }
+    const nodes = g?.nodes || [], skins = g?.skins || [];
+    if (!skins.length) return ['no skin'];
+    const joints = new Set(skins.flatMap((s) => (s.joints || []).map((j) => nodes[j]?.name)));
+    for (const b of REQUIRED) if (!joints.has(b)) out.push(`missing bone ${b}`);
+    let total = 0, bad = 0, loose = 0;
+    for (const n of nodes) {
+      if (n.mesh == null) continue;
+      if (n.skin == null) { loose++; continue; }
+      for (const p of g.meshes?.[n.mesh]?.primitives || []) {
+        const count = g.accessors?.[p.attributes?.POSITION]?.count || 0;
+        total += count;
+        const ws = Object.keys(p.attributes || {}).filter((k) => /^WEIGHTS_\d+$/.test(k)).map((k) => g.accessors[p.attributes[k]]);
+        if (p.attributes?.JOINTS_0 == null || !ws.length || bin == null || ws.some((a) => !a || a.sparse || !g.bufferViews?.[a.bufferView])) { bad += count; continue; }
+        for (let v = 0; v < count; v++) {
+          let sum = 0;
+          for (const a of ws) {
+            const bv = g.bufferViews[a.bufferView], size = a.componentType === 5126 ? 4 : a.componentType === 5123 ? 2 : 1;
+            const at = bin + (bv.byteOffset || 0) + (a.byteOffset || 0) + v * (bv.byteStride || size * 4);
+            for (let j = 0; j < 4; j++) sum += size === 4 ? dv.getFloat32(at + j * 4, true) : size === 2 ? dv.getUint16(at + j * 2, true) : dv.getUint8(at + j);
+          }
+          if (!(sum > 1e-6)) bad++;
+        }
+      }
+    }
+    if (!total) out.push('no mesh uses the skin');
+    if (bad) out.push(`${bad} of ${total} vertices have no skin weight`);
+    if (loose) out.push('mesh without a skin');
+    return out;
+  }
+  const qc = [];                         // READY `qc` lines: capture.mjs prints them, so the render log shows them
+  async function loadCharacter(name) {
+    const slug = slugOf(name);
+    if (characters.has(slug)) return characters.get(slug);
+    const c = { name, slug, holder: new THREE.Group(), bones: new Map(), all: [], rest: new Map(), info: new Map(), morphs: [], own: [], baked: new Map(), static: true, missing: false };
+    c.holder.name = `CHARACTER_${slug}`;
+    try {
+      const dir = `${FILM}export/characters/`, res = await fetch(`${dir}${slug}.glb`, { cache: 'no-store' });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const buf = await res.arrayBuffer(), gltf = await loader.parseAsync(buf, dir);
+      let problems;
+      try { problems = rigProblems(buf); } catch (e) { problems = [`unreadable rig: ${e.message}`]; }
+      c.root = gltf.scene; c.own = gltf.animations || []; c.holder.add(c.root);
+      let skinned = false;
+      c.root.traverse((o) => {
+        if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; if (o.isSkinnedMesh) { o.frustumCulled = false; skinned = true; } if (o.morphTargetDictionary && 'mouthOpen' in o.morphTargetDictionary) c.morphs.push(o); }
+        if (o.isBone) { c.all.push(o); const b = canon(o.name); if (b && !c.bones.has(b)) { c.bones.set(b, o); c.info.set(o, { name: b }); } }
+      });
+      c.holder.updateMatrixWorld(true);                 // holder at the origin: world space == model space
+      for (const b of c.all) {
+        const i = c.info.get(b) || {}; c.info.set(b, i);
+        c.rest.set(b, { q: b.quaternion.clone(), p: b.position.clone() });
+        i.restW = b.getWorldQuaternion(new THREE.Quaternion()); i.parentW = b.parent.getWorldQuaternion(new THREE.Quaternion());
+        i.parentScale = b.parent.getWorldScale(new THREE.Vector3()).y || 1;
+      }
+      const hips = c.bones.get('Hips');
+      c.static = !skinned || !hips || problems.length > 0;
+      if (hips) c.hipsHeight = hips.getWorldPosition(new THREE.Vector3()).y || 1;
+      c.jaw = c.bones.get('Jaw') || null; c.head = c.bones.get('Head') || null;
+      if (c.static) {
+        const why = problems.slice(0, 3).join('; ') || (skinned ? 'no Hips bone' : 'no skinned mesh');
+        qc.push(`character ${name}: export/characters/${slug}.glb has no usable rig (${why}); static pose`);
+        console.warn(qc[qc.length - 1]);
+      }
+    } catch (e) {
+      c.missing = true;
+      const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.28, 1.1, 4, 16), new THREE.MeshStandardMaterial({ color: colorFor(name), roughness: 0.6 }));
+      body.position.y = 0.83; body.castShadow = true; c.holder.add(body);
+      const lb = label(name, '#ffe9a8'); lb.position.y = 2.15; c.holder.add(lb);
+      qc.push(`character ${name}: missing export/characters/${slug}.glb; labelled placeholder`);
+      console.warn(qc[qc.length - 1]);
+    }
+    characters.set(slug, c);
+    return c;
+  }
+  async function loadMotion(clip) {
+    if (motions.has(clip)) return motions.get(clip);
+    let m = null;
+    for (const dir of ['', 'local/']) {
+      try {
+        const gltf = await loader.loadAsync(`${MOTIONS}${dir}${clip}.glb`);
+        const a = gltf.animations.find((x) => x.name === clip) || gltf.animations[0];
+        if (!a) continue;
+        let rec = {};
+        try { rec = await (await fetch(`${MOTIONS}${dir}${clip}.json`, { cache: 'no-store' })).json(); } catch { /* no record: tools/motions.mjs check reports it */ }
+        const bones = new Map(), restW = new Map();
+        gltf.scene.updateMatrixWorld(true);
+        gltf.scene.traverse((o) => { const b = canon(o.name); if (b && !bones.has(b)) { bones.set(b, o); restW.set(b, o.getWorldQuaternion(new THREE.Quaternion())); } });
+        const hips = bones.get('Hips');
+        m = { scene: gltf.scene, clip: a, loop: rec.loop ?? /idle|walk|run/.test(clip), bones, restW, hipsRest: hips ? hips.getWorldPosition(new THREE.Vector3()) : null };
+        break;
+      } catch { /* try local/ next */ }
+    }
+    motions.set(clip, m);
+    return m;
+  }
+  // bake = { n, dur, loop, rot: Map(bone -> Float32Array((n+1)*4)) local quaternions, pos: Float32Array((n+1)*3) hips local position }
+  function bake(c, clipName, src) {
+    if (c.baked.has(clipName)) return c.baked.get(clipName);
+    const own = c.own.find((a) => a.name === clipName);
+    if (!own && !src) { c.baked.set(clipName, null); return null; }
+    const clip = own || src.clip, scene = own ? c.root : src.scene;
+    const n = Math.max(1, Math.ceil(clip.duration * SAMPLE)), hips = c.bones.get('Hips');
+    const out = { n, dur: clip.duration, loop: own ? /idle|walk|run|loop|cycle/i.test(clipName) : src.loop, rot: new Map(c.all.map((b) => [b, new Float32Array((n + 1) * 4)])), pos: new Float32Array((n + 1) * 3) };
+    const mixer = new THREE.AnimationMixer(scene), act = mixer.clipAction(clip);
+    act.setLoop(THREE.LoopOnce, 1); act.clampWhenFinished = true; act.play();
+    const W = new Map(), srcHips = own ? null : src.bones.get('Hips');
+    for (let k = 0; k <= n; k++) {
+      act.reset(); mixer.setTime(Math.min(k / SAMPLE, clip.duration)); scene.updateMatrixWorld(true);
+      if (own) {
+        for (const b of c.all) b.quaternion.toArray(out.rot.get(b), k * 4);
+        (hips ? hips.position : _v.set(0, 0, 0)).toArray(out.pos, k * 3);
+        continue;
+      }
+      W.clear();
+      for (const b of c.all) {           // traversal order: parents first
+        const i = c.info.get(b), parentW = W.get(b.parent) || i.parentW, s = i.name && src.bones.get(i.name);
+        const local = new THREE.Quaternion(), w = new THREE.Quaternion();
+        if (s) {                         // model-space rotation of the clip bone relative to its rest, applied to this bone's rest
+          s.getWorldQuaternion(_q); w.copy(_q).multiply(_q2.copy(src.restW.get(i.name)).invert()).multiply(i.restW);
+          local.copy(parentW).invert().multiply(w);
+        } else { local.copy(c.rest.get(b).q); w.copy(parentW).multiply(local); }
+        W.set(b, w); local.toArray(out.rot.get(b), k * 4);
+      }
+      if (hips) {
+        const i = c.info.get(hips), p = _v.copy(c.rest.get(hips).p);
+        if (srcHips && src.hipsRest) {
+          _v2.copy(srcHips.getWorldPosition(new THREE.Vector3())).sub(src.hipsRest).multiplyScalar(c.hipsHeight / (src.hipsRest.y || 1));
+          p.add(_v2.applyQuaternion(_q.copy(i.parentW).invert()).divideScalar(i.parentScale));
+        }
+        p.toArray(out.pos, k * 3);
+      }
+    }
+    mixer.stopAllAction(); mixer.uncacheRoot(scene);
+    if (own) for (const b of c.all) { b.quaternion.copy(c.rest.get(b).q); b.position.copy(c.rest.get(b).p); }
+    c.baked.set(clipName, out);
+    return out;
+  }
+  // same defaults as tools/lib/characters.mjs actionItems
+  function actionItems(entry, shot) {
+    const a = entry.action, raw = typeof a === 'string' ? [{ clip: a }] : Array.isArray(a) ? a.filter((x) => x && typeof x === 'object') : [];
+    const items = raw.map((x, i) => ({ clip: x.clip, start: Number.isInteger(x.start) ? x.start : i === 0 ? shot.start : shot.start, to: x.to ?? null, end: Number.isInteger(x.end) ? x.end : null }));
+    items.forEach((it, i) => { const next = items[i + 1]?.start ?? shot.end; it.moveEnd = it.end ?? next; it.end = next; });
+    return items;
+  }
+  let lipsync = {};
+  try { const r = await fetch(FILM + 'direction/lipsync.json', { cache: 'no-store' }); if (r.ok) lipsync = (await r.json()).lines || {}; } catch { /* not written yet: mouths stay shut */ }
+  const TURN = q.get('turnaround');
+  const plans = new Map();              // shot id -> [{ c, entry, items, error }]
+  if (!TURN) for (const shot of shots) {
+    const list = [];
+    for (const entry of modelChars(shot)) {
+      const c = await loadCharacter(entry.name), items = actionItems(entry, shot);
+      let error = null;
+      for (const it of items) {
+        if (c.missing || c.static) continue;
+        it.baked = bake(c, it.clip, c.own.some((a) => a.name === it.clip) ? null : await loadMotion(it.clip));
+        if (!it.baked) error = `missing motion clip "${it.clip}" (not in assets/library/motions/ and not an animation of export/characters/${c.slug}.glb)`;
+      }
+      list.push({ c, entry, items, error });
+      console.log(`character ${entry.name} (${shot.id}): ${c.missing ? 'placeholder' : c.static ? 'static pose' : 'rigged'} at ${entry.at}; clips ${items.map((i) => i.clip).join(', ') || 'none'}${entry.line ? `; line ${entry.line}${lipsync[entry.line] ? '' : ' (no envelope yet)'}` : ''}`);
+    }
+    if (list.length) plans.set(shot.id, list);
+  }
+  function markPose(set, shot, name) {
+    const o = set.glb ? set.scene.getObjectByName(name) : null;
+    if (o) {
+      o.updateWorldMatrix(true, false);
+      const f = new THREE.Vector3(0, 0, 1).applyQuaternion(o.getWorldQuaternion(_q));
+      return { pos: o.getWorldPosition(new THREE.Vector3()), yaw: Math.atan2(f.x, f.z) };
+    }
+    if (!FALLBACK) throw new Error(`${shot.id}: missing node ${name} in export/${shot.set}.glb`);
+    const h = hashStr(name);
+    return { pos: new THREE.Vector3(((h % 7) - 3) * 0.8, 0, (((h >>> 3) % 5) - 2) * 0.6), yaw: 0 };
+  }
+  function samplePose(it, gt, bone, outQ, outP) {     // -> false when the item has no baked clip (rest pose)
+    const b = it.baked;
+    if (!b) return false;
+    const tau = Math.max(0, gt - it.start / FPS), t = b.loop ? tau % b.dur : Math.min(tau, b.dur);
+    const x = Math.min(b.n, t * SAMPLE), k = Math.min(b.n - 1, Math.floor(x)), fr = x - k;
+    if (outP) outP.fromArray(b.pos, k * 3).lerp(_v2.fromArray(b.pos, (k + 1) * 3), fr);
+    else outQ.fromArray(b.rot.get(bone), k * 4).slerp(_q2.fromArray(b.rot.get(bone), (k + 1) * 4), fr);
+    return true;
+  }
+  const lipAt = (id, gt) => {
+    const L = lipsync[id];
+    if (!L || !L.env?.length) return 0;
+    const x = (gt - L.start_s) * SAMPLE, k = Math.floor(x);
+    if (x < 0 || k >= L.env.length) return 0;
+    return L.env[k] + ((L.env[k + 1] ?? 0) - L.env[k]) * (x - k);
+  };
+  const qA = new THREE.Quaternion(), qB = new THREE.Quaternion(), pA = new THREE.Vector3(), pB = new THREE.Vector3();
+  function updateCharacters(shot, set, f, gt, cam) {
+    const list = plans.get(shot.id) || [];
+    for (const c of characters.values()) if (!list.some((p) => p.c === c)) c.holder.removeFromParent();
+    for (const p of list) {
+      const { c, entry, items } = p;
+      if (p.error && !FALLBACK) throw new Error(`${shot.id}: ${p.error}`);
+      if (c.holder.parent !== set.scene) set.scene.add(c.holder);
+      const at = markPose(set, shot, entry.at), pos = at.pos.clone();
+      let yaw = at.yaw;
+      for (const it of items) {
+        if (!it.to || f < it.start) continue;
+        const to = markPose(set, shot, it.to), d = _v.copy(to.pos).sub(pos);
+        if (d.lengthSq() > 1e-8) yaw = Math.atan2(d.x, d.z);
+        pos.lerp(to.pos, Math.min(1, Math.max(0, (f - it.start) / Math.max(1, it.moveEnd - it.start))));
+      }
+      c.holder.position.copy(pos); c.holder.rotation.set(0, yaw, 0);
+      if (c.missing) continue;
+      for (const b of c.all) { const r = c.rest.get(b); b.quaternion.copy(r.q); b.position.copy(r.p); }
+      let i = -1;
+      items.forEach((it, k) => { if (f >= it.start) i = k; });
+      if (!c.static && i >= 0) {
+        const cur = items[i], prev = i > 0 ? items[i - 1] : null;
+        const w = prev ? Math.min(1, Math.max(0, (gt - cur.start / FPS) / BLEND_S)) : 1;
+        const hips = c.bones.get('Hips');
+        for (const b of c.all) {
+          const r = c.rest.get(b);
+          if (!samplePose(cur, gt, b, qB)) qB.copy(r.q);
+          if (w < 1) { if (!samplePose(prev, gt, b, qA)) qA.copy(r.q); qB.copy(qA.slerp(qB, w)); }
+          b.quaternion.copy(qB);
+        }
+        if (hips) {
+          const r = c.rest.get(hips);
+          if (!samplePose(cur, gt, null, null, pB)) pB.copy(r.p);
+          if (w < 1) { if (!samplePose(prev, gt, null, null, pA)) pA.copy(r.p); pB.copy(pA.lerp(pB, w)); }
+          hips.position.copy(pB);
+        }
+      }
+      const open = entry.line ? lipAt(entry.line, gt) : 0;
+      p.open = open;
+      for (const mesh of c.morphs) mesh.morphTargetInfluences[mesh.morphTargetDictionary.mouthOpen] = open;
+    }
+    for (const p of list) {               // heads turn after everybody stands where they should
+      const { c, entry } = p;
+      if (c.missing || c.static) continue;   // a static model keeps its rest pose: no head turn, no jaw
+      c.holder.updateMatrixWorld(true);
+      if (c.jaw && p.open > 0) {          // the jaw drops about the character's left-right axis, whatever the bone's own axes are
+        const hq0 = c.holder.getWorldQuaternion(new THREE.Quaternion());
+        const drop = hq0.clone().multiply(_q.setFromAxisAngle(_v.set(1, 0, 0), p.open * 0.35)).multiply(_q2.copy(hq0).invert());
+        c.jaw.quaternion.copy(c.jaw.parent.getWorldQuaternion(new THREE.Quaternion()).invert().multiply(drop.multiply(c.jaw.getWorldQuaternion(new THREE.Quaternion()))));
+      }
+      if (!entry.look_at || !c.head) continue;
+      const headPos = c.head.getWorldPosition(new THREE.Vector3());
+      let target = null;
+      if (entry.look_at === 'camera') target = cam.getWorldPosition(new THREE.Vector3());
+      else if (/^MARK_/.test(entry.look_at)) { target = markPose(set, shot, entry.look_at).pos; target.y = headPos.y; }
+      else {
+        const o = list.find((x) => x.entry.name === entry.look_at);
+        const node = o ? null : set.scene.getObjectByName(`CHR_${String(entry.look_at).replace(/[^A-Za-z0-9]+/g, '_').replace(/^_+|_+$/g, '').toUpperCase()}`);
+        if (o) target = o.c.holder.position.clone(); else if (node) target = node.getWorldPosition(new THREE.Vector3());
+        if (target) target.y += 1.5;
+      }
+      if (!target) continue;
+      const hq = c.holder.getWorldQuaternion(new THREE.Quaternion());
+      const d = target.sub(headPos).applyQuaternion(_q.copy(hq).invert());
+      const yaw = THREE.MathUtils.clamp(Math.atan2(d.x, d.z), -1.22, 1.22), pitch = THREE.MathUtils.clamp(Math.atan2(d.y, Math.hypot(d.x, d.z)), -0.52, 0.52);
+      const turn = new THREE.Quaternion().setFromEuler(new THREE.Euler(-pitch, yaw, 0, 'YXZ'));
+      const worldTurn = hq.clone().multiply(turn).multiply(_q.copy(hq).invert());
+      const headW = c.head.getWorldQuaternion(new THREE.Quaternion()), parentW = c.head.parent.getWorldQuaternion(new THREE.Quaternion());
+      c.head.quaternion.copy(parentW.invert().multiply(worldTurn.multiply(headW)));
+    }
+    return list;
+  }
+
+  // ---- turnaround (character review): the model alone, rest pose, 4 views
+  if (TURN) {
+    const c = await loadCharacter(TURN);
+    if (c.missing) throw new Error(`missing export/characters/${TURN}.glb`);
+    const stage = new THREE.Scene(); stage.background = new THREE.Color('#3a3f48');
+    stage.add(new THREE.HemisphereLight(0xffffff, 0x404048, 1.4));
+    const key = new THREE.DirectionalLight(0xfff1dc, 2.4); key.position.set(3, 6, 5); stage.add(key);
+    const floor = new THREE.Mesh(new THREE.CircleGeometry(2.5, 48), new THREE.MeshStandardMaterial({ color: 0x555a63, roughness: 1 }));
+    floor.rotation.x = -Math.PI / 2; stage.add(floor); stage.add(c.holder);
+    const box = new THREE.Box3().setFromObject(c.holder), size = box.getSize(new THREE.Vector3()), mid = box.getCenter(new THREE.Vector3());
+    const camT = new THREE.PerspectiveCamera(30, W / H, 0.05, 100), span = Math.max(size.y, Math.max(size.x, size.z) / (W / H)) * 1.15;
+    camT.position.set(0, mid.y, span / 2 / Math.tan(THREE.MathUtils.degToRad(15))); camT.lookAt(0, mid.y, 0);
+    const u = gradeMat.uniforms;
+    u.contrast.value = 1; u.saturation.value = 1; u.gamma.value = 1; u.vignette.value = 0; u.grain.value = 0;
+    renderer.toneMapping = THREE.AgXToneMapping; renderer.toneMappingExposure = 1;
+    window.renderFrame = (i) => {
+      c.holder.rotation.set(0, (Math.max(0, Math.min(3, Math.round(i))) * Math.PI) / 2, 0);
+      renderer.setRenderTarget(rt); renderer.clear(); renderer.render(stage, camT);
+      renderer.setRenderTarget(null); renderer.render(quadScene, quadCam);
+    };
+    window.captureFrame = (i, type = 'image/png', quality = 0.95) => { window.renderFrame(i); return renderer.domElement.toDataURL(type, quality); };
+    return { frames: 4, fps: FPS, width: W, height: H, renderer: rendererName, title: `${film.title} turnaround ${TURN}`, qc };
+  }
+  // ---- post chain (three.js add-ons): used per shot when bloom, a LUT or depth of field is on
+  const composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(W, H, { type: THREE.HalfFloatType, samples: 4 }));
+  const renderPass = new RenderPass(new THREE.Scene(), new THREE.PerspectiveCamera(40, W / H, 0.05, 300));
+  const bokehPass = new BokehPass(renderPass.scene, renderPass.camera, { focus: 5, aperture: 0, maxblur: 0.01 });
+  const bokehRender = bokehPass.render.bind(bokehPass);
+  bokehPass.render = (...a) => {      // the depth pre-pass must not draw a texture background (it would be read as depth)
+    const sc = bokehPass.scene, bg = sc.background; sc.background = null;
+    try { bokehRender(...a); } finally { sc.background = bg; }
+  };
+  const bloomPass = new UnrealBloomPass(new THREE.Vector2(W, H), 0, 0.4, 0.85);
+  const gradePass = new ShaderPass(gradeMaterial(false), 'tDiffuse');
+  const outputPass = new OutputPass();
+  const lutPass = new LUTPass({ intensity: 1 });
+  for (const p of [renderPass, bokehPass, bloomPass, gradePass, outputPass, lutPass]) composer.addPass(p);
+  if (DRAFT) bloomPass.setSize(Math.max(2, Math.round(W / 2)), Math.max(2, Math.round(H / 2)));   // cheap draft bloom
+  // LUTs named by any look level, loaded once
+  const luts = new Map();
+  const lutUrl = (n) => (/[/.]/.test(n) ? FILM + n : new URL(`luts/${n}.cube`, location.href).href);
+  const lutNames = new Set([baseLook, ...Object.values(lookJson?.scenes || {}), ...shots.map((s) => s.look_params)].map((l) => l?.grade?.lut).filter(Boolean));
+  for (const n of lutNames) {
+    try { luts.set(n, (await new LUTCubeLoader().loadAsync(lutUrl(n))).texture3D); }
+    catch (e) { throw new Error(`missing lut ${n} (${String(e.message || e).split('\n')[0]})`); }
+  }
+  const pmrem = new THREE.PMREMGenerator(renderer);
+
   // ---- sets
   const setNames = [...new Set(shots.map((s) => s.set))];
   const sets = new Map();
-  const loader = new GLTFLoader();
   for (const name of setNames) {
     const used = shots.filter((s) => s.set === name);
     let entry = null;
     {
       try {
         const gltf = await loader.loadAsync(`${FILM}export/${name}.glb`);
-        entry = { name, glb: true, scene: gltf.scene, clips: gltf.animations || [], used };
+        const root = new THREE.Scene(); root.name = `SET_${name}`; root.add(gltf.scene);   // a Scene, so background, fog and environment apply
+        entry = { name, glb: true, scene: root, clips: gltf.animations || [], used };
         entry.mixerWorld = new THREE.AnimationMixer(gltf.scene);
         entry.mixerCam = new THREE.AnimationMixer(gltf.scene);
         entry.worldActions = [];
@@ -143,6 +558,7 @@ async function main() {
         if (addPlanLights(entry, setsJson[name])) hasLight = true;
         bindPlanAnimations(entry, setsJson[name]);
         entry.scene.userData.needsLights = !hasLight;
+        entry.hdri = setsJson[name]?.hdri || null;
         buildEnv(entry);
         if (FALLBACK) addMissingNodes(entry);
       } catch (e) {
@@ -152,6 +568,7 @@ async function main() {
       }
     }
     if (!entry) entry = buildPlaceholder(name, used);
+    if (!entry.missing) await loadHdri(entry);
     sets.set(name, entry);
   }
 
@@ -195,12 +612,32 @@ async function main() {
   }
   function trackedByCam(clip) { return clip.tracks.length > 0 && clip.tracks.every((t) => t.name.startsWith('CAM_')); }
 
+  // sets.json sets.<set>.hdri -> scene.environment (image-based light). Function declaration: hoisted above the set loop.
+  async function loadHdri(e) {
+    const sj = setsJson[e.name] || {};
+    if (!sj.hdri) return;
+    try {
+      const tex = await new HDRLoader().loadAsync(FILM + sj.hdri);
+      tex.mapping = THREE.EquirectangularReflectionMapping;
+      e.scene.environment = pmrem.fromEquirectangular(tex).texture;
+      e.scene.environmentIntensity = Number.isFinite(+sj.hdri_intensity) ? +sj.hdri_intensity : 1;
+      const rot = THREE.MathUtils.degToRad(+sj.hdri_rotation_deg || 0);
+      e.scene.environmentRotation.set(0, rot, 0);
+      if (sj.hdri_background === true) { e.envBackground = tex; e.scene.backgroundIntensity = e.scene.environmentIntensity; e.scene.backgroundRotation.set(0, rot, 0); }
+      console.log(`set "${e.name}": hdri ${sj.hdri} (intensity ${e.scene.environmentIntensity})`);
+    } catch (err) {
+      const why = `missing hdri ${sj.hdri} (set "${e.name}": ${String(err.message || err).split('\n')[0]})`;
+      if (!FALLBACK) { e.missing = why; return; }      // fails this set's shots only, like a missing glb
+      console.warn(`${why}; rendering without it`);
+    }
+  }
+
   function buildEnv(e) {
     // Our own fill + key light: always for placeholder sets, only when the glb brings no lights.
     if (e.glb && !e.scene.userData.needsLights) return;
-    e.hemi = new THREE.HemisphereLight(0xffffff, 0x303038, 1);
     e.key = new THREE.DirectionalLight(0xffffff, 1);
-    e.scene.add(e.hemi, e.key, e.key.target);
+    e.scene.add(e.key, e.key.target);
+    if (!(e.hdri ?? setsJson[e.name]?.hdri)) { e.hemi = new THREE.HemisphereLight(0xffffff, 0x303038, 1); e.scene.add(e.hemi); }   // an hdri is the ambient
     e.key.castShadow = true; e.key.shadow.mapSize.set(2048, 2048);
     Object.assign(e.key.shadow.camera, { left: -10, right: 10, top: 10, bottom: -10, near: 0.1, far: 60 });
   }
@@ -286,22 +723,9 @@ async function main() {
     return planCam;
   }
 
-  function hashStr(s) { let h = 2166136261; for (const ch of s) { h ^= ch.charCodeAt(0); h = Math.imul(h, 16777619); } return h >>> 0; }
-  function colorFor(s, sat = 0.55, lig = 0.55) { return new THREE.Color().setHSL((hashStr(s) % 360) / 360, sat, lig); }
-  function label(text, color) {
-    const c = document.createElement('canvas'); c.width = 512; c.height = 128;
-    const g = c.getContext('2d');
-    g.fillStyle = 'rgba(0,0,0,0.55)'; g.fillRect(0, 0, 512, 128);
-    g.fillStyle = color; g.font = 'bold 56px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
-    g.fillText(text.length > 18 ? text.slice(0, 17) + '.' : text, 256, 64);
-    const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(c), depthTest: false, toneMapped: false }));
-    sp.scale.set(1.6, 0.4, 1); sp.renderOrder = 10;
-    return sp;
-  }
-
   function buildPlaceholder(name, used) {
     const scene = new THREE.Scene();
-    const chars = [...new Set(used.flatMap((s) => s.characters || []))].sort();
+    const chars = [...new Set(used.flatMap(namedChars))].sort();
     const props = [...new Set(used.flatMap((s) => s.props || []))].sort();
     const e = { name, glb: false, scene, used, chars: new Map(), props: new Map(), pos: new Map() };
     const tint = colorFor(name, 0.25, 0.22);
@@ -338,7 +762,7 @@ async function main() {
     const key = (n) => String(n).replace(/[^A-Za-z0-9]+/g, '_').replace(/^_+|_+$/g, '').toUpperCase();
     const names = new Set(); e.scene.traverse((o) => names.add(String(o.name).replace(/\.\d{3}$/, '').toUpperCase()));
     e.chars = new Map(); e.props = new Map(); e.pos = new Map();
-    const chars = [...new Set(e.used.flatMap((s) => s.characters || []))].filter((c) => !names.has(`CHR_${key(c)}`)).sort();
+    const chars = [...new Set(e.used.flatMap(namedChars))].filter((c) => !names.has(`CHR_${key(c)}`)).sort();
     const props = [...new Set(e.used.flatMap((s) => s.props || []))].filter((p) => !names.has(`PROP_${key(p)}`)).sort();
     chars.forEach((cn, i) => {
       const x = (i - (chars.length - 1) / 2) * 1.3, g = new THREE.Group(); g.position.set(x, 0, 0.5);
@@ -381,8 +805,8 @@ async function main() {
 
     // subject point: centroid of this shot's characters in the placeholder set, else the set's centre
     let target = new THREE.Vector3(0, 1.0, -0.5);
-    if (set && set.pos?.size && (shot.characters || []).length) {
-      const ps = shot.characters.map((n) => set.pos.get(n)).filter(Boolean);
+    if (set && set.pos?.size && namedChars(shot).length) {
+      const ps = namedChars(shot).map((n) => set.pos.get(n)).filter(Boolean);
       if (ps.length) { target = ps.reduce((a, b) => a.add(b), new THREE.Vector3()).multiplyScalar(1 / ps.length); target.y = Math.min(target.y, 1.3); }
     } else if (set && set.glb) {
       const box = new THREE.Box3().setFromObject(set.scene);
@@ -442,7 +866,7 @@ async function main() {
     const shot = shotAt(f), local = f - shot.start, t = local / FPS, gt = f / FPS;
     const set = sets.get(shot.set);
     if (set.missing) throw new Error(`${shot.id}: ${set.missing}`);
-    const look = mergeLook(baseLook, shot.look_params);
+    const look = lookFor(shot);
     const scene = set.scene;
     let cam = null, source = 'derived';
 
@@ -472,19 +896,20 @@ async function main() {
       } else if (hasPlanCamera(shot)) { scene.updateMatrixWorld(true); cam = planCamera(shot, f); source = 'shots.json'; }
       else if (!FALLBACK) throw new Error(`${shot.id}: missing node ${camName} in export/${shot.set}.glb`);
       else scene.updateMatrixWorld(true);
-      for (const [n, g] of set.chars || []) g.visible = (shot.characters || []).includes(n);
+      for (const [n, g] of set.chars || []) g.visible = namedChars(shot).includes(n);
       for (const [n, g] of set.props || []) g.visible = (shot.props || []).includes(n);
     } else {
-      for (const [n, g] of set.chars) g.visible = (shot.characters || []).includes(n);
+      for (const [n, g] of set.chars) g.visible = namedChars(shot).includes(n);
       for (const [n, g] of set.props) g.visible = (shot.props || []).includes(n);
     }
     if (!cam && hasPlanCamera(shot)) { cam = planCamera(shot, f); source = 'shots.json'; }
     if (!cam) cam = deriveCamera(shot, set, t, fallbackCam);
+    const cast = updateCharacters(shot, set, f, gt, cam);
 
     // look
     renderer.toneMapping = TONEMAPS[String(look.tone_mapping).toLowerCase()] ?? THREE.AgXToneMapping;
-    renderer.toneMappingExposure = look.exposure;
-    scene.background = new THREE.Color(look.background);
+    renderer.toneMappingExposure = look.exposure * Math.pow(2, look.exposure_ev || 0);
+    scene.background = set.envBackground || new THREE.Color(look.background);
     scene.fog = look.fog > 0 ? new THREE.FogExp2(new THREE.Color(look.background).getHex(), look.fog) : null;
     if (set.hemi) { set.hemi.intensity = look.ambient; set.hemi.color.set(look.background).lerp(new THREE.Color(0xffffff), 0.5); }
     if (set.key) {
@@ -493,14 +918,60 @@ async function main() {
       set.key.position.set(Math.sin(az) * Math.cos(el), Math.sin(el), Math.cos(az) * Math.cos(el)).multiplyScalar(20);
       set.key.target.position.set(0, 0, 0); set.key.target.updateMatrixWorld(); set.key.updateMatrixWorld();
     }
-    const u = gradeMat.uniforms;
+    // white balance from grade.temperature (+ warm) and grade.tint (+ magenta), luminance-neutral, folded into the gain
+    const T = +look.grade.temperature || 0, Ti = +look.grade.tint || 0;
+    const wb = [1 + 0.25 * T + 0.1 * Ti, 1 - 0.2 * Ti, 1 - 0.25 * T + 0.1 * Ti], wl = 0.2126 * wb[0] + 0.7152 * wb[1] + 0.0722 * wb[2];
+    const lut = look.grade.lut ? luts.get(look.grade.lut) : null;
+    const dof = !DRAFT && look.dof && look.dof.aperture > 0 ? look.dof : null;
+    const post = look.bloom.strength > 0 || !!lut || !!dof;
+    const u = (post ? gradePass.material : gradeMat).uniforms;
     u.contrast.value = look.contrast; u.saturation.value = look.saturation; u.gamma.value = look.gamma;
-    u.lift.value.fromArray(look.lift); u.gain.value.fromArray(look.gain);
+    u.lift.value.fromArray(look.lift); u.gain.value.fromArray(look.gain).multiply(new THREE.Vector3(wb[0] / wl, wb[1] / wl, wb[2] / wl));
     u.vignette.value = look.vignette; u.grain.value = look.grain; u.seed.value = (SEED * 7919 + f) % 100003;
 
-    renderer.setRenderTarget(rt); renderer.clear(); renderer.render(scene, cam);
-    renderer.setRenderTarget(null); renderer.render(quadScene, quadCam);
-    lastInfo = { f, shot, local, source, lens: lensOf(cam) };
+    if (!post) {
+      renderer.setRenderTarget(rt); renderer.clear(); renderer.render(scene, cam);
+      renderer.setRenderTarget(null); renderer.render(quadScene, quadCam);
+    } else {
+      renderPass.scene = scene; renderPass.camera = cam;
+      bokehPass.enabled = !!dof;
+      if (dof) {
+        bokehPass.scene = scene; bokehPass.camera = cam;
+        bokehPass.uniforms.focus.value = focusDistance(dof, shot, set, cam);
+        bokehPass.uniforms.aperture.value = dof.aperture; bokehPass.uniforms.maxblur.value = dof.max_blur ?? 0.01;
+        bokehPass.uniforms.aspect.value = W / H;
+      }
+      bloomPass.enabled = look.bloom.strength > 0;
+      bloomPass.strength = look.bloom.strength; bloomPass.radius = look.bloom.radius; bloomPass.threshold = look.bloom.threshold;
+      lutPass.enabled = !!lut;
+      if (lut) { lutPass.lut = lut; lutPass.intensity = look.grade.lut_intensity ?? 1; }
+      composer.render(0);
+    }
+    lastInfo = { f, shot, local, source, lens: lensOf(cam), cast };
+  }
+
+  // depth of field focus plane (metres along the view axis): dof.focus_m, or "auto" = the shot's characters
+  // (character models where they stand in this frame; CHR_<KEY> nodes of the glb, chest height; placeholder positions
+  // otherwise), else the set's centre
+  const objKey = (n) => String(n).replace(/[^A-Za-z0-9]+/g, '_').replace(/^_+|_+$/g, '').toUpperCase();
+  function focusDistance(dof, shot, set, cam) {
+    if (typeof dof.focus_m === 'number' && dof.focus_m > 0) return dof.focus_m;
+    const pts = [];
+    for (const c of shot.characters || []) {
+      if (c && typeof c === 'object') {      // a character model: where updateCharacters() put it for this frame
+        const ch = characters.get(slugOf(c.name));
+        if (ch && ch.holder.parent === set.scene) pts.push(ch.holder.getWorldPosition(new THREE.Vector3()).add(new THREE.Vector3(0, 1.4, 0)));
+        continue;
+      }
+      const o = set.glb ? set.scene.getObjectByName(`CHR_${objKey(c)}`) : null;
+      if (o) pts.push(o.getWorldPosition(new THREE.Vector3()).add(new THREE.Vector3(0, 1.4, 0)));
+      else if (set.pos?.get(c)) pts.push(set.pos.get(c).clone());
+    }
+    let target;
+    if (pts.length) target = pts.reduce((a, b) => a.add(b), new THREE.Vector3()).multiplyScalar(1 / pts.length);
+    else { const box = new THREE.Box3().setFromObject(set.scene); target = box.isEmpty() ? new THREE.Vector3() : box.getCenter(new THREE.Vector3()); }
+    const fwd = cam.getWorldDirection(new THREE.Vector3()), cp = cam.getWorldPosition(new THREE.Vector3());
+    return Math.max(0.1, target.sub(cp).dot(fwd));
   }
 
   // focal length (mm, 36 mm sensor) back from the camera's vertical fov: inverse of vfovOf
@@ -515,12 +986,13 @@ async function main() {
     if (!overlay) { overlay = document.createElement('canvas'); overlay.width = W; overlay.height = H; }
     const g = overlay.getContext('2d');
     g.drawImage(renderer.domElement, 0, 0);
-    const { f, shot, local, source, lens } = lastInfo;
+    const { f, shot, local, source, lens, cast } = lastInfo;
     const fs = Math.max(11, Math.round(H / 30));
     g.font = `bold ${fs}px monospace`; g.textBaseline = 'top';
     const lines = [`${shot.id}  ${shot.set}  [${source}]`, `f${f}  ${tc(f)}  local ${local}/${shot.end - shot.start}  ${lens != null ? lens.toFixed(1) + ' mm' : 'ortho'}`];
     const dl = (shot.dialogue || []).find((d) => f >= d.start && f < d.end);
     if (dl) lines.push(`${dl.cue}: ${dl.line}`);
+    for (const p of cast || []) { const it = p.items.filter((x) => f >= x.start).pop(); lines.push(`${p.entry.name} @${it?.to || p.entry.at} ${p.c.missing ? '(no model)' : p.c.static ? '(static)' : it?.clip || 'rest'}`); }
     g.fillStyle = 'rgba(0,0,0,0.6)'; g.fillRect(0, 0, W, fs * 1.3 * lines.length + 8);
     g.fillStyle = '#ffffff';
     lines.forEach((l, k) => g.fillText(l, 8, 6 + k * fs * 1.3));
@@ -532,7 +1004,7 @@ async function main() {
     renderFrame(i);
     return (DEBUG ? burnIn() : renderer.domElement).toDataURL(type, quality);
   };
-  return { frames: FRAMES, fps: FPS, width: W, height: H, renderer: rendererName, title: film.title };
+  return { frames: FRAMES, fps: FPS, width: W, height: H, renderer: rendererName, title: film.title, qc };
 }
 
 let resolveReady, rejectReady;

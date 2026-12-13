@@ -152,3 +152,15 @@ Merged `origin/main` at 9386b99 (voice QA, PR #10). Conflicts only in `MEMORY.md
 - Task 2.3: decide on the `.mcp.json` entry (accept the opt-in snippet, or add the entry). After that the change can be archived.
 - Proposal scope note: "the rest after Milestone 1 (scope gate)". This build was done before Milestone 1 at the maintainer's request to add all pending changes; nothing here changes the default builder (still `blender`).
 - `films/_smoke/production-manifest.json` will conflict with any other branch that changes `render/player.mjs`: re-render `_smoke` after merging and commit the manifest again.
+
+## Merge of main, 2026-12-13
+
+Main (voice QA, language versions, render look, story cuts, character pipeline) was merged into this branch. Checks run
+after the merge: `node --check` on every touched `.mjs`, JSON validity, `node tools/workflow_check.mjs` (OK),
+`npm run spec:validate` (18 passed), `node tools/manifest.mjs validate films/_smoke` (valid, main's manifest kept) and
+`node tools/e2e.mjs --no-cuts` (PASS, with the recorded Sculta kitchen build, `camera: shots.json` for it, the door and
+lamp animations and the Mara model standing on the kitchen's MARK_ nodes). The e2e kitchen script gained two invisible
+MARK_ pads and was re-recorded with Sculta 0.4.6; its sets.json lights are cooler so the look comparison (scene 1 darker
+and cooler than scene 2) still holds. The reels e2e run (with cuts, about 6 min) was NOT run: the cuts overlay fixtures
+were updated by hand to carry the kitchen's builder, lights, animations and camera blocks, but that path is unverified.
+A cut view of a Sculta set uses the shots.json camera as it is (no CAM node to re-aim: reframe notes it).

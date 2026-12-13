@@ -28,6 +28,39 @@ One row per scene. Default `three`; `blender` only where the look needs it, with
 | 1 | three | default |
 | 2 | blender | <what three.js cannot do here: volumetric light, cloth, caustics ...> |
 
+## Look
+
+One fenced json block. `node tools/look.mjs films/<title>` copies it to `direction/look.json`, which the player applies
+per scene on top of shots.json `look_params` (a shot's own `look_params` still wins). Required: `exposure`, `contrast`,
+`grain`, `bloom`, `grade`, `scenes`. `preproduction_check` fails without the block or when look.json differs from it.
+
+```json
+{
+  "tone_mapping": "ACES",
+  "exposure": 1.0,
+  "contrast": 1.05,
+  "saturation": 1.0,
+  "vignette": 0.3,
+  "grain": 0.012,
+  "bloom": { "strength": 0.15, "radius": 0.4, "threshold": 0.9 },
+  "grade": { "temperature": 0.0, "tint": 0.0, "lut": null },
+  "dof": { "aperture": 0.002, "focus_m": "auto", "max_blur": 0.01 },
+  "scenes": {
+    "2": { "exposure_ev": -1, "grade": { "temperature": -0.5, "lut": "cool-night", "lut_intensity": 0.8 } }
+  }
+}
+```
+
+| Key | Meaning |
+|---|---|
+| `tone_mapping` | none, linear, reinhard, cineon, aces, agx, neutral (default ACES when look.json exists) |
+| `exposure`, `exposure_ev` | multiplier (> 0) and stops on top: `exposure_ev: -1` halves the light |
+| `contrast`, `saturation`, `gamma`, `lift`, `gain`, `vignette`, `grain`, `background`, `fog`, `ambient`, `key` | as in `look_params` |
+| `bloom` | `strength` 0-3 (0 = off; keep <= 0.3), `radius` 0-1, `threshold` in linear light |
+| `grade` | `temperature` -1 (cool) .. 1 (warm), `tint` -1 (green) .. 1 (magenta), `lut`: null, a built-in name (`cool-night`, `warm-day` in `render/luts/`) or a film-relative `.cube` path, `lut_intensity` 0-1 |
+| `dof` | null or `aperture` (blur per metre off the focus plane, 0 = off), `focus_m` (metres or `"auto"` = the shot's characters), `max_blur`; final renders only |
+| `scenes` | `{ "<scene number>": { only the keys that differ } }`; `{}` when every scene shares the film look |
+
 ## Look params (copied into shots.json `look_params`)
 ```json
 {"tone_mapping":"AgX","exposure":1.0,"contrast":1.1,"saturation":0.95,"gamma":1.0,"lift":[0,0,0],"gain":[1,1,1],
