@@ -20,6 +20,9 @@
 //             the shots that use it; a sets.json entry no shot uses is an error.
 //             builder, lights[] and animations[] are checked (tools/lib/sets_lib.mjs); every shot of a builder=sculta set needs
 //             camera.position and camera.target (a Sculta glb carries no cameras).
+// Sound timing (optional, change add-sfx-frame-sync): events {"<name>": global frame inside the shot} names moments (a door slam, a
+//             hit); `sound` entries may be text (as before) or {label, event: "start"|<name>, align: attack|peak|start, offset_frames}:
+//             sound_plan then makes a frame-synced sfx cue (mix.mjs puts it on that frame). Films without these fields are unchanged.
 // Cuts (optional, tools/lib/cuts.mjs): cuts (list of full|reels, or an object keyed by them), subject ("CHR_X"/"PROP_X"),
 //             camera_from (reel-only shots: a shot of the same set), loop {head_fake, rehook: global frame inside the shot};
 //             reel-only shots come after every full-cut shot.
@@ -134,6 +137,27 @@ for (const s of shots) {
       if (!['head_fake', 'rehook'].includes(k)) err(`${id}: loop.${k} is not head_fake|rehook`);
       else if (!Number.isInteger(v) || v < s.start || v >= s.end) err(`${id}: loop.${k} must be a global frame inside the shot (${s.start}-${s.end - 1}): ${JSON.stringify(v)}`);
     }
+  }
+
+  // sound timing: events {name: frame} (named moments for frame-synced effects), sound entries {label, event, align}
+  if (s.events !== undefined) {
+    if (!s.events || typeof s.events !== 'object' || Array.isArray(s.events)) err(`${id}: 'events' must be an object like {"door_slam": <frame>}`);
+    else for (const [k, v] of Object.entries(s.events)) {
+      if (!SLUG.test(k) || k === 'start') err(`${id}: events.${k}: the name must be a lowercase slug and not "start" (that is the shot's first frame)`);
+      else if (!Number.isInteger(v) || v < s.start || v >= s.end) err(`${id}: events.${k} must be a global frame inside the shot (${s.start}-${s.end - 1}): ${JSON.stringify(v)}`);
+    }
+  }
+  if (s.sound !== undefined) for (const [i, c] of [].concat(s.sound).entries()) {
+    if (typeof c === 'string') continue;
+    const w = `${id} sound[${i}]`;
+    if (!c || typeof c !== 'object' || Array.isArray(c)) { err(`${w}: must be a text or an object {label, event, align}`); continue; }
+    const extra = Object.keys(c).filter((k) => !['label', 'event', 'align', 'offset_frames'].includes(k));
+    if (extra.length) err(`${w}: key(s) ${extra.map((k) => `'${k}'`).join(', ')} not allowed (only label, event, align, offset_frames)`);
+    if (typeof c.label !== 'string' || !c.label.trim()) err(`${w}: 'label' missing`);
+    if (c.event !== undefined && c.event !== 'start' && !Number.isInteger(s.events?.[c.event])) err(`${w}: event "${c.event}" is not "start" or a name in this shot's events`);
+    if (c.align !== undefined && !['attack', 'peak', 'start'].includes(c.align)) err(`${w}: align must be attack|peak|start`);
+    if (c.offset_frames !== undefined && !Number.isInteger(c.offset_frames)) err(`${w}: offset_frames must be an integer`);
+    if (c.align !== undefined && c.event === undefined) err(`${w}: 'align' needs an 'event'`);
   }
 
   if (!Array.isArray(s.dialogue)) { err(`${id}: 'dialogue' must be a list (use [] for none)`); continue; }
