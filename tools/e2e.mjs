@@ -487,6 +487,43 @@ async function main() {
   const page = readFileSync(dash, 'utf8');
   if (dj[0]?.counts?.done !== 8 || dj[0]?.next !== 'complete' || !dj[0]?.outputs?.final?.exists) fail('check/dashboard', `dashboard data: ${JSON.stringify(dj[0]?.counts)} next ${dj[0]?.next}`);
   if (!page.includes(`${ID}-final.mp4`) || !page.includes('fn-head')) fail('check/dashboard', 'page lacks the final film link or the formatted screenplay');
+  // ---- add-publish-prep steps ----
+  {
+    // publish prep: delivery encodes per platform, a cover from a real frame, caption text with an AI label and the credits.
+    // Nothing is posted; files only under publish/. Mock voices are refused without --allow-mock.
+    node('publish', 'publish_prep refused (mock voices)', 'tools/publish_prep.mjs', [FILM], { expect: 1 });
+    const pp = ['--allow-mock', '--preset', 'ultrafast'];
+    node('publish', 'publish_prep', 'tools/publish_prep.mjs', [FILM, ...pp]);
+    const led = JSON.parse(readFileSync(join(DIR, 'publish', 'publish.json'), 'utf8'));
+    const wantEnc = CUTS ? ['instagram-reels', 'youtube-shorts', 'tiktok'].flatMap((p) => ['part-01', 'part-02'].map((k) => `${p}/${k}`)).concat('film-16x9/film') : ['film-16x9/film'];
+    if (JSON.stringify(Object.keys(led.encodes).sort()) !== JSON.stringify(wantEnc.sort())) fail('publish/encodes', `encodes ${Object.keys(led.encodes)} != ${wantEnc}`);
+    for (const [k, e] of Object.entries(led.encodes)) {
+      const f = join(DIR, 'publish', e.file), pr = probe(f);
+      if (e.issues.length || !Object.values(e.checks).every(Boolean)) fail('publish/checks', `${k}: ${JSON.stringify(e.checks)}`);
+      if (!/^out\//.test(e.source) || Math.abs(Number(pr.format.duration) - duration(join(DIR, e.source))) > 0.2) fail('publish/duration', `${k}: ${pr.format.duration} s vs source ${e.source}`);
+      if (k.startsWith('film') ? false : pr.streams[0].width !== 1080 || pr.streams[0].height !== 1920) fail('publish/size', `${k}: ${pr.streams[0].width}x${pr.streams[0].height}`);
+      const txt = readFileSync(join(DIR, 'publish', led.captions[k].file), 'utf8');
+      if (!/AI-generated film/.test(txt) || !/Credits/.test(txt)) fail('publish/caption', `${k}: no AI label or credits in ${led.captions[k].file}`);
+    }
+    for (const [k, c] of Object.entries(led.covers)) {
+      const src = join(DIR, c.source), d = duration(src);
+      if (!existsSync(join(DIR, 'publish', c.file)) || statSync(join(DIR, 'publish', c.file)).size < 1000) fail('publish/cover', `${k}: cover file missing or empty`);
+      if (!(c.at_s >= 0 && c.at_s <= d / 3 + 0.05)) fail('publish/cover', `${k}: cover at ${c.at_s} s is outside the first third of ${d.toFixed(1)} s`);
+    }
+    if (CUTS) {
+      // the credit text of the reels (out/reels/credits.txt, MUSIC block) reaches the caption of every part on every platform
+      const rc = readFileSync(join(DIR, 'out', 'reels', 'credits.txt'), 'utf8').split('\n'), mi = rc.indexOf('MUSIC');
+      const musicLine = mi >= 0 ? rc[mi + 2] : null;
+      if (!musicLine || !readFileSync(join(DIR, 'publish', led.captions['tiktok/part-02'].file), 'utf8').includes(musicLine)) fail('publish/credits', `the reel music credit "${musicLine}" is not in the part caption`);
+      if (!/Why was Odd late\?/.test(readFileSync(join(DIR, 'publish', led.captions['instagram-reels/part-01'].file), 'utf8'))) fail('publish/caption', 'part 1 caption lacks the big question from plot/reel-split.md');
+    }
+    const keptOut = node('publish', 'publish_prep (rerun keeps)', 'tools/publish_prep.mjs', [FILM, ...pp]);
+    if (/^encode /m.test(keptOut) || /^cover /m.test(keptOut)) fail('publish/resume', 'a rerun encoded or picked a cover again');
+    const frames = JSON.stringify(Object.values(led.covers).map((c) => [c.frame, c.at_s]));
+    node('publish', 'publish_prep --force (same covers)', 'tools/publish_prep.mjs', [FILM, ...pp, '--force', '--platforms', 'film-16x9']);
+    if (JSON.stringify(Object.values(JSON.parse(readFileSync(join(DIR, 'publish', 'publish.json'), 'utf8')).covers).map((c) => [c.frame, c.at_s])) !== frames) fail('publish/cover', 'the cover pick is not deterministic');
+    okLine('publish', 'delivery files', `${Object.keys(led.encodes).length} encode(s), ${Object.keys(led.covers).length} cover(s), captions with AI label + credits; nothing posted`);
+  }
   // language versions: a second language added to the finished film (with the reels cut: the reel-only lines are translated too)
   const langs = languageVersions({ ROOT, DIR, FILM, ID, FIX, node, set, fail, log, manifest, duration, CUTS });
   {

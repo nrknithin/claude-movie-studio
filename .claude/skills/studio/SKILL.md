@@ -134,6 +134,8 @@ After approval: `node tools/render.mjs films/<title> --final` and `node tools/co
 
 `outputs.final` = `out/<title>-final.mp4`; report MP4 path, duration, size. Optional: EEVEE hero shots from blender-build (`renderer: blender` shots).
 
+**Publish prep (optional, after the final; ask first, nothing is posted)**: `node tools/publish_prep.mjs films/<title>` makes, under `films/<title>/publish/`, one delivery encode per platform from the final files (instagram-reels, youtube-shorts, tiktok from `outputs.reels`; film-16x9 from `outputs.final`; x264 CRF 16, bt709, faststart, checked after writing), a cover per part picked from a real frame (sharp, not dark, first third; the timestamp is in `publish/publish.json`), a caption text file per encode with an AI-generated label, the part's big question and rehook from `plot/reel-split.md`, and the credit lines of every sound, asset, model and motion used, plus `CHECKLIST.md` (the platform's own AI label is switched on by hand when posting). Exit 1 = the final_cut gate is not approved, mock or voice-QA-failed lines, or an encode check failed. No scheduling, Auto DM, analytics, hashtags or upload; no network and no account. Report the folder and the cover timestamps at the end of the run.
+
 ## Milestone 1: 30–60 s short
 First target: one film of 30–60 s (about 6–12 shots, 2–3 sets, 2–4 characters, ~1 page of screenplay per 60 s). Run the whole chain end to end with draft renders and the ffmpeg compositor; only then spend on final quality, hero shots or HyperFrames.
 

@@ -27,4 +27,6 @@ Sound assets (Freesound and others) are not vendored: each file carries its own 
 
 Visual assets from Poly Haven (HDRIs, textures, models; all CC0) are not vendored either: `tools/polyhaven.mjs` downloads them per film into `films/<t>/assets/library/polyhaven/` (git-ignored) and records each in `films/<t>/assets/library/LICENSES.csv`. The test HDRI `tools/fixtures/polyhaven/fixture_sky_1k.hdr` and the LUTs in `render/luts/` are generated or written for this repository (MIT), not third-party assets. The player's post-processing uses three.js's own add-ons from `node_modules/three/examples/jsm` (MIT, same package).
 
+Ideas (no code, text, samples or images copied): the publish-prep step (delivery encode per platform, cover from a real frame, AI-labelled caption text) follows ideas from FavStash (https://github.com/alisadiq-ai/favstash-ai-video-editing-skills, Apache-2.0); `tools/publish_prep.mjs` is written from a written brief, not from that repository.
+
 What was left out and why: see `vendor/cinecode/UPSTREAM.md` and `vendor/escapement/UPSTREAM.md`.

@@ -438,7 +438,8 @@
       "skills": [],
       "tools": [
         "tools/render.mjs",
-        "tools/compose.mjs"
+        "tools/compose.mjs",
+        "tools/publish_prep.mjs"
       ],
       "reads": [
         "manifest:reviews.final_cut",
@@ -469,6 +470,16 @@
         {
           "path": "audio/mix.<lang>.wav",
           "when": "langs"
+        },
+        "manifest:outputs",
+        "out/<id>-final.mp4",
+        {
+          "path": "plot/reel-split.md",
+          "when": "cuts:reels"
+        },
+        {
+          "path": "out/reels/<id>-part-*.mp4",
+          "when": "cuts:reels"
         }
       ],
       "writes": [
@@ -490,14 +501,24 @@
         {
           "path": "manifest:outputs.languages",
           "when": "langs"
-        }
+        },
+        "publish/*/*.mp4",
+        "publish/*/*.txt",
+        "publish/covers/*.jpg",
+        "publish/publish.json",
+        "publish/CHECKLIST.md"
       ],
       "deliverable": [
         "out/<id>-final.mp4",
         "manifest:outputs",
         "out/reels/<id>-part-*.mp4",
         "out/<id>-final.<lang>.mp4",
-        "manifest:outputs.languages"
+        "manifest:outputs.languages",
+        "publish/*/*.mp4",
+        "publish/*/*.txt",
+        "publish/covers/*.jpg",
+        "publish/publish.json",
+        "publish/CHECKLIST.md"
       ]
     }
   ],
