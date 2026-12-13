@@ -443,7 +443,8 @@
       "tools": [
         "tools/render.mjs",
         "tools/compose.mjs",
-        "tools/qc_final.mjs"
+        "tools/qc_final.mjs",
+        "tools/publish_prep.mjs"
       ],
       "reads": [
         "manifest:reviews.final_cut",
@@ -476,7 +477,17 @@
           "when": "langs"
         },
         "out/qc/*.json",
-        "manifest:qc"
+        "manifest:qc",
+        "manifest:outputs",
+        "out/<id>-final.mp4",
+        {
+          "path": "plot/reel-split.md",
+          "when": "cuts:reels"
+        },
+        {
+          "path": "out/reels/<id>-part-*.mp4",
+          "when": "cuts:reels"
+        }
       ],
       "writes": [
         "render/clips/final/*.mp4",
@@ -499,7 +510,12 @@
           "when": "langs"
         },
         "out/qc/*.json",
-        "manifest:qc"
+        "manifest:qc",
+        "publish/*/*.mp4",
+        "publish/*/*.txt",
+        "publish/covers/*.jpg",
+        "publish/publish.json",
+        "publish/CHECKLIST.md"
       ],
       "deliverable": [
         "out/<id>-final.mp4",
@@ -507,7 +523,12 @@
         "out/reels/<id>-part-*.mp4",
         "out/<id>-final.<lang>.mp4",
         "manifest:outputs.languages",
-        "out/qc/*.json"
+        "out/qc/*.json",
+        "publish/*/*.mp4",
+        "publish/*/*.txt",
+        "publish/covers/*.jpg",
+        "publish/publish.json",
+        "publish/CHECKLIST.md"
       ]
     }
   ],

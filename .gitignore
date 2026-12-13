@@ -32,3 +32,5 @@ films/*/audio/mix.*.wav
 films/*/audio/dialogue/*/*.wav
 tools/py/.venv/
 tools/py/.cache/
+films/*/publish/*/*.mp4
+films/*/publish/covers/
