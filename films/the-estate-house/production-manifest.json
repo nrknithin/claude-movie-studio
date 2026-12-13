@@ -1,0 +1,133 @@
+{
+  "version": 1,
+  "title": "The Estate House",
+  "format": "short",
+  "fps": 24,
+  "width": 1920,
+  "height": 1080,
+  "created": "2026-12-13T01:35:13.060Z",
+  "updated": "2026-12-13T01:58:05.250Z",
+  "stages": {
+    "plot": {
+      "status": "done",
+      "updated": "2026-12-13T01:58:05.248Z",
+      "outputs": [
+        "story.md",
+        "plot/beat-table.md",
+        "plot/plot-check.md",
+        "plot/reel-split.md"
+      ],
+      "note": "plot check round 1: 0 blockers, 7 warnings (26 notes); gate approved 2026-12-13; warnings on S4 speaker and Sreelakshmi's death resolved by the maintainer"
+    },
+    "screenplay": {
+      "status": "todo",
+      "updated": "2026-12-13T01:35:13.059Z",
+      "outputs": [],
+      "note": ""
+    },
+    "preproduction": {
+      "status": "todo",
+      "updated": "2026-12-13T01:35:13.059Z",
+      "outputs": [],
+      "note": ""
+    },
+    "shots": {
+      "status": "todo",
+      "updated": "2026-12-13T01:35:13.059Z",
+      "outputs": [],
+      "note": ""
+    },
+    "voices": {
+      "status": "todo",
+      "updated": "2026-12-13T01:35:13.059Z",
+      "outputs": [],
+      "note": ""
+    },
+    "sound": {
+      "status": "todo",
+      "updated": "2026-12-13T01:35:13.059Z",
+      "outputs": [],
+      "note": ""
+    },
+    "edit": {
+      "status": "todo",
+      "updated": "2026-12-13T01:35:13.059Z",
+      "outputs": [],
+      "note": ""
+    },
+    "final": {
+      "status": "todo",
+      "updated": "2026-12-13T01:35:13.059Z",
+      "outputs": [],
+      "note": ""
+    }
+  },
+  "reviews": {
+    "plot": {
+      "status": "approved",
+      "date": "2026-12-13",
+      "note": "approved by the maintainer 2026-12-13 with decisions in notes.gate_decisions; five warnings stay open for the screenplay stage"
+    },
+    "screenplay": {
+      "status": "pending",
+      "date": null,
+      "note": ""
+    },
+    "director": {
+      "status": "pending",
+      "date": null,
+      "note": ""
+    },
+    "final_cut": {
+      "status": "pending",
+      "date": null,
+      "note": ""
+    }
+  },
+  "story": {
+    "story_md": "story.md",
+    "screenplay": null,
+    "plot_check": "plot/plot-check.md"
+  },
+  "scenes": [],
+  "direction": {
+    "director_card": null,
+    "shots_json": null,
+    "sets_json": null
+  },
+  "sets": {},
+  "shots": [],
+  "cast_voices": {},
+  "audio": {
+    "dialogue": [],
+    "ambience": [],
+    "sfx": [],
+    "music": [],
+    "mix": "audio/mix.wav",
+    "status": "todo"
+  },
+  "timeline": {
+    "compositor": "hyperframes",
+    "items": [],
+    "titles": [],
+    "audio_tracks": []
+  },
+  "outputs": {
+    "draft": null,
+    "final": null
+  },
+  "languages": [
+    "ml"
+  ],
+  "notes": {
+    "release": "4 reel parts of about 60 s each, 9:16 (Reels/Shorts); about 4 min in total; plan in plot/reel-split.md (S1-S3, S4-S7, S8-S12, S13-S15)",
+    "format": "short is the closest entry of the format table (no 4-minute entry); real target in story.md: target-pages 4, runtime-target-min 4",
+    "language": "dialogue in Malayalam only (languages [ml]); planning documents, cues and sluglines in English",
+    "violence": "implied: cut away at impact (shadows, sound, reactions, the bottle afterwards); holds for the screenplay and shots stages",
+    "story": "supplied and fixed (plot/plot-input.md): findings are recorded with proposed fixes, not applied",
+    "sets": "7 locations built as 3 Blender sets: estate-house-front, estate-house-interior, dining-room",
+    "cuts": "reels cut not recorded in cuts[] yet: the cuts feature is not on main",
+    "picture": "decided 2026-12-13 at the plot gate: reels only, 9:16; no 16:9 film. Compose every shot for vertical; set the picture size at preproduction (director card Format row)",
+    "gate_decisions": "plot gate 2026-12-13: split S1-S3 / S4-S7 / S8-S12 / S13-S15 approved; S4 line 'You just plugged it in. Why are you taking it now?' is spoken by FATHIMA; Sreelakshmi goes still in S11 while Anagha watches (her death is placed there); reels only, 9:16"
+  }
+}
