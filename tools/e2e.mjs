@@ -729,6 +729,66 @@ async function main() {
     node('qc', 'qc_final --strict (frozen = warn)', 'tools/qc_final.mjs', ['--file', fx.find((x) => x.name === 'frozen').file, '--strict'], { expect: 1, quiet: true });
     okLine('qc', 'delivered-file checks', `${wantFiles.length} film file(s) recorded; black, still, frozen, silent, hot-peak and no-audio files each fail their check`);
   }
+  // ---- add-dashboard-reels-and-needs-you steps ----
+  {
+    // dashboard: reel-parts tab, Needs you strip, review buttons, first-second strip, --watch, storage panel. Read-only throughout.
+    const { makeDashboardFixtures } = await import('./fixtures/make_dashboard_fixtures.mjs');
+    const { treeSignature } = await import('./lib/dashboard_data.mjs');
+    const dfx = makeDashboardFixtures(join(DIR, 'render', 'dash-fixtures')), dpage = join(DIR, 'render', 'dash-out.html');
+    const dashRun = (args, opts = {}) => node('dashboard', `dashboard ${args.join(' ').slice(-40)}`, 'tools/dashboard.mjs', args, { quiet: true, ...opts });
+    // (a) the real film: with the reels cut it has a reel-parts tab with both parts, draft and final players and a strip; without it, none
+    const sigFilm = treeSignature(DIR, new Set([dpage]));
+    dashRun(['--only', ID, '--out', dpage]);
+    const filmPage = readFileSync(dpage, 'utf8'), fj = JSON.parse(dashRun(['--only', ID, '--json']))[0];
+    if (treeSignature(DIR, new Set([dpage])) !== sigFilm) fail('dashboard/read-only', 'a film file changed while the dashboard ran (the frame cache is not counted)');
+    if (!filmPage.includes('Needs you') || !filmPage.includes('copyPrompt') || !Array.isArray(fj.needs)) fail('dashboard/needs', 'no Needs you strip or review buttons on the finished film page');
+    if (CUTS) {
+      if (fj.reels?.length !== 2 || fj.reels.some((p) => !p.final?.exists || !p.draft?.exists)) fail('dashboard/reels', `reel parts: ${JSON.stringify(fj.reels?.map((p) => [p.part, p.draft?.exists, p.final?.exists]))}`);
+      if (!filmPage.includes('data-tab="reels"') || (filmPage.match(/data:image\/jpeg;base64,/g) || []).length < 10) fail('dashboard/reels', 'reel-parts tab or the 2 x 5 first-second frames are missing from the page');
+      if (fj.reels.some((p) => !p.steps.stakes || !p.steps.big_question || !p.steps.head_fake || !p.steps.rehook)) fail('dashboard/reels', 'a part lacks one of the four loop fields (plot/reel-split.md)');
+    } else if (fj.reels || filmPage.includes('data-tab="reels"')) fail('dashboard/reels', 'a film without the reels cut got a reel-parts tab');
+    // (b) tiny fixture folders: reel film (waiting items, a still opening) and a plain film
+    const sigFx = treeSignature(dfx.root);   // the page is written outside the fixture folders (render/dash-out.html of the film)
+    dashRun(['--films', dfx.root, '--out', dpage]);
+    const page1 = readFileSync(dpage, 'utf8'), xj = JSON.parse(dashRun(['--films', dfx.root, '--json']));
+    const rf = xj.find((f) => f.name === 'reelfilm'), pf = xj.find((f) => f.name === 'plainfilm');
+    const kinds = new Set(rf.needs.map((n) => n.kind));
+    for (const k of ['gate', 'voice_qa', 'tts', 'sound', 'shot']) if (!kinds.has(k)) fail('dashboard/needs', `Needs you lacks "${k}": ${[...kinds]}`);
+    if (!rf.needs.some((n) => n.gate === 'director' && n.severity === 'block') || !rf.needs.some((n) => n.cut === 'reels')) fail('dashboard/needs', 'changes-requested director gate or the pending reels cut is not listed');
+    if (pf.needs.length || pf.reels) fail('dashboard/needs', `the plain film should have nothing waiting and no reel tab: ${JSON.stringify([pf.needs, pf.reels])}`);
+    if (rf.reels.length !== 2 || !page1.includes('Who lit the lamp?') || !page1.includes('Why is the second lamp warm?')) fail('dashboard/reels', 'loop fields of the fixture parts are not on the page');
+    if (!/rehook of part 1 .{0,40}big question of part 2/.test(page1)) fail('dashboard/reels', 'part 1 rehook is not shown beside part 2 big question');
+    if (!/first-second gate: pass/.test(page1) || !/first-second gate: still_open/.test(page1)) fail('dashboard/strip', 'the strip does not show pass for the moving part and still_open for the still part');
+    if (!/data-prompt="\/film --resume reelfilm\n/.test(page1) || !page1.includes('<textarea') && !page1.includes("createElement('textarea')")) fail('dashboard/buttons', 'review buttons carry no ready prompt or the textarea fallback is missing');
+    if (!/<summary>Storage \(/.test(page1)) fail('dashboard/storage', 'no storage panel');
+    if (page1.includes('<i>(new)</i>') === false) fail('dashboard/strip', 'first run should build the frames');
+    dashRun(['--films', dfx.root, '--out', dpage]);
+    if (readFileSync(dpage, 'utf8').includes('<i>(new)</i>')) fail('dashboard/strip', 'second run rebuilt frames: the cache by file hash did not hold');
+    dashRun(['--films', dfx.root, '--out', dpage, '--no-frames']);
+    if (readFileSync(dpage, 'utf8').includes('data:image/jpeg')) fail('dashboard/strip', '--no-frames still embedded frames');
+    const noFf = spawnSync(process.execPath, [join(ROOT, 'tools/dashboard.mjs'), '--films', dfx.root, '--out', dpage, '--only', 'reelfilm'], { encoding: 'utf8', env: { ...process.env, PATH: '' } });
+    if (noFf.status !== 0 || !readFileSync(dpage, 'utf8').includes('ffmpeg is not on PATH')) fail('dashboard/strip', `without ffmpeg the page should say the strip is skipped (exit ${noFf.status}): ${noFf.stderr}`);
+    if (treeSignature(dfx.root) !== sigFx) fail('dashboard/read-only', 'a fixture film file changed while the dashboard ran');
+    const src = ['tools/dashboard.mjs', 'tools/lib/dashboard_data.mjs'].map((f) => readFileSync(join(ROOT, f), 'utf8')).join('\n');
+    if (/\b(unlinkSync|rmSync|rmdirSync|renameSync)\b|fs\.(rm|unlink)\b|['"]rm['"]\s*,/.test(src.replace(/`rm -rf[^`]*`/g, ''))) fail('dashboard/read-only', 'the dashboard source calls a delete or rename function (it must only print commands)');
+    // (c) --watch: rebuild after a change, stop on SIGINT with exit 0 (non-interactive, with a timeout)
+    const watched = await new Promise((resolveW) => {
+      const p = spawn(process.execPath, [join(ROOT, 'tools/dashboard.mjs'), '--films', dfx.root, '--out', dpage, '--watch', '--interval', '0.3'], { stdio: ['ignore', 'pipe', 'pipe'] });
+      let outTxt = '', touched = false;
+      const kill = setTimeout(() => p.kill('SIGKILL'), 30000);
+      p.stdout.on('data', (d) => {
+        outTxt += d;
+        if (!touched && /watching/.test(outTxt)) { touched = true; setTimeout(() => writeFileSync(join(dfx.plain, 'story.md'), readFileSync(join(dfx.plain, 'story.md'), 'utf8') + '\nedited by the watch test\n'), 400); }
+        if (/rebuild #2/.test(outTxt) && /dashboard:.*->/.test(outTxt.split('rebuild #2')[1] || '')) p.kill('SIGINT');
+      });
+      p.on('close', (code, sig) => { clearTimeout(kill); resolveW({ code, sig, outTxt }); });
+    });
+    if (watched.code !== 0 || !/stopped after 2 build/.test(watched.outTxt)) fail('dashboard/watch', `--watch: exit ${watched.code}/${watched.sig}\n${watched.outTxt}`);
+    if (!readFileSync(join(dfx.plain, 'story.md'), 'utf8').includes('edited by the watch test')) fail('dashboard/watch', 'fixture edit lost');
+    node('dashboard', 'dashboard --watch with --json refused', 'tools/dashboard.mjs', ['--films', dfx.root, '--watch', '--json'], { expect: 2, quiet: true });
+    okLine('dashboard', 'reel tab, Needs you, strip, watch', `${CUTS ? '2 reel parts, 10 frames; ' : 'no reels tab; '}fixture: ${rf.needs.length} waiting items, cache hit on rerun, --watch rebuilt once, nothing changed on disk`);
+  }
+  // ---- add-dashboard-reels-and-needs-you steps (end) ----
   // ---- add-final-file-check steps (end) ----
   return { final: join(FILM, 'out', `${ID}-final.mp4`), duration: fd, resumed: finished, reels: reels ? reels.map((r) => ({ file: join(FILM, r.file), duration: r.duration, captions: r.captions })) : null, langs };
 }
