@@ -518,6 +518,7 @@
       "tools/tts_mock.mjs": "voices (Gemini TTS)",
       "tools/fixtures/make_fixture_glb.mjs": "shots (blender-build); sets with builder sculta are built by the stage tool tools/sculta_build.mjs (live with SCULTA_CLI, else the recorded build in tools/fixtures/e2e/sculta)",
       "tools/fixtures/make_character_glb.mjs": "shots (character-build: a supplied or generated model; also builds the procedural motion clips)",
+      "tools/fixtures/make_dashboard_fixtures.mjs": "dashboard (tiny film folders: reel parts, waiting items, a still opening; and a plain film)",
       "tools/fixtures/make_qc_fixtures.mjs": "edit/final (delivered-file checks: tiny ffmpeg-made reel files, one good and one per failure mode)"
     }
   },
@@ -526,6 +527,7 @@
     "tools/env_keys_check.mjs": "repo hygiene: .env key names vs .env.example",
     "tools/workflow_check.mjs": "this contract",
     "tools/py/voice_qa.py": "Python helper of tools/voice_qa.mjs (voices stage), run in the venv that tool manages from tools/py/requirements.txt",
-    "tools/dashboard.mjs": "project dashboard (all films, read-only): run by the studio at the end of every run; checked by e2e"
+    "tools/dashboard.mjs": "project dashboard (all films, read-only): Reel parts tab, Needs you strip, copy-prompt review buttons, first-second frame strip, --watch, storage panel; run by the studio at the end of every run and at a gate that needs a look; checked by e2e",
+    "tools/lib/dashboard_data.mjs": "data collectors of tools/dashboard.mjs (reel parts, Needs you, frame-strip cache, storage rows, watch signature)"
   }
 }

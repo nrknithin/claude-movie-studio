@@ -29,4 +29,4 @@ Visual assets from Poly Haven (HDRIs, textures, models; all CC0) are not vendore
 
 What was left out and why: see `vendor/cinecode/UPSTREAM.md` and `vendor/escapement/UPSTREAM.md`.
 
-Ideas from FavStash (Apache-2.0, github.com/alisadiq-ai/favstash-ai-video-editing-skills, v0.11.0) shaped the delivered-file check (`tools/qc_final.mjs`: a first-second gate, stretch and loudness checks on the encoded file). Only ideas, taken from a written brief: no FavStash file, text, sample or image was read or copied, and the code here is original.
+Ideas from FavStash (Apache-2.0, github.com/alisadiq-ai/favstash-ai-video-editing-skills, v0.11.0) shaped the delivered-file check (`tools/qc_final.mjs`: a first-second gate, stretch and loudness checks on the encoded file) and the dashboard's reel-parts tab, "Needs you" strip, copy-prompt review buttons, first-second frame strip, `--watch` and storage panel (`tools/dashboard.mjs`). Only ideas, taken from a written brief: no FavStash file, text, sample or image was read or copied, and the code here is original.

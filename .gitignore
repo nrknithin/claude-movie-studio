@@ -32,3 +32,4 @@ films/*/audio/mix.*.wav
 films/*/audio/dialogue/*/*.wav
 tools/py/.venv/
 tools/py/.cache/
+films/*/render/dashboard-frames/
