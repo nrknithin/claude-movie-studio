@@ -11,11 +11,14 @@
 //      part has all four steps (stakes, big question, head fake, rehook) and a "~NN s" estimate of 30-60 s. Format: tools/lib/cuts.mjs.
 //      With reels on, plot-check.md also needs its `## Story-loops` section.
 //      Without the reels cut an existing plot/reel-split.md is read and its problems are printed, but they are not findings.
+//      Opening-hook rules (add-opening-hook-rules): the big question is one sentence ending in "?"; the optional `Opening line:` takes 3 s or
+//      less and has no "part 3" lead-in; the `Muted:` line (muted test) exists and does not lean on sound. These print as warning/note under
+//      "reel split signals" and never fail the lint. Each rehook is printed beside the next part's big question.
 // Prints the blocker/warning/note counts. With --gate, any open blocker (or a missing plot-check.md) is also a failure.
 // Exit: 0 clean, 1 findings, 2 usage error (no story.md, no plot/beat-table.md).
 import fs from 'node:fs';
 import path from 'node:path';
-import { lintReelSplit, parseReelSplit } from './lib/cuts.mjs';
+import { lintReelSplit, parseReelSplit, reelLinks } from './lib/cuts.mjs';
 
 const args = process.argv.slice(2);
 const flags = new Set(args.filter(a => a.startsWith('--')));
@@ -126,11 +129,14 @@ let reelsOn = false;
 try { reelsOn = (JSON.parse(read(path.join(dir, 'production-manifest.json'))).cuts || []).some((c) => c.id === 'reels'); } catch { /* no manifest yet */ }
 const rsFile = path.join(dir, 'plot', 'reel-split.md');
 let reelParts = null;
-const reelNotes = [];
+const reelNotes = [], reelSignals = [];
 if (fs.existsSync(rsFile)) {
   reelParts = parseReelSplit(read(rsFile));
   // a film without the reels cut is never failed by this file (it may predate the block format): the problems are printed only
-  for (const f of lintReelSplit(reelParts)) { if (reelsOn) add('reel-split', 'plot/reel-split.md', f.message); else reelNotes.push(f.message); }
+  for (const f of lintReelSplit(reelParts)) {
+    if (f.severity === 'error') { if (reelsOn) add('reel-split', 'plot/reel-split.md', f.message); else reelNotes.push(f.message); }
+    else if (reelsOn) reelSignals.push({ severity: f.severity, part: f.part, message: f.message });   // hook rules: warning/note, never a finding
+  }
 } else if (reelsOn) add('reel-split', 'plot/reel-split.md', 'the reels cut is on but plot/reel-split.md is missing (story-loops skill: "Splitting a story into reels")');
 if (reelsOn && !pcMissing && !/^##\s+.*story.?loops/im.test(read(pcFile))) add('missing-section', 'plot/plot-check.md', 'no `## Story-loops` section (the reels cut is on)');
 if (flags.has('--gate')) {
@@ -138,13 +144,19 @@ if (flags.has('--gate')) {
   if (counts.blocker > 0) add('gate', 'plot/plot-check.md', `${counts.blocker} open blocker(s)`);
 }
 
-if (flags.has('--json')) console.log(JSON.stringify({ project: dir, counts, reel_parts: reelParts ? reelParts.map((p) => ({ part: p.part, estimate_s: p.estimate_s, steps: p.steps })) : null, reel_notes: reelNotes, findings }, null, 2));
+if (flags.has('--json')) console.log(JSON.stringify({ project: dir, counts, reel_parts: reelParts ? reelParts.map((p) => ({ part: p.part, estimate_s: p.estimate_s, steps: p.steps })) : null, reel_notes: reelNotes, reel_signals: reelSignals, reel_links: reelParts ? reelLinks(reelParts) : null, findings }, null, 2));
 else {
   console.log(`Project: ${dir}`);
   if (pcMissing) console.log('plot-check.md: not found (only registry coverage checked)');
   console.log(`blocker: ${counts.blocker}\nwarning: ${counts.warning}\nnote: ${counts.note}`);
   if (reelParts) console.log(`reel split: ${reelParts.length} part(s)${reelParts.map((p) => ` | part ${p.part} ~${p.estimate_s ?? '?'} s`).join('')}`);
   for (const n of reelNotes) console.log(`  reel split (not checked, the reels cut is off): ${n}`);
+  if (reelParts && reelsOn) {
+    console.log('rehook -> next big question:');
+    for (const l of reelLinks(reelParts)) console.log(`  part ${l.from} rehook: ${l.rehook || '(none)'}\n    ${l.reframes ? `reframes part ${l.to}` : `part ${l.to}`} big question: ${l.big_question || '(none)'}`);
+    if (reelSignals.length) console.log(`reel split signals (${reelSignals.filter((x) => x.severity === 'warning').length} warning, ${reelSignals.filter((x) => x.severity === 'note').length} note; never failures):`);
+    for (const x of reelSignals) console.log(`  ${x.severity.padEnd(7)} ${x.message}`);
+  }
   console.log(findings.length ? `\n${findings.length} finding(s):` : '\nNo findings.');
   for (const f of findings) console.log(`  [${f.type}] ${f.where} ${f.message}`);
 }
