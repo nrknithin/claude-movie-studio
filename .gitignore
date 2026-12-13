@@ -26,3 +26,5 @@ films/dashboard.html
 films/*/export/characters/
 films/*/render/review/
 assets/library/motions/local/
+tools/py/.venv/
+tools/py/.cache/

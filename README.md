@@ -54,7 +54,7 @@ flowchart LR
 | 2 | screenplay | Scene-by-scene Fountain; `fountain_check` lints it against the registries | `screenplay/seq-NN-*.fountain`, `screenplay/<id>.fountain` |
 | 3 | preproduction | Set, assets, characters and renderer (three or blender) per scene; director card | manifest `scenes[]`, `direction/director-card.md` |
 | 4 | shots | `cine-direction` writes shots and sets; `blender-build` builds one glb per set in live Blender; `render-three` renders clips | `direction/shots.json`, `direction/sets.json`, `export/<set>.glb`, `render/clips/<mode>/<shot>.mp4` |
-| 5 | voices | One Gemini TTS voice per character, every line timed | `audio/dialogue/*.wav` |
+| 5 | voices | One Gemini TTS voice per character, every line timed and checked by speech recognition | `audio/dialogue/*.wav`, `audio/qa/*.json` |
 | 6 | sound | Ambience, SFX and music from licensed sources, mixed to -14 LUFS with dialogue ducking | `audio/mix.wav`, `audio/library/LICENSES.csv` |
 | 7 | edit | ffmpeg compositor: clips, audio, titles, transitions, auto end credits | `out/<title>-draft.mp4` |
 | 8 | final | Full-size render and compose | `out/<title>-final.mp4`, `out/credits.txt` |
@@ -141,6 +141,7 @@ All tools are zero-dependency Node ESM scripts in `tools/` (run from the repo ro
 | `compose.mjs` | `node tools/compose.mjs <film> --draft\|--final [--compositor ffmpeg] [--allow-mock]` (`--final` refuses mock dialogue without `--allow-mock`) joins clips, titles, transitions, audio and end credits | 0 ok, 1 failure, 2 usage, 3 compositor not installed (hyperframes) |
 | `workflow_check.mjs` | `node tools/workflow_check.mjs [--contract <file>] [--json]` checks the stage I/O contract `tools/workflow.json`: every input has a producer, every output a reader or deliverable mark, the studio skill and the contract name the same skills and tools, no orphan tools | 0 clean, 1 findings, 2 usage |
 | `e2e.mjs` | `npm run e2e` (`node tools/e2e.mjs [--keep] [--json]`) runs all 8 stages offline on the fixture `tools/fixtures/e2e` in `films/_e2e-run`, with an interrupted and resumed render, mock voices and `FREESOUND_MOCK=1` | 0 pass, 1 fail (run folder kept) |
+| `voice_qa.mjs` | `node tools/voice_qa.mjs <film> [--lines ...] [--force] [--recogniser whisper\|mock\|none] [--dry-run] [--json]` checks what was said in each dialogue WAV (local Whisper, direction read aloud, length, pauses, pitch, level); writes `audio/qa/*.json` and `audio.dialogue[].qa`; `--selftest` runs fixed cases offline | 0 ok, 1 a line failed, 2 usage, 3 Python/model missing |
 | `tts_mock.mjs` | `node tools/tts_mock.mjs <film>` test stand-in for Gemini TTS: tone WAVs per line, marked `mock: true` | 0 ok, 1 failure, 2 usage |
 | `dashboard.mjs` | `npm run dashboard` (`node tools/dashboard.mjs [--films <dir>] [--out <file>] [--only a,b] [--json]`) writes `films/dashboard.html`: a table of every film project, and per project its pipeline and gates, story and registries, the screenplay in screenplay layout, scenes/sets/shots, generated assets with video and audio players, sound licences, results and every file in readable form | 0 written, 1 no projects, 2 usage |
 | `rig.mjs` | `node tools/rig.mjs <in.glb> <out.glb> --backend manual\|make-it-animatable\|unirig` rigs a character glb, renames its bones to the standard humanoid names and verifies it (`glb_inspect.mjs <glb> --rig`); a failed rig leaves a static model | 0 rigged, 1 failed, 2 usage |
@@ -192,7 +193,7 @@ Frames, clips, glb files, Blender files, raw sounds, mixes, draft MP4s and TTS s
 
 Developed on Windows 11. The repo path `D:/claude-movie-studio` is hard-coded in `.mcp.json`, `.claude/skills/blender-build/SKILL.md`, `.claude/skills/blender-build/references/live-test.md` and a comment in `render/player.mjs`; edit them for another location or machine; macOS and Linux are untested.
 
-1. Node.js 22.20 or newer (OpenSpec and `--env-file-if-exists` need it), Google Chrome, ffmpeg (9.0.2 here) on `PATH`.
+1. Node.js 22.20 or newer (OpenSpec and `--env-file-if-exists` need it), Google Chrome, ffmpeg (9.0.2 here) on `PATH`. Python 3.10 or newer for voice QA: `tools/voice_qa.mjs` builds its own venv (`tools/py/.venv`) and downloads the Whisper `small` model (`tools/py/.cache`) on first use, about 500 MB in all, both git-ignored.
 2. Blender 5.3 with the MCP for Blender add-on. Update it with `uvx mcp-for-blender install-addon`, re-enable the add-on in Blender and click Connect.
 3. `npm install` in the repo root (three.js, OpenSpec), and `npm install` in `mcp/gemini-tts`.
 4. Copy `.env.example` to `.env` (git-ignored; every token lives only there) and fill in:

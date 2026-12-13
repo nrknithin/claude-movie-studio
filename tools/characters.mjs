@@ -21,7 +21,9 @@
 // lipsync Reads the dialogue WAV of every line a character model speaks (shots.json characters[].line) and writes
 //         direction/lipsync.json: { fps: 30, lines: { <line id>: { file, start_s, env: [0..1 per 1/30 s] } } }
 //         (RMS loudness per window, normalised to the line's peak; design decision 4). The envelopes are part of the
-//         speaking shots' inputs hash, so those shots turn stale and `render.mjs` renders them again. Exit 1: a WAV is missing.
+//         speaking shots' inputs hash, so those shots turn stale and `render.mjs` renders them again. A line that failed
+//         voice QA (audio.dialogue[].qa "fail", tools/voice_qa.mjs) gets no envelope: tools/mix.mjs leaves it out, so the
+//         mouth stays shut; run lipsync again once the line passes. Exit 1: a WAV is missing.
 // Env CAPTURE_FLAGS as for tools/render.mjs. Exit: 0 ok, 1 findings, 2 usage.
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -186,13 +188,14 @@ function wavEnvelope(file) {
   return rms.map((v) => { const x = v / peak < 0.05 ? 0 : v / peak; prev = Math.max(x, prev * 0.6); return +prev.toFixed(3); });
 }
 function lipsync() {
-  const fps = film.fps || 24, lines = {}, missing = [], m = existsSync(join(filmDir, 'production-manifest.json')) ? loadManifest(filmDir) : null;
+  const fps = film.fps || 24, lines = {}, missing = [], skipped = [], m = existsSync(join(filmDir, 'production-manifest.json')) ? loadManifest(filmDir) : null;
   const slug = (s) => String(s).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
   for (const s of film.shots) for (const e of charEntries(s)) {
     if (!e.line) continue;
     const d = shotLines(s).find((l) => l.id === e.line);
     if (!d) { missing.push(`${s.id} ${e.name}: line id "${e.line}" is not a line of this shot`); continue; }
     const entry = m?.audio?.dialogue?.find((x) => x.shot === s.id && x.cue === d.cue && x.line === d.line);
+    if (entry?.qa === 'fail') { skipped.push(`${e.line} ${e.name}: voice QA fail (${(entry.qa_reasons || []).join('; ') || 'see audio/qa'}); no envelope until it passes`); continue; }
     const file = entry?.file || `audio/dialogue/${e.line}_${slug(d.cue)}.wav`;
     if (!existsSync(join(filmDir, file))) { missing.push(`${e.line} ${e.name}: ${file} is missing (run the voices stage first)`); continue; }
     try { lines[e.line] = { file, start_s: +(d.start / fps).toFixed(4), env: wavEnvelope(join(filmDir, file)) }; }
@@ -201,9 +204,10 @@ function lipsync() {
   writeFileSync(join(filmDir, 'direction', 'lipsync.json'), JSON.stringify({ fps: LIPSYNC_FPS, lines }) + '\n');
   if (m) { syncManifest(filmDir, m); saveManifest(filmDir, m); }
   const stale = m ? m.shots.filter((s) => Object.values(s.clips || {}).some((c) => c.status === 'stale')).map((s) => s.id) : [];
-  if (asJson) console.log(JSON.stringify({ lines: Object.fromEntries(Object.entries(lines).map(([k, v]) => [k, { file: v.file, start_s: v.start_s, windows: v.env.length, open: v.env.filter((x) => x > 0).length }])), missing, stale }, null, 2));
+  if (asJson) console.log(JSON.stringify({ lines: Object.fromEntries(Object.entries(lines).map(([k, v]) => [k, { file: v.file, start_s: v.start_s, windows: v.env.length, open: v.env.filter((x) => x > 0).length }])), missing, skipped, stale }, null, 2));
   else {
     for (const [id, v] of Object.entries(lines)) say(`${id}  ${v.file}  ${v.env.length} window(s) at ${LIPSYNC_FPS} fps, mouth open in ${v.env.filter((x) => x > 0).length}`);
+    for (const x of skipped) say(`WARNING  ${x}`);
     for (const x of missing) say(`ERROR    ${x}`);
     say(`${Object.keys(lines).length} line(s) -> direction/lipsync.json${stale.length ? `; stale clips: ${stale.join(', ')} (render them again: node tools/render.mjs ${filmArg} --draft)` : ''}`);
   }

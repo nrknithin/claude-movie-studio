@@ -100,3 +100,7 @@ Left as they are (small):
 ## Blocked hosts
 
 None. `jasongzy-make-it-animatable.hf.space` answered one read-only request for its API description (HTTP 200). No rig call was sent to it.
+
+## Merge of main, 2026-12-13
+
+Merged `origin/main` (9386b99, voice QA, PR #10) into this branch. Voices stage order is now: lines, voice_post, `voice_qa`, then `characters lipsync` and the re-render of the speaking shots. `characters.mjs lipsync` gives a line with `qa: "fail"` no envelope (the mix leaves that line out, so the mouth stays shut) and restores it after the re-check. After the merge: `node tools/workflow_check.mjs` exit 0 (8 stages, 19 skills, 22 stage tools); `npm run e2e` exit 0 (102 steps, 53 s), with the voice QA steps (`voice_qa`, rerun, `--selftest`, qa-fail line left out of the mix and refused by `compose --final`) and this change's steps (rig, review, lip sync, the qa-fail line without an envelope and with it again after the re-check, no clip left stale); `npm run spec:validate` 19 passed, 0 failed.
