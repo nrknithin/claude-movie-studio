@@ -26,5 +26,9 @@ films/dashboard.html
 films/*/export/characters/
 films/*/render/review/
 assets/library/motions/local/
+films/*/assets/library/polyhaven/
+films/*/out/*-draft.*.mp4
+films/*/audio/mix.*.wav
+films/*/audio/dialogue/*/*.wav
 tools/py/.venv/
 tools/py/.cache/

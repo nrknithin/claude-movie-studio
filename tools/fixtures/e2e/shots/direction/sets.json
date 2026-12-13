@@ -29,6 +29,8 @@
       "characters": [
         "Mara"
       ],
+      "hdri": "assets/library/polyhaven/hdris/fixture_sky_1k.hdr",
+      "hdri_intensity": 0.6,
       "shots": [
         "S03"
       ]

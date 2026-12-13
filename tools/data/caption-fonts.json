@@ -1,0 +1,4 @@
+{
+  "default": { "family": "DejaVu Sans", "file": null },
+  "ml": { "family": "Noto Sans Malayalam", "file": "assets/fonts/NotoSansMalayalam-Bold.ttf", "licence": "OFL-1.1 (assets/fonts/OFL-NotoSansMalayalam.txt)" }
+}

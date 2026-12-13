@@ -23,3 +23,24 @@ Test fixture card (no Blender; placeholder sets).
 |---|---|---|
 | 1 | three | default |
 | 2 | three | default |
+
+## Look
+
+The machine-readable look (copied to `direction/look.json` by `node tools/look.mjs`). Scene 1 is the night kitchen: one stop darker and cool.
+
+```json
+{
+  "tone_mapping": "ACES",
+  "exposure": 1.0,
+  "contrast": 1.08,
+  "saturation": 1.05,
+  "vignette": 0.3,
+  "grain": 0.01,
+  "bloom": { "strength": 0.2, "radius": 0.4, "threshold": 0.8 },
+  "grade": { "temperature": 0.1, "tint": 0, "lut": null },
+  "dof": { "aperture": 0.002, "focus_m": "auto", "max_blur": 0.01 },
+  "scenes": {
+    "1": { "exposure_ev": -1, "grade": { "temperature": -0.6, "lut": "cool-night", "lut_intensity": 0.8 } }
+  }
+}
+```

@@ -3,7 +3,7 @@
 // motion clips the shots use, the director-gate review frames, and the lip-sync envelopes. No network, no generator.
 // Usage: node tools/characters.mjs plan films/<t> [--json]
 //        node tools/characters.mjs review films/<t>
-//        node tools/characters.mjs lipsync films/<t>
+//        node tools/characters.mjs lipsync films/<t> [--lang <primary>|all]
 // plan    Reads direction/shots.json, the registry characters/*.md (frontmatter look, reference_image, model),
 //         export/characters/<slug>.glb (+ <slug>.rig.json from tools/rig.mjs) and the motion library. Writes the manifest
 //         `characters` ({ <name>: { slug, look, reference_image, model {source, ...}, glb, hash, rig {status, backend,
@@ -24,6 +24,14 @@
 //         speaking shots' inputs hash, so those shots turn stale and `render.mjs` renders them again. A line that failed
 //         voice QA (audio.dialogue[].qa "fail", tools/voice_qa.mjs) gets no envelope: tools/mix.mjs leaves it out, so the
 //         mouth stays shut; run lipsync again once the line passes. Exit 1: a WAV is missing.
+//         Language versions (manifest `languages`, tools/lib/lang.mjs): every version shares ONE picture, so the mouths can
+//         follow one language only. Rule: the PRIMARY language (languages[0], the timing master; its lines are
+//         audio.dialogue[] and audio/dialogue/*.wav). lipsync.json then records `language`, the run says which language the
+//         mouths follow, and the other versions keep that picture (their lines are dubbed over it). `--lang <primary>` and
+//         `--lang all` do the same as no flag; `--lang <other language>` exits 2 and writes nothing. Adding or regenerating
+//         another language's lines never changes lipsync.json, so it never stales a clip.
+//         Cuts: the envelopes are part of the shot inputs hash that every cut's clip hash is built on, so the speaking
+//         shots' clips of every cut (render/clips/<mode>/<cut>/) turn stale too: render each cut again (`render --cut <id>`).
 // Env CAPTURE_FLAGS as for tools/render.mjs. Exit: 0 ok, 1 findings, 2 usage.
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -31,11 +39,16 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, w
 import { dirname, join, relative, resolve } from 'node:path';
 import { LIPSYNC_FPS, actionItems, charEntries, charGlbRel, charNames, charSlug, findClip, licenceVerdict, shotLines } from './lib/characters.mjs';
 import { readGlb, rigReport } from './lib/glb.mjs';
+import { langArg, languagesOf } from './lib/lang.mjs';
 import { ROOT, fileHash, loadManifest, modeSize, saveManifest, syncManifest } from './lib/manifest_lib.mjs';
 
 const argv = process.argv.slice(2), cmd = argv[0], filmArg = argv[1];
-if (!['plan', 'review', 'lipsync'].includes(cmd) || !filmArg || filmArg.startsWith('--') || argv.slice(2).some((a) => a !== '--json')) {
-  console.error('usage: node tools/characters.mjs plan|review|lipsync films/<t> [--json]'); process.exit(2);
+const USAGE = 'usage: node tools/characters.mjs plan|review films/<t> [--json]\n       node tools/characters.mjs lipsync films/<t> [--json] [--lang <primary language>|all]';
+let LANG;
+try { LANG = langArg(argv); } catch (e) { console.error(`${e.message}\n${USAGE}`); process.exit(2); }
+if (!['plan', 'review', 'lipsync'].includes(cmd) || !filmArg || filmArg.startsWith('--') || (LANG !== undefined && cmd !== 'lipsync')
+  || argv.slice(2).some((a, i, rest) => a !== '--json' && a !== '--lang' && rest[i - 1] !== '--lang')) {
+  console.error(USAGE); process.exit(2);
 }
 const filmDir = resolve(filmArg), asJson = argv.includes('--json');
 const shotsFile = join(filmDir, 'direction', 'shots.json');
@@ -189,6 +202,13 @@ function wavEnvelope(file) {
 }
 function lipsync() {
   const fps = film.fps || 24, lines = {}, missing = [], skipped = [], m = existsSync(join(filmDir, 'production-manifest.json')) ? loadManifest(filmDir) : null;
+  // language versions share one picture: the mouths follow the primary language (see the header)
+  const langs = languagesOf(m), primary = langs[0] ?? null;
+  if (LANG !== undefined && LANG !== 'all' && LANG !== primary) {
+    console.error(primary ? `lip sync follows the primary language (${primary}) only: every language version shares one picture, so "${LANG}" cannot have its own mouths. Run it without --lang (or with --lang ${primary}).`
+      : `--lang ${LANG}: this film has no manifest languages; run lipsync without --lang`);
+    return 2;
+  }
   const slug = (s) => String(s).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
   for (const s of film.shots) for (const e of charEntries(s)) {
     if (!e.line) continue;
@@ -201,15 +221,21 @@ function lipsync() {
     try { lines[e.line] = { file, start_s: +(d.start / fps).toFixed(4), env: wavEnvelope(join(filmDir, file)) }; }
     catch (err) { missing.push(`${e.line} ${e.name}: ${file}: ${err.message}`); }
   }
-  writeFileSync(join(filmDir, 'direction', 'lipsync.json'), JSON.stringify({ fps: LIPSYNC_FPS, lines }) + '\n');
+  writeFileSync(join(filmDir, 'direction', 'lipsync.json'), JSON.stringify({ fps: LIPSYNC_FPS, ...(primary ? { language: primary } : {}), lines }) + '\n');
   if (m) { syncManifest(filmDir, m); saveManifest(filmDir, m); }
   const stale = m ? m.shots.filter((s) => Object.values(s.clips || {}).some((c) => c.status === 'stale')).map((s) => s.id) : [];
-  if (asJson) console.log(JSON.stringify({ lines: Object.fromEntries(Object.entries(lines).map(([k, v]) => [k, { file: v.file, start_s: v.start_s, windows: v.env.length, open: v.env.filter((x) => x > 0).length }])), missing, skipped, stale }, null, 2));
+  // clips of other cuts (render/clips/<mode>/<cut>/): the same shots, their own records
+  const staleCuts = {};
+  for (const s of m?.shots || []) for (const [cid, modes] of Object.entries(s.cut_clips || {})) if (Object.values(modes || {}).some((c) => c.status === 'stale')) (staleCuts[cid] ||= []).push(s.id);
+  const others = langs.slice(1);
+  if (asJson) console.log(JSON.stringify({ ...(primary ? { language: primary, other_languages: others } : {}), stale_cuts: staleCuts, lines: Object.fromEntries(Object.entries(lines).map(([k, v]) => [k, { file: v.file, start_s: v.start_s, windows: v.env.length, open: v.env.filter((x) => x > 0).length }])), missing, skipped, stale }, null, 2));
   else {
     for (const [id, v] of Object.entries(lines)) say(`${id}  ${v.file}  ${v.env.length} window(s) at ${LIPSYNC_FPS} fps, mouth open in ${v.env.filter((x) => x > 0).length}`);
     for (const x of skipped) say(`WARNING  ${x}`);
     for (const x of missing) say(`ERROR    ${x}`);
-    say(`${Object.keys(lines).length} line(s) -> direction/lipsync.json${stale.length ? `; stale clips: ${stale.join(', ')} (render them again: node tools/render.mjs ${filmArg} --draft)` : ''}`);
+    if (others.length) say(`language versions: the mouths follow the primary language (${primary}); ${others.join(', ')} share this picture and are not lip-synced`);
+    say(`${Object.keys(lines).length} line(s) -> direction/lipsync.json${stale.length ? `; stale clips: ${stale.join(', ')} (render them again: node tools/render.mjs ${filmArg} --draft)` : ''}`
+      + Object.entries(staleCuts).map(([cid, ids]) => `; stale ${cid} clips: ${ids.join(', ')} (node tools/render.mjs ${filmArg} --draft --cut ${cid})`).join(''));
   }
   return missing.length ? 1 : 0;
 }
