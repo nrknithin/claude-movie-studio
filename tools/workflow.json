@@ -42,6 +42,10 @@
         {
           "path": "manifest:cuts",
           "when": "cuts:reels"
+        },
+        {
+          "path": "manifest:languages",
+          "when": "langs"
         }
       ],
       "deliverable": [
@@ -95,6 +99,8 @@
       ],
       "tools": [
         "tools/scene_plan.mjs",
+        "tools/look.mjs",
+        "tools/polyhaven.mjs",
         "tools/preproduction_check.mjs"
       ],
       "reads": [
@@ -103,6 +109,7 @@
         "manifest:scenes",
         "direction/director-card.md",
         "direction/sets.json",
+        "direction/look.json",
         "manifest:reviews.screenplay",
         "manifest:direction"
       ],
@@ -111,6 +118,9 @@
         "manifest:sets",
         "direction/director-card.md",
         "direction/sets.json",
+        "direction/look.json",
+        "assets/library/polyhaven/*",
+        "assets/library/LICENSES.csv",
         "manifest:direction"
       ]
     },
@@ -127,6 +137,7 @@
         "tools/validate_shots_ext.mjs",
         "tools/dialogue_coverage.mjs",
         "tools/scene_continuity.mjs",
+        "tools/glb_lights.mjs",
         "tools/render.mjs"
       ],
       "reads": [
@@ -134,6 +145,8 @@
         "direction/director-card.md",
         "direction/sets.json",
         "direction/shots.json",
+        "direction/look.json",
+        "assets/library/polyhaven/*",
         "manifest:scenes",
         "manifest:sets",
         "export/*.glb",
@@ -176,6 +189,7 @@
         "voices"
       ],
       "tools": [
+        "tools/fountain_check.mjs",
         "tools/dialogue_lines.mjs",
         "tools/voice_post.mjs",
         "tools/voice_qa.mjs"
@@ -183,18 +197,47 @@
       "reads": [
         "direction/shots.json",
         "manifest:audio.dialogue",
-        "manifest:cast_voices"
+        "manifest:cast_voices",
+        {
+          "path": "manifest:languages",
+          "when": "langs"
+        },
+        {
+          "path": "screenplay/<id>.<lang>.fountain",
+          "when": "langs"
+        },
+        {
+          "path": "manifest:audio.languages",
+          "when": "langs"
+        }
       ],
       "writes": [
         "manifest:cast_voices",
         "audio/cast-voices.md",
         "audio/dialogue/*.wav",
         "manifest:audio.dialogue",
-        "audio/qa/*.json"
+        "audio/qa/*.json",
+        {
+          "path": "screenplay/<id>.<lang>.fountain",
+          "when": "langs"
+        },
+        {
+          "path": "audio/dialogue/<lang>/*.wav",
+          "when": "langs"
+        },
+        {
+          "path": "manifest:audio.languages",
+          "when": "langs"
+        },
+        {
+          "path": "audio/qa/<lang>/*.json",
+          "when": "langs"
+        }
       ],
       "deliverable": [
         "audio/cast-voices.md",
-        "audio/qa/*.json"
+        "audio/qa/*.json",
+        "audio/qa/<lang>/*.json"
       ]
     },
     {
@@ -221,6 +264,18 @@
         {
           "path": "direction/cuts.json",
           "when": "cuts:reels"
+        },
+        {
+          "path": "manifest:languages",
+          "when": "langs"
+        },
+        {
+          "path": "audio/dialogue/<lang>/*.wav",
+          "when": "langs"
+        },
+        {
+          "path": "manifest:audio.languages",
+          "when": "langs"
         }
       ],
       "writes": [
@@ -243,6 +298,14 @@
         {
           "path": "audio/beats.json",
           "when": "cuts:reels"
+        },
+        {
+          "path": "audio/mix.<lang>.wav",
+          "when": "langs"
+        },
+        {
+          "path": "manifest:audio.languages",
+          "when": "langs"
         }
       ],
       "deliverable": [
@@ -265,6 +328,7 @@
         "manifest:audio.sfx",
         "manifest:audio.music",
         "manifest:cast_voices",
+        "assets/library/LICENSES.csv",
         "out/<id>-draft.mp4",
         "manifest:audio.mix",
         {
@@ -286,6 +350,26 @@
         {
           "path": "audio/beats.json",
           "when": "cuts:reels"
+        },
+        {
+          "path": "manifest:languages",
+          "when": "langs"
+        },
+        {
+          "path": "audio/mix.<lang>.wav",
+          "when": "langs"
+        },
+        {
+          "path": "manifest:audio.languages",
+          "when": "langs"
+        },
+        {
+          "path": "screenplay/<id>.<lang>.fountain",
+          "when": "langs"
+        },
+        {
+          "path": "out/<id>-draft.<lang>.mp4",
+          "when": "langs"
         }
       ],
       "writes": [
@@ -301,13 +385,22 @@
         {
           "path": "out/reels/credits.txt",
           "when": "cuts:reels"
+        },
+        {
+          "path": "out/<id>-draft.<lang>.mp4",
+          "when": "langs"
+        },
+        {
+          "path": "manifest:outputs.languages",
+          "when": "langs"
         }
       ],
       "deliverable": [
         "out/credits.txt",
         "manifest:outputs",
         "out/reels/<id>-part-*-draft.mp4",
-        "out/reels/credits.txt"
+        "out/reels/credits.txt",
+        "manifest:outputs.languages"
       ]
     },
     {
@@ -320,6 +413,8 @@
       "reads": [
         "manifest:reviews.final_cut",
         "manifest:shots",
+        "direction/look.json",
+        "assets/library/polyhaven/*",
         "render/clips/final/*.mp4",
         "audio/mix.wav",
         "manifest:timeline",
@@ -334,6 +429,14 @@
         {
           "path": "audio/mix-reels-part-*.wav",
           "when": "cuts:reels"
+        },
+        {
+          "path": "manifest:languages",
+          "when": "langs"
+        },
+        {
+          "path": "audio/mix.<lang>.wav",
+          "when": "langs"
         }
       ],
       "writes": [
@@ -347,12 +450,22 @@
         {
           "path": "out/reels/<id>-part-*.mp4",
           "when": "cuts:reels"
+        },
+        {
+          "path": "out/<id>-final.<lang>.mp4",
+          "when": "langs"
+        },
+        {
+          "path": "manifest:outputs.languages",
+          "when": "langs"
         }
       ],
       "deliverable": [
         "out/<id>-final.mp4",
         "manifest:outputs",
-        "out/reels/<id>-part-*.mp4"
+        "out/reels/<id>-part-*.mp4",
+        "out/<id>-final.<lang>.mp4",
+        "manifest:outputs.languages"
       ]
     }
   ],

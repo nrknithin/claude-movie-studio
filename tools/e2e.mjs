@@ -16,18 +16,29 @@
 // blender-build), render.mjs (draft, interrupted once and resumed, then final), tts_mock (stands in for Gemini TTS) +
 // voice_post, voice_qa (mock lines: structural checks; --selftest: the checks on fixed cases; a qa-fail line is left out of
 // the mix and refused by compose --final), sound_plan + freesound fetch (FREESOUND_MOCK) + mix, compose --draft and --final --allow-mock.
+// Look (change improve-render-look): the fixture card carries a look block (bloom, LUT, depth of field, scene 1 one stop
+// darker and cool) and the yard set an HDRI fetched with polyhaven.mjs (POLYHAVEN_MOCK=1); the yard glb is first written
+// with Blender's default photometric light units, so glb_lights and render --check-exposure must fail, then pass after
+// glb_lights --convert; the check's numbers must show scene 1 darker and cooler than scene 2 and darker than without look.json.
 // Gates are recorded `approved` with note `e2e`, the way --auto records them; the plot gate only after plot_lint --gate passes.
 // Passes when: every step exits as expected, the resumed render skipped the shot finished before the interrupt, manifest
 // validate exits 0, all eight stages are done, and out/<id>-final.mp4 exists with the draft's duration (±0.25 s).
+// Then language versions (tools/lib/e2e_langs.mjs): Malayalam is added to the finished English film (fixture langs/, mock
+// voices), and the run checks line-id failures, untouched English WAVs, one mix and one final per language, the same
+// picture without captions and the Malayalam caption frame against tools/fixtures/e2e/reference/caption-ml.png.
+// Cuts and languages together (the run with the reels cut): the Malayalam screenplay also carries the reel-only lines
+// (fixture cuts/langs/); reel parts stay primary-language: mix/compose --cut reels --lang ml exit 2 and change nothing,
+// --lang all with --cut reels makes the English parts and says so; no full-cut clip, final or language version changes.
 // On success films/_e2e-run/ is deleted (kept with --keep); on failure it is kept and its path printed.
 // Env: CAPTURE_FLAGS defaults to --enable-unsafe-swiftshader on Linux (software WebGL). No network, no paid call; the one
 // exception is the first run on a machine, when voice_qa installs its Python venv (tools/py/.venv) from PyPI.
 // Exit: 0 pass, 1 fail, 2 usage.
 import { spawn, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { cpSync, existsSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { ROOT } from './lib/manifest_lib.mjs';
+import { languageVersions } from './lib/e2e_langs.mjs';
 
 const argv = process.argv.slice(2);
 if (argv.some((a) => !['--keep', '--json', '--no-cuts'].includes(a))) { console.error('usage: node tools/e2e.mjs [--keep] [--json] [--no-cuts]'); process.exit(2); }
@@ -37,7 +48,7 @@ const ID = '_e2e-run';
 const FILM = join('films', ID);
 const DIR = join(ROOT, FILM);
 const FIX = join(ROOT, 'tools', 'fixtures', 'e2e');
-const env = { ...process.env, FREESOUND_MOCK: '1' };
+const env = { ...process.env, FREESOUND_MOCK: '1', POLYHAVEN_MOCK: '1' };
 if (!env.CAPTURE_FLAGS && process.platform === 'linux') env.CAPTURE_FLAGS = '--enable-unsafe-swiftshader';
 const PY = process.platform === 'win32' ? 'python' : 'python3';
 
@@ -128,6 +139,18 @@ async function main() {
   node('preproduction', 'scene_plan', 'tools/scene_plan.mjs', [FILM]);
   stageFiles('preproduction');
   set('preproduction', [['direction.director_card', 'direction/director-card.md'], ['width', '640'], ['height', '360']]);
+  const noLook = node('preproduction', 'preproduction_check (no look.json)', 'tools/preproduction_check.mjs', [FILM], { expect: 1 });
+  if (!/\[look\] direction\/look\.json missing/.test(noLook)) fail('preproduction/look', 'preproduction_check did not name the missing look.json');
+  const cardFile = join(DIR, 'direction', 'director-card.md'), cardText = readFileSync(cardFile, 'utf8');
+  writeFileSync(cardFile, cardText.slice(0, cardText.indexOf('## Look')));          // spec scenario "Look missing"
+  let noBlock;
+  try { noBlock = node('preproduction', 'preproduction_check (no look block)', 'tools/preproduction_check.mjs', [FILM], { expect: 1 }); } finally { writeFileSync(cardFile, cardText); }
+  if (!/\[look\] director card: no "## Look" section/.test(noBlock)) fail('preproduction/look', 'preproduction_check did not name the missing look block');
+  node('preproduction', 'polyhaven search (mock)', 'tools/polyhaven.mjs', ['search', 'hdris', 'sky']);
+  node('preproduction', 'polyhaven fetch hdri (mock)', 'tools/polyhaven.mjs', ['fetch', 'hdri', 'fixture_sky', '--film', FILM, '--set', 'yard']);
+  const lic = readFileSync(join(DIR, 'assets', 'library', 'LICENSES.csv'), 'utf8');
+  if (!existsSync(join(DIR, 'assets', 'library', 'polyhaven', 'hdris', 'fixture_sky_1k.hdr')) || !/"CC0",.*"https:\/\/polyhaven\.com\/a\/fixture_sky"/.test(lic)) fail('preproduction/polyhaven', 'hdri file or its CC0 row with source URL is missing');
+  node('preproduction', 'look (card -> look.json)', 'tools/look.mjs', [FILM]);
   node('preproduction', 'preproduction_check', 'tools/preproduction_check.mjs', [FILM]);
   set('preproduction', [['stages.preproduction.status', 'done']]);
 
@@ -142,8 +165,26 @@ async function main() {
   node('shots', 'scene_continuity', 'tools/scene_continuity.mjs', [FILM]);
   set('shots', [['reviews.director.status', 'approved'], ['reviews.director.note', 'e2e']]);
   for (const s of Object.keys(JSON.parse(readFileSync(join(DIR, 'direction', 'sets.json'), 'utf8')).sets))
-    node('shots', `set glb ${s} (fixture builder)`, 'tools/fixtures/make_fixture_glb.mjs', [join(FILM, 'direction', 'shots.json'), s, join(FILM, 'export', `${s}.glb`), '--animate', 'abs']);
+    node('shots', `set glb ${s} (fixture builder)`, 'tools/fixtures/make_fixture_glb.mjs', [join(FILM, 'direction', 'shots.json'), s, join(FILM, 'export', `${s}.glb`), '--animate', 'abs', '--light-units', s === 'yard' ? 'spec' : 'three']);
   node('shots', 'scene_continuity (with glbs)', 'tools/scene_continuity.mjs', [FILM]);
+  // exposure: the yard glb carries Blender's default photometric light units -> both checks must name it; convert; pass
+  const hot = node('shots', 'glb_lights (yard unconverted)', 'tools/glb_lights.mjs', [FILM], { expect: 1 });
+  if (!/yard: .* -> unconverted/.test(hot)) fail('shots/glb_lights', 'the unconverted yard glb was not named');
+  const over = node('shots', 'render --check-exposure (over)', 'tools/render.mjs', [FILM, '--check-exposure'], { expect: 1 });
+  if (!/exposure yard: .*clipped \d+\.\d+ %.*OVEREXPOSED/.test(over) || /exposure kitchen: .*OVEREXPOSED/.test(over)) fail('shots/exposure', 'the overexposed yard set was not named with its clipped share (or kitchen was)');
+  node('shots', 'glb_lights --convert', 'tools/glb_lights.mjs', [FILM, '--convert']);
+  if (JSON.parse(readFileSync(join(DIR, 'direction', 'sets.json'), 'utf8')).sets.yard.light_units?.factor !== +(1 / 683).toPrecision(7)) fail('shots/glb_lights', 'sets.json yard.light_units.factor is not 1/683');
+  const expo = (name) => Object.fromEntries(JSON.parse(node('shots', name, 'tools/render.mjs', [FILM, '--check-exposure', '--json'], { quiet: true })).sets.map((x) => [x.set, x]));
+  const lit = expo('render --check-exposure (ok)');
+  const cool = (x) => x.mean_rgb[2] / x.mean_rgb[0];
+  if (!(lit.kitchen.mean_luma < lit.yard.mean_luma && cool(lit.kitchen) > cool(lit.yard))) fail('shots/look', `scene 1 (kitchen, exposure_ev -1, cool grade) is not darker and cooler than scene 2 (yard): ${JSON.stringify([lit.kitchen.mean_rgb, lit.yard.mean_rgb])}`);
+  renameSync(join(DIR, 'direction', 'look.json'), join(DIR, 'direction', 'look.json.off'));
+  let plain;
+  try { plain = expo('render --check-exposure (no look)'); } finally { renameSync(join(DIR, 'direction', 'look.json.off'), join(DIR, 'direction', 'look.json')); }
+  if (!(lit.kitchen.mean_luma < plain.kitchen.mean_luma * 0.8 && cool(lit.kitchen) > cool(plain.kitchen) * 1.1)) fail('shots/look', `the look block did not change the kitchen frame: with ${JSON.stringify(lit.kitchen.mean_rgb)}, without ${JSON.stringify(plain.kitchen.mean_rgb)}`);
+  console.log(`ok   ${'shots'.padEnd(13)} ${'look applied (darker, cooler)'.padEnd(34)} kitchen ${lit.kitchen.mean_rgb} vs no-look ${plain.kitchen.mean_rgb}, yard ${lit.yard.mean_rgb}`);
+  log.push({ stage: 'shots', step: 'look applied (darker, cooler)', ok: true, with: lit.kitchen.mean_rgb, without: plain.kitchen.mean_rgb, yard: lit.yard.mean_rgb });
+  node('shots', 'manifest sync (converted glb)', 'tools/manifest.mjs', ['sync', FILM]);
   const finished = await interruptedRender();
   const resumed = node('shots', 'render --draft (resume)', 'tools/render.mjs', [FILM, '--draft', '--workers', '1']);
   const skipped = ((resumed.match(/skipped=\[([^\]]*)\]/) || [])[1] || '').split(',').map((s) => s.trim()).filter(Boolean);
@@ -231,6 +272,7 @@ async function main() {
     node('edit', 'compose --draft --cut reels', 'tools/compose.mjs', [FILM, '--draft', '--cut', 'reels']);
     node('edit', 'compose --final --cut reels refused', 'tools/compose.mjs', [FILM, '--final', '--cut', 'reels', '--allow-mock'], { expect: 1 });
   }
+  if (!/^ASSETS$/m.test(readFileSync(join(DIR, 'out', 'credits.txt'), 'utf8')) || !/Poly Haven/.test(readFileSync(join(DIR, 'out', 'credits.txt'), 'utf8'))) fail('edit/credits', 'out/credits.txt has no ASSETS line for the Poly Haven hdri');
   node('edit', 'compose --final refused (gate)', 'tools/compose.mjs', [FILM, '--final', '--allow-mock'], { expect: 1 });
   set('edit', [['reviews.final_cut.status', 'approved'], ['reviews.final_cut.note', 'e2e']]);
   node('edit', 'compose --final refused (mock)', 'tools/compose.mjs', [FILM, '--final'], { expect: 1 });
@@ -282,11 +324,38 @@ async function main() {
   const page = readFileSync(dash, 'utf8');
   if (dj[0]?.counts?.done !== 8 || dj[0]?.next !== 'complete' || !dj[0]?.outputs?.final?.exists) fail('check/dashboard', `dashboard data: ${JSON.stringify(dj[0]?.counts)} next ${dj[0]?.next}`);
   if (!page.includes(`${ID}-final.mp4`) || !page.includes('fn-head')) fail('check/dashboard', 'page lacks the final film link or the formatted screenplay');
-  return { final: join(FILM, 'out', `${ID}-final.mp4`), duration: fd, resumed: finished, reels: reels ? reels.map((r) => ({ file: join(FILM, r.file), duration: r.duration, captions: r.captions })) : null };
+  // language versions: a second language added to the finished film (with the reels cut: the reel-only lines are translated too)
+  const langs = languageVersions({ ROOT, DIR, FILM, ID, FIX, node, set, fail, log, manifest, duration, CUTS });
+  if (CUTS) {
+    // cut x language: reel parts are primary-language only. Another language is refused before any work; --lang all makes the
+    // primary-language parts and says so; nothing of the full film, the reel finals or the language versions changes.
+    const before = fullState(), sig = (rel) => (existsSync(join(DIR, rel)) ? `${sha(join(DIR, rel))}:${statSync(join(DIR, rel)).mtimeMs}` : null);
+    const keep = () => JSON.stringify([...manifest().outputs.reels.map((r) => r.file), ...manifest().audio.cut_mixes.reels.map((x) => x.file), 'audio/mix.wav', 'audio/mix.ml.wav', ...langs.languages.map((l) => `out/${ID}-final.${l}.mp4`)].map((rel) => [rel, sig(rel)]));
+    const kept = keep(), mBefore = JSON.stringify([manifest().outputs, manifest().audio.cut_mixes, manifest().audio.languages.ml.mix_hash]);
+    for (const [name, script, args] of [['mix --cut reels --lang ml refused', 'tools/mix.mjs', [FILM, '--cut', 'reels', '--lang', 'ml']], ['compose --cut reels --lang ml refused', 'tools/compose.mjs', [FILM, '--final', '--cut', 'reels', '--lang', 'ml', '--allow-mock']]]) {
+      const out = node('languages', name, script, args, { expect: 2 });
+      if (!/primary language \(en\) only/.test(out)) fail('languages/cuts', `${name}: the refusal does not name the primary language:\n${out}`);
+    }
+    if (keep() !== kept || JSON.stringify([manifest().outputs, manifest().audio.cut_mixes, manifest().audio.languages.ml.mix_hash]) !== mBefore) fail('languages/cuts', 'a refused --cut reels --lang ml run changed a file or the manifest');
+    if (!/primary language \(en\) only/.test(node('languages', 'mix --cut reels --lang all', 'tools/mix.mjs', [FILM, '--cut', 'reels', '--lang', 'all']))) fail('languages/cuts', 'mix --cut reels --lang all did not say that the parts are primary-language only');
+    const dr = node('languages', 'compose --draft --cut reels --lang all', 'tools/compose.mjs', [FILM, '--draft', '--cut', 'reels', '--lang', 'all']);
+    if (!/primary language \(en\) only/.test(dr)) fail('languages/cuts', 'compose --cut reels --lang all did not say that the parts are primary-language only');
+    const stray = [join(DIR, 'out', 'reels'), join(DIR, 'audio')].flatMap((d) => readdirSync(d).filter((f) => /\.(?:en|ml)\.(?:mp4|wav)$/.test(f) && !/^mix\.ml\.wav$/.test(f)));
+    if (stray.length) fail('languages/cuts', `per-language reel files were written: ${stray.join(', ')}`);
+    const mNow = manifest(), rd = mNow.outputs.reels_draft || [];
+    if (rd.length !== 2 || rd.some((r) => !existsSync(join(DIR, r.file)) || !(r.captions > 0))) fail('languages/cuts', `outputs.reels_draft after --lang all: ${JSON.stringify(rd)}`);
+    if (Object.keys(mNow.outputs.languages || {}).some((l) => JSON.stringify(mNow.outputs.languages[l]).includes('reels'))) fail('languages/cuts', 'a reel part was recorded under outputs.languages');
+    if (fullState() !== before) fail('languages/cuts', 'a full-cut clip, clip record or the full final MP4 changed in the cut x language steps');
+    node('languages', 'manifest validate (cuts + languages)', 'tools/manifest.mjs', ['validate', FILM]);
+    const open = Object.entries(manifest().stages).filter(([, s]) => s.status !== 'done').map(([k, s]) => `${k}=${s.status}`);
+    if (open.length) fail('languages/cuts', `not done after the cut x language steps: ${open.join(', ')}`);
+    okLine('languages', 'reels stay primary-language', `--lang ml refused (exit 2), --lang all -> ${rd.length} en part(s); full film and language finals unchanged`);
+  }
+  return { final: join(FILM, 'out', `${ID}-final.mp4`), duration: fd, resumed: finished, reels: reels ? reels.map((r) => ({ file: join(FILM, r.file), duration: r.duration, captions: r.captions })) : null, langs };
 }
 
 main().then((res) => {
-  console.log(`\nE2E PASS in ${((Date.now() - t0) / 1000).toFixed(0)} s: ${res.final} (${res.duration.toFixed(2)} s), resume skipped ${res.resumed.join(',')}${res.reels ? `; reels ${res.reels.map((r) => `${r.file} (${r.duration.toFixed(2)} s)`).join(', ')}` : ''}`);
+  console.log(`\nE2E PASS in ${((Date.now() - t0) / 1000).toFixed(0)} s: ${res.final} (${res.duration.toFixed(2)} s), resume skipped ${res.resumed.join(',')}${res.reels ? `; reels ${res.reels.map((r) => `${r.file} (${r.duration.toFixed(2)} s)`).join(', ')}` : ''}; languages ${res.langs.languages.join(',')}`);
   if (argv.includes('--json')) console.log(JSON.stringify({ pass: true, ...res, steps: log }, null, 2));
   if (!KEEP) rmSync(DIR, { recursive: true, force: true });
   process.exit(0);

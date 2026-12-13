@@ -10,6 +10,8 @@
 //   and camera rule are in the clip hash, so cuts resume independently; a cut is never made by cropping another cut's clips.
 //   The player is unchanged: the cut renders from a derived view of the film in render/cuts/<cut>/ (shots.json with the cut's
 //   size and shots; set glbs with the cameras re-aimed for the aspect by tools/lib/reframe.mjs, report in reframe.json).
+//   The view also holds a copy of what the look needs (direction/look.json, direction/sets.json, film-relative LUT files, the
+//   sets' HDRI files), so a cut is rendered with the same look.json grade, post effects and HDRI light as the full film.
 //   Without --cut (or with --cut full) the full cut is rendered exactly as before, into render/clips/<mode>/<shot>.mp4; a film
 //   with reel-only shots renders its full cut from a view that leaves those shots out (same pixels, same hashes).
 //   Director gate: exits 1 before touching anything while manifest reviews.director.status is not "approved"
@@ -23,6 +25,15 @@
 //   renderer=blender shots are not rendered here: a complete PNG frame set in render/hero/<shot>/ named by absolute frame
 //   number (4-6 digits, e.g. 0096.png or 000096.png, frames start..end-1) is encoded to render/clips/<mode>/<shot>.mp4;
 //   an incomplete set is reported with its missing frame numbers and not adopted; otherwise the shot stays `planned`.
+//   node tools/render.mjs films/<t> --check-exposure [--draft|--final] [--fallback] [--json] [--cut full|reels]
+//   Exposure check (no clips, no manifest write, no director gate): renders the middle frame of every set (the median
+//   frame of the frames its shots cover) through the full look (after post-processing), counts the pixels with any of
+//   R, G, B >= 254 and exits 1 when a set has more than 5 % of them: "exposure <set>: frame <f> (<shot>) clipped <p> %".
+//   Typical cause: a glb whose lights are still in Blender's watt-based glTF units (node tools/glb_lights.mjs films/<t>).
+//   Default size: draft. Run after each set glb export and after changing look.json or an hdri.
+//   A film with cuts is checked through the cut's view: by default the full cut (reel-only shots left out), with --cut reels
+//   the reels cut at its own size and re-aimed cameras.
+// Look: the player applies direction/look.json (tools/look.mjs) and the sets.json hdri; both are part of inputs_hash.
 // The page is render/player.html opened from file:// by vendor/cinecode/capture.mjs; three.js comes from node_modules.
 // Env CAPTURE_FLAGS: extra Chrome flags passed to capture --flags (e.g. "--enable-unsafe-swiftshader" for software WebGL in a
 //   GPU-less Linux container). Flags change how pixels are produced, not the shot inputs, so they are not part of any hash.
@@ -30,34 +41,24 @@ import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readdirSync, renameSync, rmSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
 import { MODES, ROOT, clipHash, clipPath, defaultManifest, hashOf, heroInfo, loadManifest, manifestPath, modeSize, now, saveManifest, syncManifest, touchStage, variantOf } from './lib/manifest_lib.mjs';
-import { copyFileSync, readFileSync, writeFileSync } from 'node:fs';
+import { copyFileSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { cutClipHash, cutClipRel, cutShotIds, cutSize, getCut, inCut, usesCuts } from './lib/cuts.mjs';
 import { reframeGlb } from './lib/reframe.mjs';
+import { CLIP_LEVEL, CLIP_LIMIT } from './lib/look.mjs';
 
 const argv = process.argv.slice(2);
 const flag = (n) => argv.includes(`--${n}`);
 const val = (n) => { const i = argv.indexOf(`--${n}`); return i >= 0 && argv[i + 1] && !argv[i + 1].startsWith('--') ? argv[i + 1] : undefined; };
 const filmArg = argv.find((a, i) => !a.startsWith('--') && !['--workers', '--shots', '--cut'].includes(argv[i - 1]));
-const mode = flag('final') ? 'final' : flag('draft') ? 'draft' : null;
+const mode = flag('final') ? 'final' : flag('draft') ? 'draft' : flag('check-exposure') ? 'draft' : null;
 if (!filmArg || !mode) {
-  console.error('usage: node tools/render.mjs films/<title> --draft|--final [--shots S01,S03] [--force] [--workers N] [--verify] [--debug] [--fallback] [--keep-frames] [--ignore-gate] [--cut full|reels]');
+  console.error('usage: node tools/render.mjs films/<title> --draft|--final [--shots S01,S03] [--force] [--workers N] [--verify] [--debug] [--fallback] [--keep-frames] [--ignore-gate] [--cut full|reels]\n'
+    + '       node tools/render.mjs films/<title> --check-exposure [--draft|--final] [--fallback] [--json] [--cut full|reels]');
   process.exit(2);
 }
 const filmDir = resolve(filmArg);
 if (!existsSync(join(filmDir, 'direction', 'shots.json'))) { console.error(`missing ${join(filmDir, 'direction', 'shots.json')}`); process.exit(2); }
 const log = (s) => console.log(s);
-
-// director gate: checked before any manifest write or render
-if (!flag('ignore-gate')) {
-  const gate = existsSync(manifestPath(filmDir)) ? loadManifest(filmDir).reviews?.director?.status ?? 'pending' : 'pending';
-  if (gate !== 'approved') { console.error(`director gate is ${gate}; approve it or pass --ignore-gate`); process.exit(1); }
-}
-
-// manifest: create if needed, always refresh before deciding what is stale
-let m;
-if (existsSync(manifestPath(filmDir))) m = loadManifest(filmDir);
-else { m = defaultManifest(filmDir, JSON.parse(readFileSync(join(filmDir, 'direction', 'shots.json'), 'utf8'))); log('no manifest: created'); }
-syncManifest(filmDir, m); saveManifest(filmDir, m);
 
 // cut: null = the full cut on the legacy paths. A cut other than full has its own size, shots, clip folder and clip records.
 const cutId = val('cut') && val('cut') !== 'full' ? val('cut') : null;
@@ -66,16 +67,22 @@ const filmJson = JSON.parse(readFileSync(join(filmDir, 'direction', 'shots.json'
 let cut = null;
 if (cutId) { try { cut = getCut(filmDir, cutId); } catch (e) { console.error(e.message); process.exit(2); } }
 const cutIds = cut ? new Set(cutShotIds(cut)) : usesCuts(filmJson) ? new Set(filmJson.shots.filter((s) => inCut(s, 'full')).map((s) => String(s.id))) : null;
-const [W, H] = cut ? cutSize(cut, mode) : modeSize(m, mode);
-const clipRel = (id) => (cut ? cutClipRel(cut.id, mode, id) : `render/clips/${mode}/${id}.mp4`);
-const clipRecOf = (sh) => (cut ? sh.cut_clips?.[cut.id]?.[mode] : sh.clips?.[mode]);
-const hashFor = (s, cur, v) => (cut ? cutClipHash(s.inputs_hash, cut, mode, cut.cameras?.[s.id] || null, v, s.dialogue_hash) : clipHash(s.inputs_hash, mode, cur, v, s.dialogue_hash));
-const setClip = (s, rec) => { if (cut) ((s.cut_clips ||= {})[cut.id] ||= {})[mode] = rec; else s.clips[mode] = rec; };
 
-// view: the film as the player sees it for this cut (only when the film uses cuts). Derived files live under render/cuts/<cut>/.
-let viewDir = filmDir;
-if (cutIds) {
-  viewDir = join(filmDir, 'render', 'cuts', cut ? cut.id : 'full');
+// view: the film as the player sees it for this cut (only when the film uses cuts). Derived files live under render/cuts/<cut>/:
+// shots.json with the cut's size and shots, the set glbs (cameras re-aimed for the cut's aspect) and a copy of everything the
+// look needs (direction/look.json, direction/sets.json, film-relative LUT files, the sets' HDRI files) at the same relative paths.
+function readJson(f) { try { return JSON.parse(readFileSync(f, 'utf8')); } catch { return null; } }
+function mirror(viewDir, rel) {   // copy a film-relative file into the view (only when it changed); a file the film lacks is removed, so the player reports it missing as for the film
+  if (rel.startsWith('/') || /^[A-Za-z]:/.test(rel) || rel.split(/[\\/]/).includes('..')) return;
+  const src = join(filmDir, rel), dst = join(viewDir, rel);
+  if (!existsSync(src)) { rmSync(dst, { force: true }); return; }
+  const a = statSync(src), b = existsSync(dst) ? statSync(dst) : null;
+  if (b && b.size === a.size && b.mtimeMs >= a.mtimeMs) return;
+  mkdirSync(dirname(dst), { recursive: true }); copyFileSync(src, dst);
+}
+function buildView(quiet = false) {
+  if (!cutIds) return filmDir;
+  const viewDir = join(filmDir, 'render', 'cuts', cut ? cut.id : 'full');
   mkdirSync(join(viewDir, 'direction'), { recursive: true }); mkdirSync(join(viewDir, 'export'), { recursive: true });
   const vShots = filmJson.shots.filter((s) => cutIds.has(String(s.id)));
   const view = { ...filmJson, shots: vShots, ...(cut ? { width: cut.width, height: cut.height } : {}) };
@@ -91,17 +98,86 @@ if (cutIds) {
       writeFileSync(dst, r.buf); report.push(...r.report.map((x) => ({ set: setName, ...x })));
     } catch (e) { console.error(`cut ${cut.id}: cannot re-aim the cameras of export/${setName}.glb (${e.message}); using it as exported`); copyFileSync(srcGlb, dst); report.push({ set: setName, shot: null, note: `not re-aimed: ${e.message}` }); }
   }
+  // the look travels with the view: the player reads look.json, sets.json, film-relative LUTs and the sets' HDRIs from the
+  // folder it is given, so a cut gets the same grade, post effects and image-based light as the full film
+  const lookJ = readJson(join(filmDir, 'direction', 'look.json')), setsJ = readJson(join(filmDir, 'direction', 'sets.json'));
+  const lutNames = [lookJ?.film, ...Object.values(lookJ?.scenes || {}), filmJson.look_params, ...vShots.map((s) => s.look_params)].map((l) => l?.grade?.lut).filter((n) => typeof n === 'string' && /[/.]/.test(n));
+  const hdris = [...new Set(vShots.map((s) => s.set))].map((n) => setsJ?.sets?.[n]?.hdri).filter((h) => typeof h === 'string' && h);
+  for (const rel of new Set(['direction/look.json', 'direction/sets.json', ...lutNames, ...hdris])) mirror(viewDir, rel);
   if (cut) {
     writeFileSync(join(viewDir, 'reframe.json'), JSON.stringify({ cut: cut.id, aspect: cut.aspect, keep: 'centre third', shots: report }, null, 2) + '\n');
-    for (const x of report) if (x.shot) log(`[${x.shot}] ${cut.id} camera: ${x.mode}${x.subject ? ` on ${x.subject}` : ''}, yaw ${x.yaw_deg[0]}..${x.yaw_deg[1]} deg${x.ndc_before != null ? `, subject |x| ${x.ndc_before} -> ${x.ndc_after}` : ''}${x.note ? ` (${x.note})` : ''}`);
+    if (!quiet) for (const x of report) if (x.shot) log(`[${x.shot}] ${cut.id} camera: ${x.mode}${x.subject ? ` on ${x.subject}` : ''}, yaw ${x.yaw_deg[0]}..${x.yaw_deg[1]} deg${x.ndc_before != null ? `, subject |x| ${x.ndc_before} -> ${x.ndc_after}` : ''}${x.note ? ` (${x.note})` : ''}`);
   }
+  return viewDir;
 }
+
+// exposure check: one frame per set, read-only, exits here
+if (flag('check-exposure')) {
+  // a film with cuts is checked through the cut's view (default: the full cut without its reel-only shots; --cut reels: the reel cameras and size)
+  const film = { ...filmJson, shots: cutIds ? filmJson.shots.filter((s) => cutIds.has(String(s.id))) : filmJson.shots };
+  const [W, H] = cut ? cutSize(cut, mode) : modeSize({ width: film.width || 1920, height: film.height || 1080 }, mode);
+  const viewDir = buildView(true);
+  const picks = [...new Set(film.shots.map((s) => s.set))].map((set) => {
+    const frames = film.shots.filter((s) => s.set === set).flatMap((s) => Array.from({ length: s.end - s.start }, (_, i) => s.start + i)).sort((a, b) => a - b);
+    const frame = frames[Math.floor(frames.length / 2)];
+    return { set, frame, shot: film.shots.find((s) => frame >= s.start && frame < s.end).id };
+  });
+  const player = join(ROOT, 'render', 'player.html'), out = join(filmDir, 'render', 'tmp', 'exposure');
+  const params = new URLSearchParams({ film: relative(dirname(player), viewDir).split('\\').join('/'), w: String(W), h: String(H), mode });
+  if (flag('fallback')) params.set('fallback', '1');
+  rmSync(out, { recursive: true, force: true });
+  const results = [];
+  for (const p of picks) {   // one capture per set, so a broken set does not hide the others
+    const dir = join(out, p.set);
+    const r = spawnSync('node', [join(ROOT, 'vendor', 'cinecode', 'capture.mjs'), '--url', player, '--params', params.toString(), '--out', dir, '--frames', String(p.frame),
+      ...(process.env.CAPTURE_FLAGS?.trim() ? ['--flags', process.env.CAPTURE_FLAGS.trim()] : [])], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
+    const png = existsSync(dir) ? readdirSync(dir).find((f) => f.endsWith('.png')) : null;
+    if (r.status !== 0 || !png) { results.push({ ...p, ok: false, error: (/missing (?:export\/\S+\.glb|node CAM_\S+ in export\/\S+\.glb|hdri \S+|lut \S+)/.exec(r.stderr || '') || [`capture failed (exit ${r.status})`])[0] }); continue; }
+    const raw = spawnSync('ffmpeg', ['-hide_banner', '-nostdin', '-loglevel', 'error', '-i', join(dir, png), '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-'], { maxBuffer: 1 << 30 });
+    if (raw.status !== 0 || !raw.stdout?.length) { results.push({ ...p, ok: false, error: 'ffmpeg could not decode the frame' }); continue; }
+    const px = raw.stdout, n = px.length / 3;
+    let clipped = 0;
+    const rgb = [0, 0, 0];
+    for (let i = 0; i < px.length; i += 3) { if (px[i] >= CLIP_LEVEL || px[i + 1] >= CLIP_LEVEL || px[i + 2] >= CLIP_LEVEL) clipped++; rgb[0] += px[i]; rgb[1] += px[i + 1]; rgb[2] += px[i + 2]; }
+    const share = clipped / n, mean = rgb.map((v) => +(v / n / 255).toFixed(4));
+    results.push({ ...p, clipped: +share.toFixed(5), mean_luma: +(0.2126 * mean[0] + 0.7152 * mean[1] + 0.0722 * mean[2]).toFixed(4), mean_rgb: mean, ok: share <= CLIP_LIMIT });
+  }
+  rmSync(out, { recursive: true, force: true });
+  const bad = results.filter((r) => !r.ok);
+  if (flag('json')) console.log(JSON.stringify({ film: filmArg, mode, ...(cut ? { cut: cut.id } : {}), size: [W, H], limit: CLIP_LIMIT, ok: !bad.length, sets: results }, null, 2));
+  else {
+    for (const r of results) console.log(r.error ? `exposure ${r.set}: frame ${r.frame} (${r.shot}) FAILED: ${r.error}`
+      : `exposure ${r.set}: frame ${r.frame} (${r.shot}) clipped ${(r.clipped * 100).toFixed(2)} % (limit ${CLIP_LIMIT * 100} %), mean luma ${r.mean_luma}${r.ok ? '' : '  OVEREXPOSED'}`);
+    console.log(bad.length ? `exposure check: ${bad.length} of ${results.length} set(s) failed (${bad.map((r) => r.set).join(', ')}); check light units (node tools/glb_lights.mjs ${filmArg}), look.json exposure and bloom` : `exposure check: ${results.length} set(s) OK`);
+  }
+  process.exit(bad.length ? 1 : 0);
+}
+
+// director gate: checked before any manifest write or render
+if (!flag('ignore-gate')) {
+  const gate = existsSync(manifestPath(filmDir)) ? loadManifest(filmDir).reviews?.director?.status ?? 'pending' : 'pending';
+  if (gate !== 'approved') { console.error(`director gate is ${gate}; approve it or pass --ignore-gate`); process.exit(1); }
+}
+
+// manifest: create if needed, always refresh before deciding what is stale
+let m;
+if (existsSync(manifestPath(filmDir))) m = loadManifest(filmDir);
+else { m = defaultManifest(filmDir, JSON.parse(readFileSync(join(filmDir, 'direction', 'shots.json'), 'utf8'))); log('no manifest: created'); }
+syncManifest(filmDir, m); saveManifest(filmDir, m);
+
+const [W, H] = cut ? cutSize(cut, mode) : modeSize(m, mode);
+const clipRel = (id) => (cut ? cutClipRel(cut.id, mode, id) : `render/clips/${mode}/${id}.mp4`);
+const clipRecOf = (sh) => (cut ? sh.cut_clips?.[cut.id]?.[mode] : sh.clips?.[mode]);
+const hashFor = (s, cur, v) => (cut ? cutClipHash(s.inputs_hash, cut, mode, cut.cameras?.[s.id] || null, v, s.dialogue_hash) : clipHash(s.inputs_hash, mode, cur, v, s.dialogue_hash));
+const setClip = (s, rec) => { if (cut) ((s.cut_clips ||= {})[cut.id] ||= {})[mode] = rec; else s.clips[mode] = rec; };
+
+const viewDir = buildView();
 const variant = variantOf({ debug: flag('debug'), fallback: flag('fallback') });   // folded into the clip hash: burn-in/placeholder clips are not "up to date" for a normal render
 const wanted = val('shots') ? val('shots').split(',').map((s) => s.trim()) : null;
 if (wanted) for (const id of wanted) if (!m.shots.some((s) => s.id === id)) { console.error(`unknown shot ${id}`); process.exit(2); }
 
 const player = join(ROOT, 'render', 'player.html');
-const params = new URLSearchParams({ film: relative(dirname(player), viewDir).split('\\').join('/'), w: String(W), h: String(H) });
+const params = new URLSearchParams({ film: relative(dirname(player), viewDir).split('\\').join('/'), w: String(W), h: String(H), mode });
 if (flag('debug')) params.set('debug', '1');
 if (flag('fallback')) params.set('fallback', '1');
 const capture = join(ROOT, 'vendor', 'cinecode', 'capture.mjs');
@@ -113,7 +189,7 @@ const runCapture = (args) => {
   log(`> node ${args.join(' ')}`);
   const r = spawnSync('node', args, { stdio: ['ignore', 'inherit', 'pipe'], encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
   if (r.stderr) process.stderr.write(r.stderr);
-  const miss = /missing (?:export\/\S+\.glb|node CAM_\S+ in export\/\S+\.glb)|CAM_\S+ keyed from 0, expected frame_start \d+ \(re-export with slide_to_zero off\)/.exec(r.stderr || '');
+  const miss = /missing (?:export\/\S+\.glb|node CAM_\S+ in export\/\S+\.glb|hdri \S+|lut \S+)|CAM_\S+ keyed from 0, expected frame_start \d+ \(re-export with slide_to_zero off\)/.exec(r.stderr || '');
   return { status: r.status, error: miss ? miss[0] : null };
 };
 

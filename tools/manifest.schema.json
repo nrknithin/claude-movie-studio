@@ -259,7 +259,7 @@
           },
           "inputs_hash": {
             "type": "string",
-            "description": "H(shot JSON minus status and dialogue, set glb hash, look + look_params + seed, fps, size, player version) - see manifest_lib.mjs"
+            "description": "H(shot JSON minus status and dialogue, set glb hash, look + look_params + seed, fps, size, player version, look.json film+scene, set hdri) - see manifest_lib.mjs"
           },
           "clips": {
             "type": "object",
@@ -702,6 +702,39 @@
               }
             }
           }
+        },
+        "languages": {
+          "type": "object",
+          "description": "per language other than the primary: its dialogue lines and mix (music, ambience and effects are shared)",
+          "additionalProperties": {
+            "type": "object",
+            "properties": {
+              "dialogue": {
+                "$ref": "#/properties/audio/properties/dialogue"
+              },
+              "mix": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "audio/mix.<lang>.wav"
+              },
+              "mix_hash": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "status": {
+                "enum": [
+                  "todo",
+                  "in_progress",
+                  "done",
+                  "failed"
+                ]
+              }
+            }
+          }
         }
       }
     },
@@ -889,6 +922,27 @@
             }
           },
           "description": "draft reel parts (compose.mjs --draft --cut reels)"
+        },
+        "languages": {
+          "type": "object",
+          "description": "per language: out/<id>-<mode>.<lang>.mp4 written by compose --lang",
+          "additionalProperties": {
+            "type": "object",
+            "properties": {
+              "draft": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "final": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            }
+          }
         }
       }
     },
@@ -950,7 +1004,7 @@
     },
     "cast_voices": {
       "type": "object",
-      "description": "character -> TTS voice",
+      "description": "character -> TTS voice (primary language); a key that is another language code of languages[] holds that language's own character -> voice map (cast_voices.<lang>.<Character>)",
       "additionalProperties": {
         "type": "object",
         "properties": {
@@ -1025,6 +1079,14 @@
             "type": "boolean"
           }
         }
+      }
+    },
+    "languages": {
+      "type": "array",
+      "description": "language versions (tools/lib/lang.mjs): codes, the FIRST is the primary language (timing master, single-language layout); absent = single-language film",
+      "items": {
+        "type": "string",
+        "pattern": "^[a-z]{2,3}(-[A-Za-z0-9]{2,8})?$"
       }
     }
   },

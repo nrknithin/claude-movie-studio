@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // voice_qa.mjs - check what was actually said in each dialogue WAV (voices stage, after voice_post, before the mix).
 // Usage: node tools/voice_qa.mjs films/<t> [--lines S01_01,S02_01] [--force] [--recogniser whisper|mock|none]
-//                                          [--transcripts <file.json>] [--dry-run] [--json]
+//                                          [--transcripts <file.json>] [--dry-run] [--json] [--lang <code>|all]
 //        node tools/voice_qa.mjs --selftest
 // Runs tools/py/voice_qa.py (the checks are documented there) in a Python venv this tool manages: tools/py/.venv
 // (git-ignored), created with `python -m venv` and `pip install -r tools/py/requirements.txt` on first use and again when
@@ -12,6 +12,11 @@
 // transcript) and the manifest entry's `qa` (pass|warn|fail), `qa_reasons` and `qa_hash`. mix.mjs leaves out lines with
 // qa fail and compose --final refuses them. A style (direction) of more than 8 words is warned: Gemini reads long
 // styles aloud. Lines marked `mock: true` (tools/tts_mock.mjs) skip recognition, so e2e needs no model and no network.
+// --lang <code>: the lines of one language of the manifest languages[] (tools/lib/lang.mjs). The primary language is the
+// same run as without the flag; another language checks audio.languages.<code>.dialogue[] (text from the language
+// screenplay, WAVs in audio/dialogue/<code>/, recognised as <code>), writes audio/qa/<code>/<wav name>.json and the qa
+// fields on those entries; mix --lang and compose --final --lang then leave out / refuse that language's failed lines.
+// --lang all: every language in turn (worst exit status). A film without languages[] needs no flag.
 // --recogniser mock reads transcripts from --transcripts {"<shot>_<nn>": "<heard text>"} (tests). --dry-run writes nothing.
 // --selftest: builds tone WAVs with ffmpeg and runs fixed cases through the helper with the mock recogniser (direction
 // read aloud, wrong pitch, Malayalam transliteration, clean line); exit 0 when every case gets its expected result.
@@ -25,11 +30,13 @@ import { tmpdir } from 'node:os';
 import { basename, join, resolve } from 'node:path';
 import { ROOT, fileHash, loadManifest, saveManifest } from './lib/manifest_lib.mjs';
 import { loadEnv } from './lib/env.mjs';
+import { fileURLToPath } from 'node:url';
+import { audioView, langArg, langAudio, resolveLang, runForAllLanguages } from './lib/lang.mjs';
 
 loadEnv();
 const argv = process.argv.slice(2);
-const VALUE = ['--lines', '--recogniser', '--transcripts'], FLAGS = ['--force', '--dry-run', '--json', '--selftest'];
-const usage = () => { console.error('usage: node tools/voice_qa.mjs films/<t> [--lines S01_01,...] [--force] [--recogniser whisper|mock|none] [--transcripts <file.json>] [--dry-run] [--json]\n       node tools/voice_qa.mjs --selftest'); process.exit(2); };
+const VALUE = ['--lines', '--recogniser', '--transcripts', '--lang'], FLAGS = ['--force', '--dry-run', '--json', '--selftest'];
+const usage = () => { console.error('usage: node tools/voice_qa.mjs films/<t> [--lines S01_01,...] [--force] [--recogniser whisper|mock|none] [--transcripts <file.json>] [--dry-run] [--json] [--lang <code>|all]\n       node tools/voice_qa.mjs --selftest'); process.exit(2); };
 const val = (n) => { const i = argv.indexOf(n); return i >= 0 ? argv[i + 1] : undefined; };
 if (argv.some((a, i) => a.startsWith('--') ? !(VALUE.includes(a) ? argv[i + 1] && !argv[i + 1].startsWith('--') : FLAGS.includes(a)) : false)) usage();
 const filmArg = argv.find((a, i) => !a.startsWith('--') && !VALUE.includes(argv[i - 1]));
@@ -129,14 +136,21 @@ if (SELFTEST) selftest();
 // ---- film run -----------------------------------------------------------------------------------------------------
 const filmDir = resolve(filmArg);
 const m = loadManifest(filmDir);
-const listed = spawnSync(process.execPath, [join(ROOT, 'tools', 'dialogue_lines.mjs'), filmDir, '--json'], { encoding: 'utf8', maxBuffer: 64 << 20 });
-if (listed.status !== 0) stop(2, `dialogue_lines failed: ${(listed.stderr || '').trim()}`);
+// language versions: one run per language; another language than the primary has its own entries, WAV folder and reports
+let lang, L;
+try { lang = langArg(argv); } catch (e) { stop(2, e.message); }
+if (lang === 'all') process.exit(runForAllLanguages(fileURLToPath(import.meta.url), argv, m));
+try { L = resolveLang(m, lang); } catch (e) { stop(2, e.message); }
+const other = !!L && !L.primary, QA_DIR = other ? `audio/qa/${L.code}` : 'audio/qa', TAG = L ? ` [${L.code}]` : '';
+const listed = spawnSync(process.execPath, [join(ROOT, 'tools', 'dialogue_lines.mjs'), filmDir, '--json', ...(lang ? ['--lang', lang] : [])], { encoding: 'utf8', maxBuffer: 64 << 20 });
+// exit 1 = untranslated line(s) of another language: they have no WAV and are listed as such
+if (listed.status !== 0 && !(other && listed.status === 1)) stop(2, `dialogue_lines failed: ${(listed.stderr || '').trim()}`);
 const rows = JSON.parse(listed.stdout).lines;
 const only = val('--lines')?.split(',').map((s) => s.trim().toLowerCase()).filter(Boolean);
 let transcripts = {};
 if (val('--transcripts')) { try { transcripts = JSON.parse(readFileSync(resolve(val('--transcripts')), 'utf8')); } catch (e) { stop(2, `cannot read --transcripts: ${e.message}`); } }
 
-const entries = m.audio?.dialogue || [];
+const entries = audioView(m, L).audio?.dialogue || [];
 const items = [];            // every line with its entry
 for (const r of rows) {
   const id = `${r.shot}_${String(r.n).padStart(2, '0')}`;
@@ -145,7 +159,7 @@ for (const r of rows) {
   const qaHash = has ? createHash('sha1').update(JSON.stringify([r.hash, fileHash(wav)])).digest('hex').slice(0, 12) : null;
   const picked = only ? only.includes(id.toLowerCase()) : true;
   const due = has && picked && (argv.includes('--force') || !!only || !e.qa || e.qa_hash !== qaHash);
-  items.push({ id, r, e, wav, has, qaHash, due, report: `audio/qa/${basename(r.file).replace(/\.wav$/i, '')}.json` });
+  items.push({ id, r, e, wav, has, qaHash, due, report: `${QA_DIR}/${basename(r.file).replace(/\.wav$/i, '')}.json` });
 }
 if (only) for (const o of only) if (!items.some((i) => i.id.toLowerCase() === o)) stop(2, `--lines: no dialogue line ${o} (ids look like S01_01)`);
 
@@ -158,11 +172,11 @@ for (const it of items) {
 }
 const due = items.filter((i) => i.due);
 const results = due.length ? helper({ recogniser, model: process.env.VOICE_QA_MODEL || 'small', cache: CACHE, transcripts, baselines,
-  lines: due.map((it) => ({ id: it.id, wav: it.wav, text: it.r.line, direction: it.e.direction || '', lang: it.e.lang || langOf(it.r.line, m.language),
+  lines: due.map((it) => ({ id: it.id, wav: it.wav, text: it.r.line, direction: it.e.direction || '', lang: it.e.lang || (other ? L.code : langOf(it.r.line, L?.code || m.language)),
     cue: it.r.cue, voice: it.e.voice ?? null, window_s: it.r.window_s, mock: !!it.e.mock })) }) : [];
 
 const LEVEL = { pass: 0, warn: 1, fail: 2 };
-if (!DRY && due.length) mkdirSync(join(filmDir, 'audio', 'qa'), { recursive: true });
+if (!DRY && due.length) mkdirSync(join(filmDir, QA_DIR), { recursive: true });
 for (const it of due) {
   const res = results.find((x) => x.id === it.id);
   const n = words(it.e.direction);
@@ -176,7 +190,7 @@ for (const it of due) {
 }
 if (!DRY && due.length) {
   const mm = loadManifest(filmDir);
-  for (const it of due) { const e = (mm.audio?.dialogue || []).find((x) => x.shot === it.r.shot && x.cue === it.r.cue && x.line === it.r.line); if (e) Object.assign(e, { qa: it.e.qa, qa_reasons: it.e.qa_reasons, qa_hash: it.e.qa_hash }); }
+  for (const it of due) { const e = (langAudio(mm, L).dialogue || []).find((x) => x.shot === it.r.shot && x.cue === it.r.cue && x.line === it.r.line); if (e) Object.assign(e, { qa: it.e.qa, qa_reasons: it.e.qa_reasons, qa_hash: it.e.qa_hash }); }
   saveManifest(filmDir, mm);
 }
 
@@ -188,13 +202,13 @@ const table = items.map((it) => {
 });
 const count = (s) => table.filter((t) => t.status === s).length;
 const failed = table.filter((t) => t.status === 'fail');
-if (JSON_OUT) console.log(JSON.stringify({ film: basename(filmDir), recogniser, dry_run: DRY, checked: due.length, pass: count('pass'), warn: count('warn'), fail: failed.length, lines: table }, null, 2));
+if (JSON_OUT) console.log(JSON.stringify({ film: basename(filmDir), ...(L ? { lang: L.code } : {}), recogniser, dry_run: DRY, checked: due.length, pass: count('pass'), warn: count('warn'), fail: failed.length, lines: table }, null, 2));
 else {
   for (const t of table) {
     console.log(`${t.id}  ${t.cue.padEnd(10)} ${t.status.padEnd(9)} ${t.checked ? 'checked' : 'kept   '}${t.mock ? ' mock' : ''}${t.reasons.length ? '  ' + t.reasons.join(' | ') : ''}`);
     for (const f of t.fixes) console.log(`        fix: ${f}`);
   }
-  console.log(`voice_qa: ${due.length} line(s) checked${DRY ? ' (dry run, nothing written)' : ''}, ${items.length - due.length} kept; ${count('pass')} pass, ${count('warn')} warn, ${failed.length} fail${count('no wav') ? `, ${count('no wav')} without a WAV` : ''}${count('unchecked') ? `, ${count('unchecked')} unchecked` : ''}`);
-  if (failed.length) console.log(`failed line(s) are left out of the mix and refused by compose --final: ${failed.map((t) => t.id).join(', ')}. Regenerating is a paid TTS call: ask the user first.`);
+  console.log(`voice_qa:${TAG} ${due.length} line(s) checked${DRY ? ' (dry run, nothing written)' : ''}, ${items.length - due.length} kept; ${count('pass')} pass, ${count('warn')} warn, ${failed.length} fail${count('no wav') ? `, ${count('no wav')} without a WAV` : ''}${count('unchecked') ? `, ${count('unchecked')} unchecked` : ''}`);
+  if (failed.length) console.log(`failed line(s)${TAG} are left out of the mix and refused by compose --final: ${failed.map((t) => t.id).join(', ')}. Regenerating is a paid TTS call: ask the user first.`);
 }
 process.exit(failed.length ? 1 : 0);

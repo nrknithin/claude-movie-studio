@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // make_fixture_glb.mjs - writes a minimal test glb for one set of a shots.json (no Blender). Zero deps.
 // Usage: node tools/fixtures/make_fixture_glb.mjs <shots.json> <set> <out.glb> [--omit CAM_S03,PROP_X] [--animate abs|slid]
-//        [--lens 35:50] [--char-clip <seconds>]
+//        [--lens 35:50] [--char-clip <seconds>] [--light-units three|spec]
 // Contents: a 20x20 m ground mesh; one directional key light (KHR_lights_punctual); one static perspective camera node CAM_<id> per shot of that set (looking at the
 // centre from a per-shot angle, yfov from camera.lens_mm, extras frame_start, frame_last, lens_mm_start, lens_mm_end);
 // one empty node CHR_<KEY> per character and PROP_<KEY> per prop of the set's shots (KEY = obj_key: non-alphanumerics -> "_",
@@ -12,19 +12,22 @@
 // --lens A:B    : extras lens_mm_start A, lens_mm_end B on every camera (a zoom; yfov from A).
 // --char-clip S : every CHR_ node gets a visible 0.5 x 1.7 x 0.3 m box and an animation CHR_<KEY>_walk moving it 2 m along +X
 //                 from 0 to S seconds (for the no-looping check: the pose must hold after S).
+// --light-units spec : the key light's intensity is written the way Blender's glTF exporter does by default (sun strength
+//                 3 W/m2 x 683 = 2049 lux), i.e. NOT in three.js units: the frame overexposes until tools/glb_lights.mjs
+//                 --convert fixes the glb. Default three: intensity 3.
 // For fixtures and tests only: real sets come from the blender-build stage. Exit 0 ok, 1 nothing to write, 2 usage.
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
 
 const argv = process.argv.slice(2);
-const VALUED = ['--omit', '--animate', '--lens', '--char-clip'];
-const USAGE = 'Usage: node tools/fixtures/make_fixture_glb.mjs <shots.json> <set> <out.glb> [--omit CAM_S03,PROP_X] [--animate abs|slid] [--lens 35:50] [--char-clip <seconds>]';
+const VALUED = ['--omit', '--animate', '--lens', '--char-clip', '--light-units'];
+const USAGE = 'Usage: node tools/fixtures/make_fixture_glb.mjs <shots.json> <set> <out.glb> [--omit CAM_S03,PROP_X] [--animate abs|slid] [--lens 35:50] [--char-clip <seconds>] [--light-units three|spec]';
 const pos = argv.filter((a, i) => !a.startsWith('--') && !VALUED.includes(argv[i - 1]));
 const opt = (k) => { const i = argv.indexOf(k); return i >= 0 ? (argv[i + 1] ?? '') : null; };
 const bad = argv.some((a) => a.startsWith('--') && !VALUED.includes(a));
-const animate = opt('--animate'), lensOpt = opt('--lens'), charClip = opt('--char-clip');
+const animate = opt('--animate'), lensOpt = opt('--lens'), charClip = opt('--char-clip'), lightUnits = opt('--light-units') ?? 'three';
 const lensPair = lensOpt == null ? null : lensOpt.split(':').map(Number);
-if (bad || pos.length !== 3 || opt('--omit') === '' || (animate != null && !['abs', 'slid'].includes(animate))
+if (bad || !['three', 'spec'].includes(lightUnits) || pos.length !== 3 || opt('--omit') === '' || (animate != null && !['abs', 'slid'].includes(animate))
   || (lensPair && (lensPair.length !== 2 || !lensPair.every((v) => v > 0))) || (charClip != null && !(+charClip > 0))) { console.error(USAGE); process.exit(2); }
 const [shotsFile, setName, out] = pos;
 const omit = new Set(opt('--omit') ? opt('--omit').split(',').map((s) => s.trim()).filter(Boolean) : []);
@@ -119,7 +122,7 @@ props.forEach((p, i) => { const n = `PROP_${objKey(p)}`; if (!omit.has(n)) nodes
 const gltf = {
   asset: { version: '2.0', generator: 'claude-movie-studio make_fixture_glb' },
   extensionsUsed: ['KHR_lights_punctual'],
-  extensions: { KHR_lights_punctual: { lights: [{ name: 'Key', type: 'directional', color: [1, 0.95, 0.88], intensity: 3 }] } },
+  extensions: { KHR_lights_punctual: { lights: [{ name: 'Key', type: 'directional', color: [1, 0.95, 0.88], intensity: lightUnits === 'spec' ? 3 * 683 : 3 }] } },
   scene: 0, scenes: [{ name: setName, nodes: nodes.map((_, i) => i) }], nodes, cameras: cameras.length ? cameras : undefined,
   meshes, materials, animations: animations.length ? animations : undefined,
   buffers: [{ byteLength: byteOffset }], bufferViews, accessors,

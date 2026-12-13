@@ -1,7 +1,15 @@
 #!/usr/bin/env node
 // Final compositor: builds the timeline from production-manifest.json and writes films/<t>/out/<t>-<mode>.mp4.
 //
-//   node tools/compose.mjs films/<t> --draft|--final [--compositor ffmpeg] [--ignore-gate] [--cut full|reels]
+//   node tools/compose.mjs films/<t> --draft|--final [--compositor ffmpeg] [--ignore-gate] [--lang <code>|all] [--no-captions] [--cut full|reels]
+//
+//   --lang <code>: the version of one language of the manifest languages[] (tools/lib/lang.mjs): the SAME picture (clips, titles,
+//   transitions, credits) with that language's mix (tools/mix.mjs --lang, re-run when stale) and its dialogue burned in as captions
+//   (libass; fonts for scripts the system lacks come from assets/fonts/ via tools/data/caption-fonts.json), written to
+//   out/<t>-<mode>.<code>.mp4 and recorded as outputs.languages.<code>.<mode>. --no-captions leaves the captions out (the video
+//   stream is then identical for every language). --lang all: every language in turn. Without --lang nothing changes:
+//   out/<t>-<mode>.mp4, primary language, no captions. With two or more languages the edit/final stage is marked done only when
+//   every language has its <mode> output.
 //
 // --cut reels (a cut with parts, direction/cuts.json from tools/cut_plan.mjs): one film per part from that cut's clips
 // (render/clips/<mode>/reels/, tools/render.mjs --cut reels): out/reels/<t>-part-NN.mp4 (--final, recorded in manifest
@@ -13,6 +21,12 @@
 // audio/beats.json exists. --cut full is the full film below, with captions when the manifest cut says captions: true.
 // The final_cut gate covers every cut: --final --cut <id> also passes when reviews.final_cut.cuts.<id> is "approved" (cuts
 // approved one by one). Without --cut nothing here changes the full film.
+//
+// --cut with --lang: the parts of a cut exist in the PRIMARY language only (per-language reel parts are not built yet).
+// --cut reels --lang <primary> is the same as --cut reels; --cut reels --lang all prints a notice and makes the primary-language
+// parts once; --cut reels --lang <another language> exits 2 before any work and writes nothing. A film with a non-Latin primary
+// language gets its reel captions in that language's font (tools/data/caption-fonts.json). --cut full --lang <code> is the
+// full film of that language (out/<t>-<mode>.<code>.mp4) with the language captions. --no-captions also leaves a cut's captions out.
 //
 //   --final exits 1 before any work while manifest reviews.final_cut.status is not "approved" (--ignore-gate for fixtures).
 //   --draft is never gated. --final also exits 1 when any audio.dialogue entry is a mock line (tools/tts_mock.mjs), unless --allow-mock (e2e only).
@@ -39,16 +53,27 @@ import { buildCredits, creditsEnabled } from './lib/credits.mjs';
 import { cutSize, getCut, pad2, partFile, partItems, partManifest, partMixFile } from './lib/cuts.mjs';
 import { composedTime } from './lib/timeline.mjs';
 import { filterScriptArgs } from './lib/ffmpeg.mjs';
+import { ROOT } from './lib/manifest_lib.mjs';
+import { assCaptions, audioView, captionFont, langArg, languageOutputsMissing, languagesOf, mixRel, resolveLang, runForAllLanguages } from './lib/lang.mjs';
 
 const argv = process.argv.slice(2);
 const flag = (n) => argv.includes(`--${n}`);
 const val = (n) => { const i = argv.indexOf(`--${n}`); return i >= 0 && argv[i + 1] && !argv[i + 1].startsWith('--') ? argv[i + 1] : undefined; };
-const filmArg = argv.find((a, i) => !a.startsWith('--') && !['--compositor', '--cut'].includes(argv[i - 1]));
+const filmArg = argv.find((a, i) => !a.startsWith('--') && !['--compositor', '--cut', '--lang'].includes(argv[i - 1]));
 const cutArg = val('cut') || null;
+let lang, L;
+try { lang = langArg(argv); } catch (e) { console.error(`compose: ${e.message}`); process.exit(2); }
 const mode = flag('final') ? 'final' : flag('draft') ? 'draft' : null;
-if (!filmArg || !mode || (flag('cut') && !cutArg)) { console.error('usage: node tools/compose.mjs films/<title> --draft|--final [--compositor ffmpeg|hyperframes] [--ignore-gate] [--allow-mock] [--cut full|reels]'); process.exit(2); }
+if (!filmArg || !mode || (flag('cut') && !cutArg)) { console.error('usage: node tools/compose.mjs films/<title> --draft|--final [--compositor ffmpeg|hyperframes] [--ignore-gate] [--allow-mock] [--lang <code>|all] [--no-captions] [--cut full|reels]'); process.exit(2); }
 const filmDir = resolve(filmArg);
-const m = loadManifest(filmDir);
+const m0 = loadManifest(filmDir);
+const partCut = !!cutArg && cutArg !== 'full';
+// cut x language: the parts of a cut are primary-language only (see the header)
+if (partCut && lang === 'all') { if (languagesOf(m0).length > 1) console.log(`compose: --cut ${cutArg} parts are made in the primary language (${languagesOf(m0)[0]}) only; no parts for ${languagesOf(m0).slice(1).join(', ')}`); lang = languagesOf(m0)[0]; }
+if (lang === 'all') process.exit(runForAllLanguages(fileURLToPath(import.meta.url), argv, m0));
+try { L = resolveLang(m0, lang); } catch (e) { console.error(`compose: ${e.message}`); process.exit(2); }
+if (partCut && L && !L.primary) { console.error(`compose: --cut ${cutArg} --lang ${L.code}: the parts of a cut exist in the primary language (${languagesOf(m0)[0]}) only; per-language reel parts are not built yet. Nothing written.`); process.exit(2); }
+const m = audioView(m0, L);          // that language's dialogue, mix and mix_hash; everything else is shared
 if (mode === 'final' && !flag('ignore-gate') && m.reviews?.final_cut?.status !== 'approved' && !(cutArg && m.reviews?.final_cut?.cuts?.[cutArg] === 'approved')) {
   console.error(`compose: final_cut gate is ${m.reviews?.final_cut?.status ?? 'pending'}; approve the draft first (reviews.final_cut) or pass --ignore-gate`); process.exit(1);
 }
@@ -78,8 +103,11 @@ const FONT_FAMILY = { 'arial.ttf': 'Arial', 'segoeui.ttf': 'Segoe UI', 'calibri.
 // Burned-in captions (design: bold, 7 % of the frame height, bottom third above the platform interface). Returns the ASS text
 // and the number of lines, from the manifest dialogue entries that fall inside timeline `tl`.
 function captionsAss(tl, W, H) {
-  const font = fontCandidates.find((f) => existsSync(f));
-  const family = font ? FONT_FAMILY[basename(font).toLowerCase()] || 'Arial' : 'Arial';
+  // a film whose primary language needs its own font (tools/data/caption-fonts.json) gets it; otherwise a system font
+  const langFont = languagesOf(m).length ? captionFont(ROOT, languagesOf(m)[0]) : null;
+  const ownFont = langFont?.file && existsSync(join(ROOT, langFont.file)) ? langFont : null;
+  const font = ownFont ? join(ROOT, ownFont.file) : fontCandidates.find((f) => existsSync(f));
+  const family = ownFont ? ownFont.family : font ? FONT_FAMILY[basename(font).toLowerCase()] || 'Arial' : 'Arial';
   const portrait = H > W, size = Math.round(H * 0.07), marginV = Math.round(H * (portrait ? 0.22 : 0.08)), marginH = Math.round(W * (portrait ? 0.1 : 0.08));
   const ts = (x) => { const c = Math.max(0, Math.round(x * 100)); return `${Math.floor(c / 360000)}:${String(Math.floor(c / 6000) % 60).padStart(2, '0')}:${String(Math.floor(c / 100) % 60).padStart(2, '0')}.${String(c % 100).padStart(2, '0')}`; };
   const ev = [];
@@ -101,8 +129,8 @@ function captionsAss(tl, W, H) {
   return { ass, lines: ev.length, fontsDir: font ? dirname(font) : null };
 }
 
-// One output file. job: { tl, clipOf(shotRecord) -> clip record, size [W,H], credits (bool), captions (bool), outRel, renderHint,
-//   mix: { hash(creditsDur) -> wanted hash, current() -> {file, hash} | null, run() } }. Returns { totalFrames, dur, audioNote, captions }.
+// One output file. job: { tl, clipOf(shotRecord) -> clip record, size [W,H], credits (bool), captions ('lang' | 'cut' | false), outRel, renderHint,
+//   mix: { label, args (extra mix.mjs arguments), hash(creditsDur) -> wanted hash, current() -> {file, hash} | null } }. Returns { totalFrames, dur, audioNote, captions, capNote }.
 function composeJob(job) {
 const [W, H] = job.size, tl = job.tl;
 const seg = tl.seg;
@@ -192,9 +220,27 @@ if (hasAudioItems(m)) {
 
 const outFile = join(filmDir, job.outRel), part = outFile.replace(/\.mp4$/, '.part.mp4');
 mkdirSync(dirname(outFile), { recursive: true });
-// captions: burned in last, over the joined picture
+// captions: burned in last, over the joined picture. job.captions: 'lang' = the language's spoken lines (--lang, full film),
+// 'cut' = the cut's captions (reel parts, or the full cut with captions: true), false = none. One caption track at most.
 let capNote = '', capLines = 0;
-if (job.captions) {
+if (job.captions === 'lang') {
+  const cues = (m.audio?.dialogue || []).filter((d) => d.line && d.start != null).map((d) => {
+    const t = composedTime(tl, d.shot, Math.round(d.start * FPS));
+    return t == null ? null : { start: t, end: t + (d.dur ?? Math.max(0.5, (d.end ?? d.start + 2) - d.start)), text: d.line };
+  }).filter(Boolean).sort((a, b) => a.start - b.start);
+  cues.forEach((c, i) => { if (cues[i + 1] && c.end > cues[i + 1].start) c.end = cues[i + 1].start; });
+  if (!cues.length) console.warn(`compose: no ${L.code} dialogue entries with a start time; no captions (run the voices stage for ${L.code})`);
+  else {
+    const font = captionFont(ROOT, L.code), fontsDir = join(ROOT, 'assets', 'fonts');
+    if (font.file && !existsSync(join(ROOT, font.file))) fail(`caption font for ${L.code} is missing: ${font.file}`);
+    const assFile = join(tmp, 'captions.ass');
+    writeFileSync(assFile, assCaptions(cues, { width: W, height: H, family: font.family }));
+    chains.push(`[${cur}]ass=filename='${esc(assFile)}':fontsdir='${esc(fontsDir)}'[capt]`);
+    cur = 'capt';
+    capLines = cues.length;
+    capNote = `, ${cues.length} ${L.code} caption(s) in ${font.family}`;
+  }
+} else if (job.captions) {
   const cap = captionsAss(tl, W, H);
   capLines = cap.lines;
   if (cap.lines) {
@@ -216,11 +262,11 @@ if (r.status !== 0) { rmSync(part, { force: true }); console.error(`ffmpeg faile
 rmSync(tmp, { recursive: true, force: true });
 renameSync(part, outFile);
 console.log(`done: ${outFile}`);
-return { totalFrames, dur, audioNote, captions: capLines };
+return { totalFrames, dur, audioNote, captions: capLines, capNote };
 }
 
 // ---- --cut <id> with parts (reels): one film per part -------------------------------------------------------------------
-const cut = cutArg && cutArg !== 'full' ? (() => { try { return getCut(filmDir, cutArg); } catch (e) { return fail(e.message); } })() : null;
+const cut = partCut ? (() => { try { return getCut(filmDir, cutArg); } catch (e) { return fail(e.message); } })() : null;
 if (cut) {
   if (!cut.parts) fail(`cut "${cut.id}" has no parts`);
   const recs = [];
@@ -230,7 +276,7 @@ if (cut) {
     try { ptl = buildTimeline(partManifest(m, p, items)); } catch (e) { fail(`${cut.id} part ${p.part}: ${e.message}`); }
     if (moved.length) console.log(`compose: ${cut.id} part ${pad2(p.part)}: ${moved.map((x) => `cut after ${x.after} ${x.from} s -> ${x.to} s`).join(', ')} (beat sync)`);
     const rel = partFile(filmName, p.part, mode);
-    const r = composeJob({ tl: ptl, size: cutSize(cut, mode), credits: false, captions: cut.captions !== false, outRel: rel,
+    const r = composeJob({ tl: ptl, size: cutSize(cut, mode), credits: false, captions: cut.captions !== false && !flag('no-captions') ? 'cut' : false, outRel: rel,
       clipOf: (sh) => sh.cut_clips?.[cut.id]?.[mode], renderHint: `node tools/render.mjs ${filmArg} --${mode} --cut ${cut.id}`,
       mix: { label: partMixFile(cut.id, p.part), args: ['--cut', cut.id], hash: () => mixHash(m, filmDir, ptl, 0),
         current: () => (loadManifest(filmDir).audio?.cut_mixes?.[cut.id] || []).find((x) => x.part === p.part) || null } });
@@ -251,16 +297,24 @@ if (cut) {
 // ---- the full film (timeline math lives in tools/lib/timeline.mjs, shared with mix.mjs) ---------------------------------
 let fullTl;
 try { fullTl = buildTimeline(m); } catch (e) { fail(e.message); }
-const { totalFrames, audioNote } = composeJob({ tl: fullTl, size: modeSize(m, mode), credits: true, outRel: `out/${filmName}-${mode}.mp4`,
-  captions: cutArg === 'full' && (m.cuts || []).some((c) => c.id === 'full' && c.captions === true),
+const outName = `${filmName}-${mode}${L ? '.' + L.code : ''}.mp4`;
+const { totalFrames, audioNote, capNote: captionNote } = composeJob({ tl: fullTl, size: modeSize(m, mode), credits: true, outRel: `out/${outName}`,
+  captions: flag('no-captions') ? false : L ? 'lang' : cutArg === 'full' && (m.cuts || []).some((c) => c.id === 'full' && c.captions === true) ? 'cut' : false,
   clipOf: (sh) => sh.clips?.[mode], renderHint: `node tools/render.mjs ${filmArg} --${mode}`,
-  mix: { label: 'audio/mix.wav', args: [], hash: (creditsDur) => mixHash(m, filmDir, fullTl, creditsDur),
-    current: () => { const a = loadManifest(filmDir).audio; return a?.mix ? { file: a.mix, hash: a.mix_hash } : null; } } });
+  mix: { label: mixRel(L), args: L ? ['--lang', L.code] : [], hash: (creditsDur) => mixHash(m, filmDir, fullTl, creditsDur),
+    current: () => { const a = audioView(loadManifest(filmDir), L).audio; return a?.mix ? { file: a.mix, hash: a.mix_hash } : null; } } });
 
 const mm = loadManifest(filmDir);
-mm.outputs[mode] = `out/${filmName}-${mode}.mp4`;
+if (L) {
+  ((mm.outputs.languages ||= {})[L.code] ||= {})[mode] = `out/${outName}`;
+  if (L.primary && !mm.outputs[mode]) mm.outputs[mode] = `out/${outName}`;      // the primary version is the film's main output when no plain one exists
+} else mm.outputs[mode] = `out/${outName}`;
+const langOuts = (k) => languagesOf(mm).map((c) => mm.outputs.languages?.[c]?.[k]);
+const missing = languageOutputsMissing(mm, mode), note = `${mode}${L ? ' ' + L.code : ''} composed ${now()} (${totalFrames} frames, ${audioNote}${captionNote})`;
+if (missing.length) console.log(`compose: ${mode} stage status left as is: no ${mode} output yet for language(s) ${missing.join(', ')} (node tools/compose.mjs ${filmArg} --${mode} --lang all)`);
 // edit first: the stage-order guard only lets final become done after edit is done
 const reelFiles = (k) => (mm.outputs[k] || []).map((x) => x.file);       // other cuts' outputs stay listed (empty for a film without cuts)
-touchStage(mm, 'edit', { status: 'done', outputs: [mm.outputs.draft, mm.outputs.final, ...reelFiles('reels_draft'), ...reelFiles('reels')].filter(Boolean), note: `${mode} composed ${now()} (${totalFrames} frames, ${audioNote})` });
-if (mode === 'final') touchStage(mm, 'final', { status: 'done', outputs: [mm.outputs.final, ...reelFiles('reels')] });
+const uniq = (a) => a.filter((p, i) => p && a.indexOf(p) === i);
+touchStage(mm, 'edit', { ...(missing.length && mode === 'draft' ? {} : { status: 'done' }), outputs: uniq([mm.outputs.draft, mm.outputs.final, ...langOuts('draft'), ...langOuts('final'), ...reelFiles('reels_draft'), ...reelFiles('reels')]), note });
+if (mode === 'final' && !missing.length) touchStage(mm, 'final', { status: 'done', outputs: uniq([mm.outputs.final, ...langOuts('final'), ...reelFiles('reels')]) });
 saveManifest(filmDir, mm);

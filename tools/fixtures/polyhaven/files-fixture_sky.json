@@ -1,0 +1,11 @@
+{
+  "hdri": {
+    "1k": {
+      "hdr": {
+        "size": 558,
+        "url": "https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/1k/fixture_sky_1k.hdr",
+        "md5": "e96b3ef4ac1ffe3454a3afec3bc34527"
+      }
+    }
+  }
+}

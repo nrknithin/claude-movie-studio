@@ -1,7 +1,11 @@
 #!/usr/bin/env node
 // Build films/<t>/audio/mix.wav (48 kHz stereo) from manifest audio.dialogue/ambience/sfx/music on the COMPOSED timeline
 // (title cards, dissolve overlaps and end credits accounted for via tools/lib/timeline.mjs), then loudnorm two-pass to -14 LUFS / -1 dBTP.
-//   node tools/mix.mjs films/<t> [--lufs -14] [--tp -1] [--cut reels]
+//   node tools/mix.mjs films/<t> [--lufs -14] [--tp -1] [--lang <code>|all] [--cut reels]
+// --lang <code>: the mix of one language of the manifest languages[] (tools/lib/lang.mjs). Music, ambience and effects are shared;
+// only the dialogue changes. The primary language is audio/mix.wav as without the flag; another language reads
+// audio.languages.<code>.dialogue[] and writes audio/mix.<code>.wav (audio.languages.<code>.mix, mix_hash). --lang all: every language.
+// With several languages the sound stage is done only when every language has a mix.
 // --cut <id> (a cut with parts, direction/cuts.json): one mix per part, audio/mix-<cut>-part-NN.wav, on that part's own timeline
 // (its shots with their in/out points, beat-synced when the cut has beat_sync and audio/beats.json exists). Film-wide music
 // (no shot/scene) starts at the part start and ends at the part end with its fades, so it starts and ends inside the part; no
@@ -9,6 +13,8 @@
 // audio.cut_mixes.<cut>[] {part, file, hash, lufs, dur}; a part more than 1 LU off target fails. The full mix (audio/mix.wav)
 // and its mix_hash are not touched by --cut. An ambience/sfx/music item with "cuts": ["reels"] is used by those cuts only
 // (e.g. reel music that the full film does not have); an item without `cuts` is in every cut.
+// --cut with --lang: part mixes exist in the PRIMARY language only (per-language reel parts are not built yet). --lang <primary>
+// and --lang all build the primary-language part mixes (all prints a notice); --lang <another language> exits 2 and writes nothing.
 // Offsets: dialogue.start = seconds in the shots.json frame space (voices stage) -> mapped through its shot; item with `shot`: start = seconds
 // into that shot (default 0), dur default = shot length; item with `scene` only: start = seconds into the scene span, dur default = scene span;
 // music with neither: start = composed seconds, dur default = rest of film. Ambience/music loop to dur; ambience 0.5 s fades, music 2 s fades.
@@ -24,16 +30,29 @@ import { buildTimeline, composedTime, mixHash, sceneSpan, shotSpan } from './lib
 import { getCut, pad2, partItems, partManifest, partMixFile } from './lib/cuts.mjs';
 import { buildCredits, creditsEnabled, inAudioCut } from './lib/credits.mjs';
 import { filterScriptArgs } from './lib/ffmpeg.mjs';
+import { fileURLToPath } from 'node:url';
+import { audioView, langArg, langAudio, languagesOf, mixRel, otherLanguages, resolveLang, runForAllLanguages } from './lib/lang.mjs';
 
 const argv = process.argv.slice(2);
 const val = (n, d) => { const i = argv.indexOf(`--${n}`); return i >= 0 ? Number(argv[i + 1]) : d; };
-const filmArg = argv.find((a, i) => !a.startsWith('--') && !['--lufs', '--tp', '--cut'].includes(argv[i - 1]));
+const filmArg = argv.find((a, i) => !a.startsWith('--') && !['--lufs', '--tp', '--lang', '--cut'].includes(argv[i - 1]));
 const cutArg = argv.includes('--cut') ? argv[argv.indexOf('--cut') + 1] : null;
-if (!filmArg || (argv.includes('--cut') && (!cutArg || cutArg.startsWith('--')))) { console.error('usage: node tools/mix.mjs films/<title> [--lufs -14] [--tp -1] [--cut reels]'); process.exit(2); }
+let lang;
+try { lang = langArg(argv); } catch (e) { console.error(`mix: ${e.message}`); process.exit(2); }
+if (!filmArg || (argv.includes('--cut') && (!cutArg || cutArg.startsWith('--')))) { console.error('usage: node tools/mix.mjs films/<title> [--lufs -14] [--tp -1] [--lang <code>|all] [--cut reels]'); process.exit(2); }
 const LUFS = val('lufs', -14), TP = val('tp', -1);
 const filmDir = resolve(filmArg), fail = (s) => { console.error(`mix: ${s}`); process.exit(1); };
-let m;
+let m, tl, L;
 try { m = loadManifest(filmDir); } catch (e) { fail(e.message); }
+const partCut = !!cutArg && cutArg !== 'full';
+// cut x language: a cut's part mixes are primary-language only (see the header)
+if (partCut && lang === 'all') { if (languagesOf(m).length > 1) console.log(`mix: --cut ${cutArg} part mixes are built in the primary language (${languagesOf(m)[0]}) only; no part mix for ${otherLanguages(m).join(', ')}`); lang = languagesOf(m)[0]; }
+if (lang === 'all') process.exit(runForAllLanguages(fileURLToPath(import.meta.url), argv, m));
+// a language other than the primary: same manifest with that language's dialogue swapped in (everything else is shared)
+try { L = resolveLang(m, lang); } catch (e) { fail(e.message); }
+if (partCut && L && !L.primary) { console.error(`mix: --cut ${cutArg} --lang ${L.code}: part mixes exist in the primary language (${languagesOf(m)[0]}) only; per-language reel parts are not built yet. Nothing written.`); process.exit(2); }
+try { m = audioView(m, L); tl = partCut ? null : buildTimeline(m); } catch (e) { fail(e.message); }   // a part mix builds its own timelines
+const MIX = mixRel(L), other = !!L && !L.primary;
 const FPS = m.fps;
 const ff = (a) => spawnSync('ffmpeg', ['-hide_banner', '-nostdin', ...a], { encoding: 'utf8', maxBuffer: 1 << 26 });
 
@@ -126,7 +145,7 @@ return { cues, groups, hasD, me, outFile };
 }
 
 // ---- --cut <id>: one mix per part ---------------------------------------------------------------------------------------
-if (cutArg && cutArg !== 'full') {
+if (partCut) {
   let cut;
   try { cut = getCut(filmDir, cutArg); } catch (e) { fail(e.message); }
   if (!cut.parts) fail(`cut "${cutArg}" has no parts; its mix is audio/mix.wav (run without --cut)`);
@@ -152,19 +171,20 @@ if (cutArg && cutArg !== 'full') {
 }
 
 // ---- the full mix -----------------------------------------------------------------------------------------------------
-let tl;
-try { tl = buildTimeline(m); } catch (e) { fail(e.message); }
 let creditsDur = 0;
 try { creditsDur = creditsEnabled(m, filmDir) ? buildCredits(m, filmDir).dur : 0; } catch (e) { console.error(`mix: ${e.message}`); process.exit(1); }
 const total = tl.dur + creditsDur;
 const mixH = mixHash(m, filmDir, tl, creditsDur);          // recipe: tools/lib/timeline.mjs; stored as audio.mix_hash, checked by compose.mjs
-const { cues, groups, hasD, me, outFile } = mixTimeline(tl, total, 'audio/mix.wav');
+const { cues, groups, hasD, me, outFile } = mixTimeline(tl, total, MIX);
 
 const mm = loadManifest(filmDir);
-mm.audio.mix = 'audio/mix.wav'; mm.audio.status = 'done'; mm.audio.mix_hash = mixH;
+if (other) Object.assign(langAudio(mm, L), { mix: MIX, mix_hash: mixH });
+else { mm.audio.mix = 'audio/mix.wav'; mm.audio.status = 'done'; mm.audio.mix_hash = mixH; }
+const noMix = [...(mm.audio.mix_hash ? [] : ['primary']), ...otherLanguages(mm).filter((c) => !mm.audio.languages?.[c]?.mix_hash)];
+if (noMix.length) console.log(`sound stage stays in_progress: no mix yet for language(s): ${noMix.join(', ')} (node tools/mix.mjs ${filmArg} --lang all)`);
 // the sound stage is done only when no ambience/sfx/music cue is still `needed`
 const stillNeeded = ['ambience', 'sfx', 'music'].flatMap((k) => (mm.audio[k] || []).filter((e) => e.status === 'needed').map((e) => `${k} "${e.label || '?'}"`));
 if (stillNeeded.length) console.log(`sound stage stays in_progress: ${stillNeeded.length} cue(s) still needed: ${stillNeeded.join(', ')}`);
-touchStage(mm, 'sound', { status: stillNeeded.length ? 'in_progress' : 'done', outputs: ['audio/mix.wav', 'audio/sound-plan.md'].filter((p) => existsSync(join(filmDir, p))), note: `mix ${total.toFixed(2)} s, ${cues.length} cues (${Object.entries(groups).map(([k, v]) => `${v.length} ${k}`).join(', ')}), target ${LUFS} LUFS / ${TP} dBTP` });
+touchStage(mm, 'sound', { status: stillNeeded.length || noMix.length ? 'in_progress' : 'done', outputs: ['audio/mix.wav', ...otherLanguages(mm).map((c) => mm.audio.languages?.[c]?.mix), 'audio/sound-plan.md'].filter((p) => p).filter((p) => existsSync(join(filmDir, p))), note: `mix${L ? ' ' + L.code : ''} ${total.toFixed(2)} s, ${cues.length} cues (${Object.entries(groups).map(([k, v]) => `${v.length} ${k}`).join(', ')}), target ${LUFS} LUFS / ${TP} dBTP` });
 saveManifest(filmDir, mm);
 console.log(`mix: ${total.toFixed(3)} s, ${cues.length} cues (${Object.entries(groups).map(([k, v]) => `${v.length} ${k}`).join(', ')}), ducking ${hasD ? 'on' : 'off'}; measured ${me.input_i} LUFS / ${me.input_tp} dBTP -> target ${LUFS} / ${TP}\nwrote ${outFile}`);

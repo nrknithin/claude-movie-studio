@@ -1,6 +1,8 @@
 // End-credits text builder shared by compose.mjs (card + credits.txt) and mix.mjs (duration). Zero dependencies.
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { readAssetRows } from './assets_lib.mjs';
+import { castFor, languagesOf } from './lang.mjs';
 
 export function loadSidecars(filmDir) {
   const d = join(filmDir, 'audio', 'library');
@@ -25,7 +27,7 @@ export function creditsEnabled(m, filmDir, cut = 'full') {
   if (soundUsed(m, cut)) return true;
   if (ec?.enabled === false) return false;
   if (ec?.enabled === true) return true;
-  return !!(m.credits || loadSidecars(filmDir).length);
+  return !!(m.credits || loadSidecars(filmDir).length || readAssetRows(filmDir).length);
 }
 
 // -> { lines[], text, dur } ; dur = end_credits.dur || max(5, lines * 0.6)
@@ -41,10 +43,15 @@ export function buildCredits(m, filmDir, cut = 'full') {
   if (crew.length) for (const c of crew) L.push(c.role ? `${c.role}: ${c.name}` : c.name);
   else L.push('A Claude Movie Studio production');
   L.push('');
-  const cast = Object.entries(m.cast_voices || {});
+  // several languages (tools/lib/lang.mjs): one line per character with the voice of every language, so the roll is the
+  // same in every language version (same picture); a single-language film lists the one voice as before
+  // (a cut other than the full film exists in the primary language only, so its credit text names the primary voice only)
+  const langs = cut === 'full' ? languagesOf(m) : languagesOf(m).slice(0, 1), cast = Object.entries(castFor(m, null));
   if (cast.length) {
     L.push('CAST', '');
-    for (const [name, v] of cast) L.push(`${name.toUpperCase()} — voice: ${v.voice || 'n/a'} (Gemini TTS)`);
+    for (const [name, v] of cast) L.push(langs.length > 1
+      ? `${name.toUpperCase()} — voice: ${langs.map((c, i) => `${(i ? castFor(m, { code: c, primary: false })[name]?.voice : v.voice) || 'n/a'} (${c})`).join(', ')} (Gemini TTS)`
+      : `${name.toUpperCase()} — voice: ${v.voice || 'n/a'} (Gemini TTS)`);
     L.push('');
   }
   const section = (title, items) => {
@@ -59,6 +66,9 @@ export function buildCredits(m, filmDir, cut = 'full') {
   };
   section('SOUND', [...(m.audio?.ambience || []), ...(m.audio?.sfx || [])]);
   section('MUSIC', m.audio?.music);
+  // visual assets fetched into assets/library/ (tools/polyhaven.mjs): one line each (CC0 needs no credit; we give one anyway)
+  const assets = [...new Set(readAssetRows(filmDir).map((r) => r.credit).filter(Boolean))];
+  if (assets.length) L.push('ASSETS', '', ...assets, '');
   L.push('MADE WITH', '', 'cinecode (MIT) — Sarp Yıldız', 'escapement (MIT) — Leon Lin', 'three.js (MIT)', 'FFmpeg', '');
   while (L.length && L[L.length - 1] === '') L.pop();
   const dur = m.timeline?.end_credits?.dur ?? Math.max(5, L.length * 0.6);
