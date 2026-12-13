@@ -428,9 +428,11 @@ async function main() {
   if (!/rendered=\[S01\]/.test(relip)) fail('voices/lipsync', 'the speaking shot was not the only shot rendered again');
   const staleCut = () => manifest().shots.filter((s) => Object.values(s.cut_clips?.reels || {}).some((c) => c.status === 'stale')).map((s) => s.id).join(',');
   if (CUTS) {   // the same envelope is an input of the speaking shot's reels clip
-    if (staleCut() !== 'S01') fail('voices/lipsync', `expected only the reels clip of the speaking shot S01 to turn stale, got [${staleCut()}]`);
+    // S01 speaks; R01 (reel-only, Mara on screen for 28 s) holds her seeded blinks, which are part of its picture, so it turns stale too.
+    // S02 (Odd only) and S03 (Mara, 4-6 s, between blinks) must stay fresh.
+    if (staleCut() !== 'S01,R01') fail('voices/lipsync', `expected the reels clips of the speaking shot S01 and of R01 (blinks inside its frames) to turn stale, got [${staleCut()}]`);
     const relipReels = node('voices', 'render --draft --cut reels (lip sync)', 'tools/render.mjs', [FILM, '--draft', '--cut', 'reels', '--workers', '2']);
-    if (!/rendered=\[S01\]/.test(relipReels)) fail('voices/lipsync', 'the speaking shot was not the only reels clip rendered again');
+    if (((relipReels.match(/rendered=\[([^\]]*)\]/) || [])[1] || '').split(',').map((x) => x.trim()).sort().join(',') !== 'R01,S01') fail('voices/lipsync', 'S01 and R01 were not the only reels clips rendered again');
     const [a, b] = [join(DIR, 'direction', 'lipsync.json'), join(DIR, 'render', 'cuts', 'reels', 'direction', 'lipsync.json')].map((f) => (existsSync(f) ? sha(f) : null));
     if (!a || a !== b) fail('voices/lipsync', 'the reels view does not hold the film\'s direction/lipsync.json');
     okLine('voices', 'reels: lip sync re-rendered S01', 'view holds lipsync.json');
@@ -555,7 +557,7 @@ async function main() {
 
   // 8 final
   const finalLog = node('final', 'render --final', 'tools/render.mjs', [FILM, '--final', '--workers', '2']);
-  const allShots = JSON.parse(readFileSync(join(DIR, 'direction', 'shots.json'), 'utf8')).shots;
+  const allShots = JSON.parse(readFileSync(join(DIR, 'direction', 'shots.json'), 'utf8')).shots.filter((x) => !x.cuts || x.cuts.includes('full'));   // the full-cut render does not draw reel-only shots
   for (const sh of allShots) {
     const want = scultaSets.includes(sh.set) ? 'shots.json' : 'glb';
     if (!finalLog.includes(`[${sh.id}] camera: ${want}`)) fail('final/camera-source', `${sh.id} (set ${sh.set}): the render log lacks "camera: ${want}"`);

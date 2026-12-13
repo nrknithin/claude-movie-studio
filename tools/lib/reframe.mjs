@@ -129,6 +129,61 @@ export function reframeGlb(src, opts) {
   const drop = new Set();       // "anim|node": channels replaced by a baked clip
   const baked = [];
 
+  // A set without camera nodes (sculta builds, tools/sculta_build.mjs) is filmed from the shot plan: camera { position, target,
+  // lens_mm, keys[] } in shots.json. Same rule as a glb camera: position, lens and vertical field are kept, only the aim yaws about
+  // the world up axis (per key) until the subject is inside the centre third. The re-aimed block is returned as r.plan_camera and
+  // tools/render.mjs writes it into the cut view's shots.json (the film's own shots.json is not touched).
+  const planReaim = (shot, r) => {
+    const c = shot.plan, cam = shot.camera || { mode: 'reaim' };
+    const isV3 = (v) => Array.isArray(v) && v.length === 3 && v.every((x) => Number.isFinite(+x));
+    if (!isV3(c.position) || !isV3(c.target)) { r.note = `no camera node ${r.source} and no usable camera in shots.json`; return; }
+    if (r.mode === 'none') { r.note = 'camera as planned'; return; }
+    r.source = 'shots.json';
+    const track = shot.track && byName(shot.track.at) >= 0 ? shot.track : null;
+    const subj = track ? byName(track.at) : shot.subject ? byName(shot.subject) : -1;
+    const needSubject = r.mode === 'reaim' || r.mode === 'dolly_back';
+    if (shot.track) r.character = shot.track.label;
+    if (needSubject && subj < 0) r.note = shot.track ? `mark ${shot.track.at} of ${shot.track.label} is not in the glb: no re-aim` : shot.subject ? `subject node ${shot.subject} is not in the glb: no re-aim` : 'no subject: no re-aim';
+    const subjectAt = (gt) => {
+      const p = new Vector3().setFromMatrixPosition(worldOf(subj, gt));
+      for (const mv of track?.moves || []) {
+        const ti = gt * FPS >= mv.start ? byName(mv.to) : -1;
+        if (ti >= 0) p.lerp(new Vector3().setFromMatrixPosition(worldOf(ti, gt)), Math.min(1, Math.max(0, (gt * FPS - mv.start) / Math.max(1, mv.end - mv.start))));
+      }
+      return p;
+    };
+    const keys = Array.isArray(c.keys) && c.keys.length ? c.keys : null;
+    const list = keys || [{ frame: shot.start, position: c.position, target: c.target, lens_mm: c.lens_mm }];
+    let ymin = Infinity, ymax = -Infinity, before = 0, after = 0;
+    const out = list.map((k) => {
+      const pos = new Vector3(...(isV3(k.position) ? k.position : c.position)), tgt = new Vector3(...(isV3(k.target) ? k.target : c.target));
+      const lens = +k.lens_mm || +c.lens_mm || 35, half = 18 / lens, vfov = 2 * Math.atan(opts.aspect >= 1 ? half / opts.aspect : half);
+      const th = Math.tan(vfov / 2) * opts.aspect, fw0 = tgt.clone().sub(pos);
+      const rot = (a) => fw0.clone().applyAxisAngle(UP, a).normalize();
+      let yaw = 0;
+      if (r.mode === 'offset') yaw = ((+cam.yaw_deg || 0) * Math.PI) / 180;
+      else if (needSubject && subj >= 0) {
+        const sp = subjectAt((Number.isFinite(+k.frame) ? +k.frame : shot.start) / FPS), d = sp.clone().sub(pos);
+        const ndc = (a) => { const f = rot(a), right = new Vector3().crossVectors(f, UP).normalize(), z = d.dot(f); return z > 0 ? d.dot(right) / z / th : Math.sign(d.dot(right) || 1) * 1e6; };
+        const x0 = ndc(0);
+        before = Math.max(before, Math.min(99, Math.abs(x0)));
+        if (Math.abs(x0) > KEEP) {
+          const fw = rot(0), full = Math.atan2(fw.x, fw.z) - Math.atan2(d.x, d.z), centre = -Math.atan2(Math.sin(full), Math.cos(full));
+          let lo = 0, hi = centre;
+          for (let it = 0; it < 40; it++) { const mid = (lo + hi) / 2; if (Math.abs(ndc(mid)) > KEEP) lo = mid; else hi = mid; }
+          yaw = hi;
+        }
+        after = Math.max(after, Math.min(99, Math.abs(ndc(yaw))));
+      }
+      ymin = Math.min(ymin, yaw); ymax = Math.max(ymax, yaw);
+      const nt = pos.clone().add(fw0.clone().applyAxisAngle(UP, yaw));
+      return { ...k, position: pos.toArray(), target: nt.toArray().map((x) => +x.toFixed(5)) };
+    });
+    r.yaw_deg = [+((ymin * 180) / Math.PI).toFixed(2), +((ymax * 180) / Math.PI).toFixed(2)];
+    if (needSubject && subj >= 0) { r.ndc_before = +before.toFixed(3); r.ndc_after = +after.toFixed(3); }
+    r.plan_camera = keys ? { keys: out, position: out[0].position, target: out[0].target } : { position: out[0].position, target: out[0].target };
+  };
+
   for (const shot of opts.shots) {
     const cam = shot.camera || { mode: 'reaim' }, name = `CAM_${shot.id}`, n = shot.end - shot.start;
     const r = { shot: shot.id, mode: cam.mode || 'reaim', subject: shot.subject || null, source: name, yaw_deg: [0, 0], ndc_before: null, ndc_after: null, note: '' };
@@ -146,6 +201,7 @@ export function reframeGlb(src, opts) {
       chans.set(ci, (chans.get(si) || []).map((c) => ({ ...c })));
       srcShot = shot.from; r.source = `CAM_${shot.from.id} (camera_from)`;
     }
+    if (ci < 0 && shot.plan) { planReaim(shot, r); continue; }                                   // no glb camera: the shots.json camera block
     if (ci < 0 || nodes[ci].camera === undefined) { r.note = `no camera node ${name}`; continue; }
     const node = nodes[ci], camDef = json.cameras[node.camera], ex = (node.extras ||= {});
     const borrowed = srcShot !== shot;

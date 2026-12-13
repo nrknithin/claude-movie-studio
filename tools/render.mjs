@@ -102,8 +102,7 @@ function buildView(quiet = false) {
   const viewDir = join(filmDir, 'render', 'cuts', cut ? cut.id : 'full');
   mkdirSync(join(viewDir, 'direction'), { recursive: true }); mkdirSync(join(viewDir, 'export'), { recursive: true });
   const vShots = filmJson.shots.filter((s) => cutIds.has(String(s.id)));
-  const view = { ...filmJson, shots: vShots, ...(cut ? { width: cut.width, height: cut.height } : {}) };
-  writeFileSync(join(viewDir, 'direction', 'shots.json'), JSON.stringify(view, null, 2) + '\n');
+  const view = { ...filmJson, shots: vShots.map((s) => ({ ...s })), ...(cut ? { width: cut.width, height: cut.height } : {}) };
   const report = [];
   for (const setName of new Set(vShots.map((s) => s.set))) {
     const srcGlb = join(filmDir, 'export', `${setName}.glb`), dst = join(viewDir, 'export', `${setName}.glb`);
@@ -111,10 +110,13 @@ function buildView(quiet = false) {
     if (!cut) { copyFileSync(srcGlb, dst); continue; }
     try {
       const r = reframeGlb(readFileSync(srcGlb), { fps: filmJson.fps || 24, aspect: cut.width / cut.height, srcAspect: (filmJson.width || 16) / (filmJson.height || 9),
-        shots: vShots.filter((s) => s.set === setName).map((s) => { const c = cut.cameras?.[s.id] || {}; return { id: String(s.id), start: s.start, end: s.end, subject: c.subject || null, track: subjectTrack(s, c), camera: c, from: c.from || null }; }) });
+        shots: vShots.filter((s) => s.set === setName).map((s) => { const c = cut.cameras?.[s.id] || {}; return { id: String(s.id), start: s.start, end: s.end, subject: c.subject || null, track: subjectTrack(s, c), camera: c, from: c.from || null, plan: s.camera || null }; }) });
       writeFileSync(dst, r.buf); report.push(...r.report.map((x) => ({ set: setName, ...x })));
+      // a shot filmed from the shot plan (a set glb without camera nodes): the view's shots.json carries the re-aimed camera block
+      for (const x of r.report) if (x.plan_camera) { const vs = view.shots.find((s) => String(s.id) === String(x.shot)); if (vs) vs.camera = { ...vs.camera, ...x.plan_camera }; }
     } catch (e) { console.error(`cut ${cut.id}: cannot re-aim the cameras of export/${setName}.glb (${e.message}); using it as exported`); copyFileSync(srcGlb, dst); report.push({ set: setName, shot: null, note: `not re-aimed: ${e.message}` }); }
   }
+  writeFileSync(join(viewDir, 'direction', 'shots.json'), JSON.stringify(view, null, 2) + '\n');
   // the look travels with the view: the player reads look.json, sets.json, film-relative LUTs and the sets' HDRIs from the
   // folder it is given, so a cut gets the same grade, post effects and image-based light as the full film
   const lookJ = readJson(join(filmDir, 'direction', 'look.json')), setsJ = readJson(join(filmDir, 'direction', 'sets.json'));
