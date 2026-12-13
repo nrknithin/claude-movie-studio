@@ -295,6 +295,13 @@ function resultsTab(f) {
   parts.push(section('Render results', table(['shot', 'mode', 'status', 'frames', 'variant', 'rendered'], clipRows, 'nothing rendered yet')));
   const tl = m.timeline || {};
   parts.push(section('Edit timeline', table(['#', 'shot', 'in', 'out', 'transition'], (tl.items || []).map((it, i) => [i + 1, esc(it.shot), esc(it.in ?? ''), esc(it.out ?? ''), esc(it.transition ? `${it.transition.type} ${it.transition.frames ?? ''}` : 'cut')])) + `<p class="muted">compositor ${esc(tl.compositor || '')}</p>`));
+  // read-only views of the delivered-file check (manifest qc), publish prep (publish/publish.json) and the captured style (direction/style.json)
+  const qcRows = Object.entries(m.qc?.files || {}).map(([p, r]) => [esc(p), pill(r.status, r.status === 'fail' ? 'changes_requested' : r.status === 'pass' ? 'approved' : 'pending'), esc(r.report || '')]);
+  if (qcRows.length) parts.push(section(`Delivered-file check (${qcRows.length})`, table(['file', 'status', 'report'], qcRows)));
+  const pub = readJson(join(f.dir, 'publish/publish.json'));
+  if (pub) parts.push(section('Publish prep (nothing is posted)', `${pub.encodes ? table(['encode', 'detail'], Object.entries(pub.encodes).map(([k, v]) => [esc(k), esc(typeof v === 'string' ? v : JSON.stringify(v))])) : ''}${f.has('publish/CHECKLIST.md') ? doc(f, 'publish/CHECKLIST.md', 'Publish checklist') : ''}`));
+  const sty = readJson(join(f.dir, 'direction/style.json'));
+  if (sty) parts.push(section('Captured style', kv(Object.fromEntries(Object.entries(sty).filter(([, v]) => typeof v !== 'object')))));
   if (f.has('out/credits.txt')) parts.push(doc(f, 'out/credits.txt', 'End credits'));
   parts.push(section('production-manifest.json (raw)', `<pre>${esc(JSON.stringify(m, null, 2))}</pre>`));
   return parts.join('');
