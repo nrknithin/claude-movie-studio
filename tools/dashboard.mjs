@@ -274,6 +274,7 @@ function resultsTab(f) {
   for (const s of STAGES) if (m.stages[s]?.status === 'failed') issues.push(['stage', esc(s), esc(m.stages[s].note || '')]);
   for (const s of m.shots || []) if (s.status === 'failed' || s.error) issues.push(['shot', esc(s.id), esc(s.error || s.status)]);
   for (const d of m.audio?.dialogue || []) if (d.status === 'overrun') issues.push(['voice overrun', esc(`${d.shot} ${d.cue}`), esc(d.line)]);
+  for (const d of m.audio?.dialogue || []) if (d.qa === 'fail' || d.qa === 'warn') issues.push([`voice QA ${d.qa}`, esc(`${d.shot} ${d.cue}`), esc((d.qa_reasons || []).join('; '))]);
   for (const k of ['ambience', 'sfx', 'music']) for (const x of m.audio?.[k] || []) if (x.status === 'needed') issues.push([`sound ${k}`, esc(x.label || ''), 'still needed']);
   parts.push(section(`Problems (${issues.length})`, table(['kind', 'item', 'detail'], issues, 'none'), true));
   parts.push(section('Stage notes', table(['stage', 'status', 'outputs', 'note'], STAGES.map((s) => [esc(s), pill(m.stages[s]?.status), esc((m.stages[s]?.outputs || []).join(', ')), esc(m.stages[s]?.note || '')])), true));

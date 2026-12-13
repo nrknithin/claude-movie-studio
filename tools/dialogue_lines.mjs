@@ -3,6 +3,8 @@
 // Usage: node tools/dialogue_lines.mjs films/<t> [--json]
 // WAV status: missing | stale | ok. "ok" = manifest audio.dialogue[] entry has same hash and file exists.
 // hash = H(line, voice, direction of the manifest entry or ""), so a direction edit makes the line stale.
+// Also shows the voice QA result (qa=pass|warn|fail, tools/voice_qa.mjs) and flags a direction of more than 8 words
+// (STYLE-TOO-LONG; `style_words` in --json): Gemini reads long styles aloud, so shorten it before generating.
 import fs from "node:fs";
 import path from "node:path";
 import crypto from "node:crypto";
@@ -47,13 +49,14 @@ for (const s of shots.shots || []) {
     const window = d.start != null && d.end != null ? d.end - d.start : s.end - s.start;
     rows.push({ shot: s.id, n: i + 1, cue: d.cue, line: d.line, start: d.start ?? s.start, end: d.end ?? s.end,
       window_s: +(window / fps).toFixed(2), voice: voice || null, direction, file, hash, wav: status,
-      dur: e?.dur ?? null, overrun: e?.dur != null && e.dur > window / fps });
+      dur: e?.dur ?? null, overrun: e?.dur != null && e.dur > window / fps,
+      style_words: direction.trim() ? direction.trim().split(/\s+/).length : 0, qa: e?.qa ?? null });
   });
 }
 if (json) { console.log(JSON.stringify({ title: shots.title, fps, lines: rows }, null, 2)); process.exit(0); }
 console.log(`${shots.title}: ${rows.length} dialogue line(s) @ ${fps} fps`);
 for (const r of rows) {
-  console.log(`${r.shot}_${String(r.n).padStart(2, "0")}  ${r.cue.padEnd(10)} f${r.start}-${r.end}  ${String(r.window_s).padStart(5)}s  voice=${r.voice || "-"}  wav=${r.wav}${r.overrun ? " OVERRUN" : ""}  "${r.line}"`);
+  console.log(`${r.shot}_${String(r.n).padStart(2, "0")}  ${r.cue.padEnd(10)} f${r.start}-${r.end}  ${String(r.window_s).padStart(5)}s  voice=${r.voice || "-"}  wav=${r.wav}${r.overrun ? " OVERRUN" : ""}${r.qa ? ` qa=${r.qa}` : ""}${r.style_words > 8 ? ` STYLE-TOO-LONG(${r.style_words} words, max 8)` : ""}  "${r.line}"`);
 }
 const need = rows.filter((r) => r.wav !== "ok").length;
 console.log(`${need} need generation, ${rows.length - need} up to date`);

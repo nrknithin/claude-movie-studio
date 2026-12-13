@@ -13,6 +13,7 @@
 // into that shot (default 0), dur default = shot length; item with `scene` only: start = seconds into the scene span, dur default = scene span;
 // music with neither: start = composed seconds, dur default = rest of film. Ambience/music loop to dur; ambience 0.5 s fades, music 2 s fades.
 // Ambience and music are ducked under dialogue (sidechaincompress). Items without an existing file (status needed) are skipped with a warning.
+// Dialogue lines with `qa: "fail"` (tools/voice_qa.mjs) are left out with a warning.
 // Exit: 0 ok, 1 failure, 2 usage.
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, renameSync, rmSync, writeFileSync } from 'node:fs';
@@ -43,6 +44,7 @@ function mixTimeline(tl, total, outRel, isPart = false, cutId = 'full') {
 const cues = [], warn = [];
 const ok = (e, kind) => { if (!inAudioCut(e, cutId)) return false; if (!e.file) { warn.push(`${kind} "${e.label || '?'}": no file (${e.status || 'needed'})`); return false; } if (!existsSync(join(filmDir, e.file))) { warn.push(`${kind} ${e.file}: missing`); return false; } return true; };
 for (const d of m.audio?.dialogue || []) {
+  if (d.qa === 'fail') { warn.push(`dialogue ${d.file || `${d.shot} ${d.cue}`}: voice QA fail (${(d.qa_reasons || []).join('; ') || 'see audio/qa'})`); continue; }
   if (!ok(d, 'dialogue')) continue;
   const sh = m.shots.find((s) => s.id === d.shot); if (!sh) { warn.push(`dialogue ${d.file}: unknown shot ${d.shot}`); continue; }
   if (!isPart && sh.cuts && !sh.cuts.includes('full')) continue;      // a reel-only shot's lines are not in the full cut

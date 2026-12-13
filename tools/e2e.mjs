@@ -14,12 +14,14 @@
 // stage; everything else is the real tools: plot_lint, fountain_assemble/check/breakdown, scene_plan, preproduction_check,
 // validate_shots.py + validate_shots_ext + dialogue_coverage + scene_continuity, make_fixture_glb (stands in for
 // blender-build), render.mjs (draft, interrupted once and resumed, then final), tts_mock (stands in for Gemini TTS) +
-// voice_post, sound_plan + freesound fetch (FREESOUND_MOCK) + mix, compose --draft and --final --allow-mock.
+// voice_post, voice_qa (mock lines: structural checks; --selftest: the checks on fixed cases; a qa-fail line is left out of
+// the mix and refused by compose --final), sound_plan + freesound fetch (FREESOUND_MOCK) + mix, compose --draft and --final --allow-mock.
 // Gates are recorded `approved` with note `e2e`, the way --auto records them; the plot gate only after plot_lint --gate passes.
 // Passes when: every step exits as expected, the resumed render skipped the shot finished before the interrupt, manifest
 // validate exits 0, all eight stages are done, and out/<id>-final.mp4 exists with the draft's duration (±0.25 s).
 // On success films/_e2e-run/ is deleted (kept with --keep); on failure it is kept and its path printed.
-// Env: CAPTURE_FLAGS defaults to --enable-unsafe-swiftshader on Linux (software WebGL). No network, no paid call.
+// Env: CAPTURE_FLAGS defaults to --enable-unsafe-swiftshader on Linux (software WebGL). No network, no paid call; the one
+// exception is the first run on a machine, when voice_qa installs its Python venv (tools/py/.venv) from PyPI.
 // Exit: 0 pass, 1 fail, 2 usage.
 import { spawn, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -170,6 +172,16 @@ async function main() {
   set('voices', [['stages.voices.status', 'in_progress']]);
   node('voices', 'dialogue_lines', 'tools/dialogue_lines.mjs', [FILM]);
   node('voices', 'tts_mock (+ voice_post)', 'tools/tts_mock.mjs', [FILM]);
+  // voice QA: mock lines get the structural checks only (no speech recognition, no model, no network) and must pass
+  node('voices', 'voice_qa', 'tools/voice_qa.mjs', [FILM]);
+  const dl = manifest().audio.dialogue;
+  const notPass = dl.filter((d) => d.qa !== 'pass').map((d) => `${d.shot} ${d.cue}=${d.qa} (${(d.qa_reasons || []).join('; ')})`);
+  if (!dl.length || notPass.length) fail('voices/voice_qa', `mock lines should all pass: ${notPass.join(', ') || 'no dialogue lines'}`);
+  const reports = readdirSync(join(DIR, 'audio', 'qa')).filter((f) => f.endsWith('.json'));
+  if (reports.length !== dl.length) fail('voices/voice_qa', `${reports.length} audio/qa reports for ${dl.length} lines`);
+  if (!/0 line\(s\) checked/.test(node('voices', 'voice_qa (rerun keeps all)', 'tools/voice_qa.mjs', [FILM]))) fail('voices/voice_qa', 'an unchanged line was checked again');
+  // the checks themselves on fixed cases with the mock recogniser: direction read aloud, wrong pitch, wrong words, Malayalam
+  node('voices', 'voice_qa --selftest', 'tools/voice_qa.mjs', ['--selftest']);
 
   // 6 sound
   set('sound', [['stages.sound.status', 'in_progress']]);
@@ -184,6 +196,16 @@ async function main() {
     set('sound', [['audio.music', JSON.stringify([{ file: null, label: 'reel theme', status: 'needed', cuts: ['reels'], source_url: null, licence: null }])]]);
     node('sound', 'fetch mock -> music:reel theme', 'tools/freesound.mjs', ['fetch', '103', '--film', FILM, '--as', 'e2e-music-reels', '--kind', 'music', '--assign', 'music:reel theme']);
   }
+  // a line that failed voice QA is left out of the mix and refused by compose --final; then it is re-checked and mixed
+  // (voice_qa itself fails the line: the mock recogniser "hears" other words than the line)
+  const bad = manifest().audio.dialogue[0], badId = `${bad.shot}_01`, heard = join(DIR, 'e2e-heard.json');
+  writeFileSync(heard, JSON.stringify({ [badId]: 'Thank you for watching, see you next time.' }));
+  if (!node('sound', `voice_qa --lines ${badId} (wrong words)`, 'tools/voice_qa.mjs', [FILM, '--lines', badId, '--recogniser', 'mock', '--transcripts', heard], { expect: 1 }).includes('words: character error rate')) fail('sound/qa-fail', 'voice_qa did not fail the line for wrong words');
+  if (manifest().audio.dialogue[0].qa !== 'fail') fail('sound/qa-fail', 'voice_qa did not write qa fail to the manifest');
+  if (!node('sound', 'mix leaves out the qa-fail line', 'tools/mix.mjs', [FILM]).includes(`skipped dialogue ${bad.file}: voice QA fail`)) fail('sound/qa-fail', 'mix did not report the failed line as left out');
+  if (!node('sound', 'compose --final refused (qa fail)', 'tools/compose.mjs', [FILM, '--final', '--allow-mock', '--ignore-gate'], { expect: 1 }).includes(`${bad.shot} ${bad.cue}`)) fail('sound/qa-fail', 'compose did not name the failed line');
+  node('sound', `voice_qa --lines ${badId} (re-check)`, 'tools/voice_qa.mjs', [FILM, '--lines', badId]);
+  if (manifest().audio.dialogue[0].qa !== 'pass') fail('sound/qa-fail', 're-check did not restore qa pass');
   node('sound', 'mix', 'tools/mix.mjs', [FILM]);
   if (CUTS) {
     // beat markers: librosa when it is installed; otherwise a stand-in beats.json (a beat every 0.45 s) so beat sync still runs

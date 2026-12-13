@@ -91,3 +91,7 @@ Left as it is, for the maintainer to know:
 - The reels-added-later path is checked by hand (row above), not by `npm run e2e`.
 - `render.mjs` syncs and saves the manifest before it reports a missing cut plan (it did the same before any other early exit on `main`).
 - The commit author field is the cloud session's git identity; a squash merge replaces it.
+
+## Merge of main (voice QA, PR #10), 2026-12-13
+
+`origin/main` at 9386b99 merged into this branch. Conflicts in `MEMORY.md`, `README.md` and `tools/e2e.mjs`: both sides kept. In the e2e sound stage the voice QA round trip (a line fails, the mix leaves it out, `compose --final` refuses, re-check passes) runs after the reels-only music is fetched and before the mix, the beat markers and the part mixes (the first mix sets the sound stage `done`, after which the manifest rightly refuses a new `needed` sound, so the music has to be in place before it). How the two changes meet: `mix.mjs --cut reels` leaves a `qa: "fail"` line out of every part mix (the part's mix hash changes with it), `compose --final --cut reels` is refused like the full film, and the burned-in captions now skip a `qa: "fail"` line (one added line in `compose.mjs`), so a draft reel shows no caption for a line that is not heard. After the merge: `node tools/workflow_check.mjs` exit 0, `npm run spec:validate` 19 passed, `npm run e2e` exit 0 (both runs, with the voice_qa steps and the reel outputs).
