@@ -2,7 +2,7 @@
 
 Run 2026-12-13 in a Linux cloud container (ffmpeg 6.1.1, Node 22, no GPU, `CAPTURE_FLAGS=--enable-unsafe-swiftshader` by e2e default).
 
-**Status: not archived.** 8 of 10 tasks done; 3.3 (full `npm run e2e` with the reels cut) is left to the integrator, 3.4 is the maintainer's.
+**Status: not archived.** 7 of 9 tasks done; 3.3 (full `npm run e2e` with the reels cut) is left to the integrator, 3.4 is the maintainer's.
 
 | task | command | expected | actual | result |
 |---|---|---|---|---|
