@@ -6,13 +6,18 @@
   "width": 1920,
   "height": 1080,
   "created": "2026-12-13T01:35:13.060Z",
-  "updated": "2026-12-13T01:55:54.178Z",
+  "updated": "2026-12-13T01:58:05.250Z",
   "stages": {
     "plot": {
-      "status": "in_progress",
-      "updated": "2026-12-13T01:50:59.255Z",
-      "outputs": [],
-      "note": "plot check round 1: 0 blockers, 7 warnings (26 notes); waiting at the plot review gate"
+      "status": "done",
+      "updated": "2026-12-13T01:58:05.248Z",
+      "outputs": [
+        "story.md",
+        "plot/beat-table.md",
+        "plot/plot-check.md",
+        "plot/reel-split.md"
+      ],
+      "note": "plot check round 1: 0 blockers, 7 warnings (26 notes); gate approved 2026-12-13; warnings on S4 speaker and Sreelakshmi's death resolved by the maintainer"
     },
     "screenplay": {
       "status": "todo",
@@ -59,9 +64,9 @@
   },
   "reviews": {
     "plot": {
-      "status": "pending",
-      "date": null,
-      "note": ""
+      "status": "approved",
+      "date": "2026-12-13",
+      "note": "approved by the maintainer 2026-12-13 with decisions in notes.gate_decisions; five warnings stay open for the screenplay stage"
     },
     "screenplay": {
       "status": "pending",
@@ -122,6 +127,7 @@
     "story": "supplied and fixed (plot/plot-input.md): findings are recorded with proposed fixes, not applied",
     "sets": "7 locations built as 3 Blender sets: estate-house-front, estate-house-interior, dining-room",
     "cuts": "reels cut not recorded in cuts[] yet: the cuts feature is not on main",
-    "picture": "manifest is 1920x1080 (the init default); the release is 9:16. Open question for the maintainer: render a 9:16 master directly, or cut 9:16 reels from a 16:9 master (see notes.cuts)"
+    "picture": "decided 2026-12-13 at the plot gate: reels only, 9:16; no 16:9 film. Compose every shot for vertical; set the picture size at preproduction (director card Format row)",
+    "gate_decisions": "plot gate 2026-12-13: split S1-S3 / S4-S7 / S8-S12 / S13-S15 approved; S4 line 'You just plugged it in. Why are you taking it now?' is spoken by FATHIMA; Sreelakshmi goes still in S11 while Anagha watches (her death is placed there); reels only, 9:16"
   }
 }

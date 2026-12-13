@@ -146,3 +146,14 @@ From `plot/loop-check.md`. Main loop: stakes present (urgency weak), big questio
 - Whether the Malayalam lines fit the per-scene time estimates: the estimates use the English reference lines at 2.5 words a second. To be re-timed at the voices stage.
 - Whether three Blender sets can carry the light changes inside S2 and S14: a shots-stage question.
 - `story.js continuity` beyond registry consistency: there is no screenplay yet.
+
+## Gate decisions (maintainer, 2026-12-13)
+
+Plot gate approved. Decisions that settle open findings:
+
+- Reel split: S1-S3 / S4-S7 / S8-S12 / S13-S15 (about 59 / 60 / 50 / 60 s).
+- S4: "You just plugged it in. Why are you taking it now?" is spoken by Fathima.
+- Sreelakshmi's death is placed in S11: she crawls away from Anagha, then goes still while Anagha watches.
+- Picture: reels only, 9:16; no 16:9 film.
+
+Still open for the screenplay stage: the dining east door between S2, S6 and S15; the phone timing (S3 "an hour" against S4 and S14); what Anagha hears in the bathroom (S8, S10); old Anagha's motive beat in S7; staging the scooters in S1.
