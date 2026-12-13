@@ -65,6 +65,7 @@ export function touchStage(m, name, patch) {
 //                     rig: the set's sets.json { lights, animations } (key present only when the set lists any),
 //                     lookj: direction/look.json film level + this shot's scenes.<n> override + hash of every LUT file they name (null without look.json),
 //                     env: the set's sets.json hdri, its file hash, hdri_intensity, hdri_rotation_deg, hdri_background (null without an hdri) })
+//   `events` (named frames for frame-synced sound effects, tools/lib/sfx_sync.mjs) is left out as well: it is sound timing, not picture.
 //   The cut fields 'cuts', 'subject' and 'loop' (tools/lib/cuts.mjs) are left out too: tagging a finished film's shots for
 //   another cut never stales a full-cut clip. What a cut adds (id, aspect, size, camera rule) is in the cut clip hash (cutClipHash),
 //   which is built on inputs_hash, so a look.json, LUT or HDRI change stales the cut's clips as well.
@@ -83,7 +84,7 @@ export function touchStage(m, name, patch) {
 //   entries hash exactly as before.
 // extra: { lookj, env, chars, rig } (lookInputs, envInputs, charInputs, setRig; rig = the set's sets.json { lights, animations }, key present only when the set lists any)
 export function shotInputsHash(shot, film, glbHash, pv, extra = {}) {
-  const { status, dialogue, cuts, subject, loop, ...shotJson } = shot;
+  const { status, dialogue, cuts, subject, loop, events, ...shotJson } = shot;
   return hashOf({ shot: shotJson, glb: glbHash || 'none', look: film.look || null, look_params: film.look_params || null,
     seed: film.seed ?? null, fps: film.fps, w: film.width, h: film.height, player: pv, lookj: extra.lookj ?? null, env: extra.env ?? null,
     ...(extra.chars ? { chars: extra.chars } : {}), ...(extra.rig ? { rig: extra.rig } : {}) });
@@ -242,7 +243,8 @@ export function syncManifest(filmDir, m) {
     const inputs = renderer === 'blender' ? hashOf({ hero: hero?.sig || null, shot: [sh.start, sh.end] })
       : shotInputsHash(sh, film, sets[sh.set]?.hash, pv, { lookj: lookInputs(filmDir, lookJ, sh.scene?.number), env: envInputs(filmDir, setsJson[sh.set]), chars: charInputs(filmDir, sh), rig: setRig(setsJson[sh.set]) });
     const rec = { id: sh.id, scene: sh.scene?.number ?? null, slugline: sh.scene?.slugline ?? '', set: sh.set ?? null,
-      start: sh.start, end: sh.end, renderer, renderer_scene: sceneR, status: 'planned', inputs_hash: inputs, dialogue_hash: dialogueHash(sh), clips: {}, error: old.error ?? null };
+      start: sh.start, end: sh.end, renderer, renderer_scene: sceneR, status: 'planned', inputs_hash: inputs, dialogue_hash: dialogueHash(sh), clips: {}, error: old.error ?? null,
+      ...(sh.events ? { events: sh.events } : {}) };
     let anyOk = false, anyStale = false;
     for (const mode of MODES) {
       const o = old.clips?.[mode], f = clipPath(filmDir, mode, sh.id);

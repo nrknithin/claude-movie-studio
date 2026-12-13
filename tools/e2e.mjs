@@ -53,9 +53,11 @@
 // Exit: 0 pass, 1 fail, 2 usage.
 import { spawn, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { copyFileSync, cpSync, existsSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { copyFileSync, cpSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { ROOT } from './lib/manifest_lib.mjs';
+import { buildTimeline } from './lib/timeline.mjs';
+import { clickSamples, measure, swellSamples, wavOf } from './lib/sfx_sync.mjs';
 import { languageVersions } from './lib/e2e_langs.mjs';
 
 const argv = process.argv.slice(2);
@@ -417,6 +419,60 @@ async function main() {
     if (cm.length !== 2 || cm.some((x) => !(Math.abs(x.lufs + 14) <= 1) || !existsSync(join(DIR, x.file)))) fail('sound/reels', `part mixes: ${JSON.stringify(cm)}`);
     okLine('sound', 'reels: one mix per part', cm.map((x) => `part ${x.part} ${x.lufs} LUFS`).join(', '));
   }
+
+  // ---- add-sfx-frame-sync block: frame-exact sound effects (generated click + swell, own mini film inside the run dir) ----
+  node('sound', 'sfx_sync selftest', 'tools/sfx_sync.mjs', ['selftest'], { quiet: true });
+  {
+    const SUB = join(FILM, '_sfxsync'), SD = join(DIR, '_sfxsync'), subM = () => JSON.parse(readFileSync(join(SD, 'production-manifest.json'), 'utf8'));
+    mkdirSync(join(SD, 'direction'), { recursive: true }); mkdirSync(join(SD, 'audio', 'library'), { recursive: true });
+    const sj = JSON.parse(readFileSync(join(DIR, 'direction', 'shots.json'), 'utf8')), fps = sj.fps;
+    const s1 = sj.shots.find((x) => x.id === 'S01'), s2 = sj.shots.find((x) => x.id === 'S02');
+    const EV1 = s1.start + 13, EV2 = s2.start + 23;           // two named frames inside the shots
+    writeFileSync(join(SD, 'direction', 'shots.json'), JSON.stringify(sj, null, 2));            // first without events: the baseline hash
+    s1.events = { door_slam: EV1 }; s2.events = { light_peak: EV2 };
+    writeFileSync(join(SD, 'audio', 'library', 'click.wav'), wavOf(clickSamples(0.3, 0.4)));      // attack at 0.300 s
+    writeFileSync(join(SD, 'audio', 'library', 'swell.wav'), wavOf(swellSamples(0.7, 1.2)));      // peak at about 0.700 s
+    const mm = JSON.parse(readFileSync(join(DIR, 'production-manifest.json'), 'utf8'));
+    const item = (label, file, extra) => ({ file, label, shot: 'S01', start: 0, volume: 0.8, status: 'done', source: 'other', source_url: 'https://example.invalid/', licence: 'CC0', licence_url: 'https://creativecommons.org/publicdomain/zero/1.0/', credit: 'generated test tone (CC0)', ...extra });
+    mm.audio = { status: 'in_progress', dialogue: [], ambience: [], music: [], sfx: [item('door slam', 'audio/library/click.wav', { event: 'door_slam', align: 'attack' }), item('light swell', 'audio/library/swell.wav', { shot: 'S02', event: 'light_peak', align: 'peak' })] };
+    mm.stages.sound = { ...mm.stages.sound, status: 'in_progress', outputs: [] };
+    writeFileSync(join(SD, 'production-manifest.json'), JSON.stringify(mm, null, 2));
+    node('sound', 'sfx sync: manifest sync (no events)', 'tools/manifest.mjs', ['sync', SUB], { quiet: true });
+    const h0 = subM().shots.map((x) => x.inputs_hash).join();
+    writeFileSync(join(SD, 'direction', 'shots.json'), JSON.stringify(sj, null, 2));
+    node('sound', 'sfx sync: manifest sync keeps events', 'tools/manifest.mjs', ['sync', SUB], { quiet: true });
+    const shotsM = subM().shots; if (shotsM.find((x) => x.id === 'S01')?.events?.door_slam !== EV1) fail('sound/sfx-sync', 'manifest sync did not carry shots.json events onto the shot record');
+    if (shotsM.map((x) => x.inputs_hash).join() !== h0) fail('sound/sfx-sync', 'adding events changed a shot inputs_hash (events must not stale clips)');
+    // the mini film has no story/direction files, so validate exits 1 on those; the sfx lines must not be among its findings
+    if (/audio\.sfx/.test(node('sound', 'sfx sync: manifest validate (no sfx finding)', 'tools/manifest.mjs', ['validate', SUB], { quiet: true, expect: 1 }))) fail('sound/sfx-sync', 'manifest validate flags a valid synced sfx');
+    { const bm = subM(); bm.audio.sfx[0].event = 'nope'; writeFileSync(join(SD, 'production-manifest.json'), JSON.stringify(bm, null, 2)); }
+    if (!/has no event "nope"/.test(node('sound', 'sfx sync: unknown event refused', 'tools/manifest.mjs', ['validate', SUB], { quiet: true, expect: 1 }))) fail('sound/sfx-sync', 'manifest validate did not refuse an unknown event');
+    { const bm = subM(); bm.audio.sfx[0].event = 'door_slam'; writeFileSync(join(SD, 'production-manifest.json'), JSON.stringify(bm, null, 2)); }
+    node('sound', 'sfx sync: validate_shots_ext', 'tools/validate_shots_ext.mjs', [join(SUB, 'direction', 'shots.json')], { quiet: true });
+    const badShots = JSON.parse(readFileSync(join(SD, 'direction', 'shots.json'), 'utf8')); badShots.shots[0].events = { oops: 9999 };
+    writeFileSync(join(SD, 'direction', 'shots-bad.json'), JSON.stringify(badShots));
+    node('sound', 'sfx sync: event outside shot refused', 'tools/validate_shots_ext.mjs', [join(SUB, 'direction', 'shots-bad.json')], { quiet: true, expect: 1 });
+    const mixOut = node('sound', 'sfx sync: mix', 'tools/mix.mjs', [SUB]);
+    const after = subM(), pl = after.audio.sfx.map((x) => x.placed);
+    if (pl.some((x) => !x || !Number.isInteger(x.start_frame) || !Number.isInteger(x.comp_frame))) fail('sound/sfx-sync', `sfx not placed on whole frames: ${JSON.stringify(pl)}`);
+    if (!/-2\.5 dBTP/.test(mixOut) && !/target -14 \/ -2\.5/.test(mixOut)) fail('sound/sfx-sync', 'the mix did not use the -2.5 dBTP ceiling');
+    // measure the written mix back, independent of the placement record
+    const tlS = buildTimeline(after), compFrame = (sh, f) => { const g = tlS.seg.find((x) => x.id === sh); return g.start + f - g.shot.start - g.in; };
+    const raw = spawnSync('ffmpeg', ['-v', 'error', '-i', join(SD, 'audio', 'mix.wav'), '-ac', '1', '-ar', '48000', '-f', 'f32le', '-'], { maxBuffer: 1 << 29 });
+    const all = new Float32Array(raw.stdout.buffer.slice(raw.stdout.byteOffset, raw.stdout.byteOffset + raw.stdout.byteLength - (raw.stdout.byteLength % 4)));
+    const probeAt = (frame, lead, len, key, want) => {     // slice [event - lead, event - lead + len]; the sound's point must sit `lead` s into it
+      const a = Math.round((frame / fps - lead) * 48000), o = measure(all.subarray(a, a + Math.round(len * 48000)));
+      const err = Math.abs(o[key] - lead); return { err, ms: +(err * 1000).toFixed(1), want };
+    };
+    const c1 = probeAt(compFrame('S01', EV1), 0.4, 0.9, 'attack', 'door slam'), c2 = probeAt(compFrame('S02', EV2), 0.9, 1.8, 'peak', 'light swell');
+    for (const c of [c1, c2]) if (!(c.err <= 1 / fps)) fail('sound/sfx-sync', `${c.want}: measured ${c.ms} ms off its event frame in audio/mix.wav (limit ${(1000 / fps).toFixed(1)} ms)`);
+    const pk = /Peak:\s+(-?[\d.]+) dBFS/.exec(spawnSync('ffmpeg', ['-hide_banner', '-nostdin', '-i', join(SD, 'audio', 'mix.wav'), '-af', 'ebur128=peak=true', '-f', 'null', '-'], { encoding: 'utf8' }).stderr.split('Summary')[1] || '');
+    if (!pk || Number(pk[1]) > -2.5 + 0.3) fail('sound/sfx-sync', `true peak of the synced mix is ${pk?.[1]} dBTP, ceiling -2.5`);
+    okLine('sound', 'sfx sync: frame-exact', `door slam attack ${c1.ms} ms, light swell peak ${c2.ms} ms off the event frame (limit ${(1000 / fps).toFixed(1)} ms); frames ${pl.map((x) => x.start_frame).join(',')}; peak ${pk[1]} dBTP`);
+    node('sound', 'sfx_sync report', 'tools/sfx_sync.mjs', ['report', SUB], { quiet: true });
+    rmSync(SD, { recursive: true, force: true });
+  }
+  // ---- add-sfx-frame-sync steps ----
 
   // 7 edit
   node('edit', 'compose --draft', 'tools/compose.mjs', [FILM, '--draft']);

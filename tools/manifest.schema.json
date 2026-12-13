@@ -560,6 +560,26 @@
                   "skipped"
                 ],
                 "description": "needed = cue planned, no file yet"
+              },
+              "event": {
+                "type": "string",
+                "description": "frame-synced effect: \"start\" (the shot's first frame) or a name in the shot's events (shots.json); needs `shot`. Replaces `start` seconds"
+              },
+              "align": {
+                "enum": [
+                  "attack",
+                  "peak",
+                  "start"
+                ],
+                "description": "which point of the file lands on the event frame: attack (struck sounds, default), peak (swells), start"
+              },
+              "offset_frames": {
+                "type": "integer",
+                "description": "whole frames added to the event frame (negative = earlier)"
+              },
+              "placed": {
+                "type": "object",
+                "description": "written by mix.mjs: where the synced effect went (event_frame, comp_frame, align, start_frame, anchor_s, trim_s)"
               }
             }
           }

@@ -119,6 +119,14 @@ function crossCheck(m) {
   // licence fields on done audio items
   for (const k of ['ambience', 'sfx', 'music']) for (const a of au[k] || []) if (a.status === 'done')
     for (const f of ['source', 'source_url', 'licence', 'licence_url', 'credit']) if (typeof a[f] !== 'string' || !a[f].trim()) errs.push(`audio.${k} "${a.label ?? a.file}": done item lacks ${f}`);
+  // frame-synced effects (tools/lib/sfx_sync.mjs): `event` needs its shot and a frame that exists
+  for (const a of au.sfx || []) if (a.event != null) {
+    const w = `audio.sfx "${a.label ?? a.file}"`, sh = (m.shots || []).find((s) => s.id === a.shot);
+    if (!a.shot) errs.push(`${w}: event "${a.event}" needs a shot`);
+    else if (!sh) { if ((m.shots || []).length) errs.push(`${w}: shot ${a.shot} is not in the manifest`); }
+    else if (a.event !== 'start' && !Number.isInteger(sh.events?.[a.event])) errs.push(`${w}: shot ${a.shot} has no event "${a.event}" (shots.json events: ${Object.keys(sh.events || {}).join(', ') || 'none'})`);
+    if (a.align != null && !['attack', 'peak', 'start'].includes(a.align)) errs.push(`${w}: align must be attack|peak|start`);
+  }
   return errs;
 }
 export function validate(m) { return [...validateSchema(m, loadSchema()), ...crossCheck(m)]; }
