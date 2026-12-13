@@ -1,6 +1,7 @@
 // e2e part for language versions (tools/lib/lang.mjs), called by tools/e2e.mjs after the single-language film is finished:
 // Malayalam is added to the finished English film, the way `/film --resume <title> --langs en,ml` does it.
-// Files a skill would write come from tools/fixtures/e2e/langs/ (the translated screenplay); voices are tts_mock tones.
+// Files a skill would write come from tools/fixtures/e2e/langs/ (the translated screenplay; in a run with the reels cut
+// tools/fixtures/e2e/cuts/langs/ is laid over it: the same file plus the reel-only lines); voices are tts_mock tones.
 // Checks: a language screenplay with a missing, an extra or an out-of-order line id fails fountain_check --lang naming the id;
 // only the Malayalam lines are generated and the English WAVs are untouched; a second run generates nothing; voice QA per
 // language (reports in audio/qa/ml/, a failed Malayalam line is left out of the Malayalam mix and refused by its final); one mix per
@@ -33,7 +34,7 @@ function overlap(a, b, w, h) {
 const streamMd5 = (file, sel) => { const r = spawnSync('ffmpeg', ['-v', 'error', '-i', file, '-map', sel, '-f', 'md5', '-'], { encoding: 'utf8' }); return r.status === 0 ? r.stdout.trim() : null; };
 const fileSig = (f) => `${createHash('sha256').update(readFileSync(f)).digest('hex')}:${Math.round(statSync(f).mtimeMs)}`;
 
-export function languageVersions({ ROOT, DIR, FILM, ID, FIX, node, set, fail, log, manifest, duration }) {
+export function languageVersions({ ROOT, DIR, FILM, ID, FIX, node, set, fail, log, manifest, duration, CUTS = false }) {
   const S = 'languages';
   const ok = (name, detail = '') => { log.push({ stage: S, step: name, ok: true }); console.log(`ok   ${S.padEnd(13)} ${name.padEnd(34)} ${detail}`); };
   const check = (args, opts) => node(S, `fountain_check ${args.slice(1).join(' ')}`, 'tools/fountain_check.mjs', args, opts);
@@ -44,10 +45,12 @@ export function languageVersions({ ROOT, DIR, FILM, ID, FIX, node, set, fail, lo
   set(S, [['languages', JSON.stringify(LANGS)]]);
 
   // language screenplay: bad versions fail naming the line id, the fixture passes
-  const fixture = readFileSync(join(FIX, 'langs', 'screenplay', '_e2e-run.ml.fountain'), 'utf8').replace(/\r\n/g, '\n');   // a Windows checkout may have CRLF
+  // with the reels cut the shot plan has reel-only lines (R01_*): their translation is in the cuts overlay, like every other cuts fixture file
+  const layers = [join(FIX, 'langs'), ...(CUTS && existsSync(join(FIX, 'cuts', 'langs')) ? [join(FIX, 'cuts', 'langs')] : [])];
+  const fixture = readFileSync(join(layers[layers.length - 1], 'screenplay', '_e2e-run.ml.fountain'), 'utf8').replace(/\r\n/g, '\n');   // a Windows checkout may have CRLF
   const target = join(DIR, 'screenplay', `${ID}.ml.fountain`);
-  const blocks = fixture.split(/\n(?=[A-Z]+ \[\[line:)/);                       // [head, MARA block, ODD block + rest]
-  const odd = blocks[2].split('\n\n')[0], rest = blocks[2].slice(odd.length);
+  const blocks = fixture.split(/\n(?=[A-Z]+ \[\[line:)/);                       // [head, MARA block, ODD block + rest, (reel-only blocks)]
+  const odd = blocks[2].split('\n\n')[0], rest = blocks[2].slice(odd.length) + blocks.slice(3).map((b) => '\n' + b).join('');
   const bad = [
     ['missing S02_01', blocks[0] + '\n' + blocks[1] + rest.replace(/^\n\n/, '\n'), ['missing-line', 'S02_01']],
     ['extra S09_01', fixture + '\nMARA [[line: S09_01]]\nഅധികം.\n', ['extra-line', 'S09_01']],
@@ -59,7 +62,7 @@ export function languageVersions({ ROOT, DIR, FILM, ID, FIX, node, set, fail, lo
     const out = node(S, `fountain_check --lang ml (${name})`, 'tools/fountain_check.mjs', [FILM, '--lang', 'ml'], { expect: 1 });
     for (const n of needles) if (!out.includes(n)) fail(`${S}/fountain_check`, `${name}: output does not name ${n}:\n${out}`);
   }
-  cpSync(join(FIX, 'langs'), DIR, { recursive: true });
+  for (const d of layers) cpSync(d, DIR, { recursive: true });
   check([FILM, '--lang', 'ml']);
 
   // voices: only the new language is generated

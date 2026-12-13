@@ -94,11 +94,13 @@ function lookQuat(p, t) {
 }
 
 const nodes = [{ name: 'Ground', mesh: 0 }, { name: 'Key', extensions: { KHR_lights_punctual: { light: 0 } }, translation: [4, 8, 4], rotation: lookQuat([4, 8, 4], [0, 0, 0]) }], cameras = [];
-shots.forEach((s, i) => {
+// a shot with camera_from borrows another shot's camera at render time (tools/lib/reframe.mjs): it gets no camera node here
+const camShots = shots.filter((s) => s.camera_from === undefined);
+camShots.forEach((s, i) => {
   const name = `CAM_${s.id}`;
   if (omit.has(name)) return;
   const lens = +s.camera?.lens_mm || 35, [l0, l1] = lensPair || [lens, lens];
-  const a = (i - (shots.length - 1) / 2) * 0.5, p = [Math.sin(a) * 6, 1.6, Math.cos(a) * 6];
+  const a = (i - (camShots.length - 1) / 2) * 0.5, p = [Math.sin(a) * 6, 1.6, Math.cos(a) * 6];
   cameras.push({ type: 'perspective', perspective: { aspectRatio: aspect, yfov: 2 * Math.atan(18 / l0 / aspect), znear: 0.05, zfar: 300 } });
   nodes.push({ name, camera: cameras.length - 1, translation: p, rotation: lookQuat(p, [0, 1, 0]),
     extras: { frame_start: s.start, frame_last: s.end - 1, lens_mm_start: l0, lens_mm_end: l1 } });

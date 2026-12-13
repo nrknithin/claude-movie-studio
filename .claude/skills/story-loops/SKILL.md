@@ -52,9 +52,21 @@ A story longer than one reel becomes a series of parts. **Every part is a comple
    - *Head fake*: each part leads the viewer to expect an A and shows a B. Small fakes are fine (a noise that turns out to be a cat, a door that's locked when it was open); only the last part carries the main twist. Every B must be set up in this part or an earlier one.
    - *Rehook* in the last 2 s; for the last part it reframes part 1.
 4. **Even out the parts.** Each part needs a peak at least as strong as the one before. If a part has no peak, merge it with a neighbour or reorder beats into it (a flash-forward cold open).
-5. **Write `films/<t>/plot/reel-split.md`**: one block per part (`Part N · S0x-S0y · ~45 s`), the four steps for that part, the cut point, and which shots it will use. Then run the main-loop check on each part.
+5. **Write `films/<t>/plot/reel-split.md`**, one block per part in exactly this form (the tools read it):
+   ```
+   ## Part 1 · beats 1-4 · ~45 s
 
-The render and compose tools make one film per folder, so until they support parts, render all shots once and cut the parts from the shot list in `reel-split.md` (each part's shots are a contiguous range).
+   - Stakes: <who, what is at risk, the clock>
+   - Big question: <one sentence ending in "?">
+   - Head fake: A: <what the viewer assumes>. B: <what is true>.
+   - Rehook: <the question that opens the next part; the last part reframes part 1>
+   - Cut point: <the moment the part ends on>
+   - Shots: S01, S02, R01[24:672]
+   ```
+   Parts are numbered from 1 without gaps. The `Shots:` line is added at the shots stage by cine-direction (shot ids, `S01-S03` for a range, `[in:out]` in frames inside a shot). Then run the main-loop check on each part.
+6. **Check.** `node tools/plot_lint.mjs films/<t> --gate` exits 1 naming any part that lacks one of the four steps or whose estimate is outside 30-60 s (and when the reels cut is on but the file is missing). Part N's rehook must be part N+1's big question: read them side by side.
+
+With `/film --cuts full,reels` the later stages read this plan: reel-only beats are marked `[[reel: part N]]` in the screenplay, `tools/cut_plan.mjs` turns the `Shots:` lines into `direction/cuts.json`, and render, mix and compose take `--cut reels` (9:16 re-render with the cameras re-aimed at the subject, one mix and one captioned MP4 per part in `out/reels/`).
 
 ## Timing rules for short formats (micro, short, reels)
 

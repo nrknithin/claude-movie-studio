@@ -9,6 +9,7 @@ Used by `tools/e2e.mjs` (`npm run e2e`). Each folder holds the files that a skil
 | `preproduction/` | cine-direction (director card, sets.json without shots) |
 | `shots/` | cine-direction (shots.json, sets.json with shots) |
 | `langs/` | the translated language screenplay (`screenplay/_e2e-run.ml.fountain`), written in the voices stage when a film has `--langs` |
+| `cuts/<stage>/` | the same skills when `/film --cuts full,reels` is on: laid over the stage's files (reel split, reel-only screenplay lines, shots.json with cut tags and the reel-only shot `R01`, sets.json with the same yard `hdri` as `shots/`; `cuts/langs/` is the Malayalam screenplay with the reel-only lines `R01_01`..`R01_04` added). Not used by `node tools/e2e.mjs --no-cuts`. |
 
 `reference/caption-ml.png` is not copied: it is the expected caption pixels (white text, bottom quarter of the frame at 0.9 s) of the Malayalam final, compared by `tools/lib/e2e_langs.mjs`. Rewrite it with `E2E_UPDATE_REFERENCE=1 npm run e2e` after a deliberate caption change, and look at it before committing.
 

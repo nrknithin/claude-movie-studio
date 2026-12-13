@@ -40,13 +40,16 @@
         "manifest:story",
         "manifest:reviews.plot",
         {
+          "path": "manifest:cuts",
+          "when": "cuts:reels"
+        },
+        {
           "path": "manifest:languages",
           "when": "langs"
         }
       ],
       "deliverable": [
         "plot/loop-check.md",
-        "plot/reel-split.md",
         "production-manifest.json",
         "manifest:story"
       ]
@@ -71,7 +74,11 @@
         "plot/beat-table.md",
         "screenplay/scene-list.md",
         "screenplay/seq-*.fountain",
-        "manifest:reviews.plot"
+        "manifest:reviews.plot",
+        {
+          "path": "plot/reel-split.md",
+          "when": "cuts:reels"
+        }
       ],
       "writes": [
         "screenplay/scene-list.md",
@@ -126,6 +133,7 @@
       ],
       "tools": [
         "vendor/cinecode/validate_shots.py",
+        "tools/cut_plan.mjs",
         "tools/validate_shots_ext.mjs",
         "tools/dialogue_coverage.mjs",
         "tools/scene_continuity.mjs",
@@ -142,7 +150,19 @@
         "manifest:scenes",
         "manifest:sets",
         "export/*.glb",
-        "manifest:reviews.director"
+        "manifest:reviews.director",
+        {
+          "path": "plot/reel-split.md",
+          "when": "cuts:reels"
+        },
+        {
+          "path": "manifest:cuts",
+          "when": "cuts:reels"
+        },
+        {
+          "path": "direction/cuts.json",
+          "when": "cuts:reels"
+        }
       ],
       "writes": [
         "direction/shots.json",
@@ -152,7 +172,15 @@
         "manifest:reviews.director",
         "render/clips/draft/*.mp4",
         "manifest:audio.dialogue",
-        "manifest:timeline"
+        "manifest:timeline",
+        {
+          "path": "direction/cuts.json",
+          "when": "cuts:reels"
+        },
+        {
+          "path": "render/clips/draft/reels/*.mp4",
+          "when": "cuts:reels"
+        }
       ]
     },
     {
@@ -220,7 +248,8 @@
       "tools": [
         "tools/sound_plan.mjs",
         "tools/freesound.mjs",
-        "tools/mix.mjs"
+        "tools/mix.mjs",
+        "tools/beats.mjs"
       ],
       "reads": [
         "manifest:scenes",
@@ -232,6 +261,10 @@
         "manifest:audio.sfx",
         "manifest:audio.music",
         "manifest:timeline",
+        {
+          "path": "direction/cuts.json",
+          "when": "cuts:reels"
+        },
         {
           "path": "manifest:languages",
           "when": "langs"
@@ -254,6 +287,18 @@
         "audio/library/LICENSES.csv",
         "audio/mix.wav",
         "manifest:audio.mix",
+        {
+          "path": "audio/mix-reels-part-*.wav",
+          "when": "cuts:reels"
+        },
+        {
+          "path": "manifest:audio.cut_mixes",
+          "when": "cuts:reels"
+        },
+        {
+          "path": "audio/beats.json",
+          "when": "cuts:reels"
+        },
         {
           "path": "audio/mix.<lang>.wav",
           "when": "langs"
@@ -287,6 +332,26 @@
         "out/<id>-draft.mp4",
         "manifest:audio.mix",
         {
+          "path": "direction/cuts.json",
+          "when": "cuts:reels"
+        },
+        {
+          "path": "render/clips/draft/reels/*.mp4",
+          "when": "cuts:reels"
+        },
+        {
+          "path": "audio/mix-reels-part-*.wav",
+          "when": "cuts:reels"
+        },
+        {
+          "path": "manifest:audio.cut_mixes",
+          "when": "cuts:reels"
+        },
+        {
+          "path": "audio/beats.json",
+          "when": "cuts:reels"
+        },
+        {
           "path": "manifest:languages",
           "when": "langs"
         },
@@ -314,6 +379,14 @@
         "manifest:reviews.final_cut",
         "manifest:outputs",
         {
+          "path": "out/reels/<id>-part-*-draft.mp4",
+          "when": "cuts:reels"
+        },
+        {
+          "path": "out/reels/credits.txt",
+          "when": "cuts:reels"
+        },
+        {
           "path": "out/<id>-draft.<lang>.mp4",
           "when": "langs"
         },
@@ -325,6 +398,8 @@
       "deliverable": [
         "out/credits.txt",
         "manifest:outputs",
+        "out/reels/<id>-part-*-draft.mp4",
+        "out/reels/credits.txt",
         "manifest:outputs.languages"
       ]
     },
@@ -344,6 +419,18 @@
         "audio/mix.wav",
         "manifest:timeline",
         {
+          "path": "direction/cuts.json",
+          "when": "cuts:reels"
+        },
+        {
+          "path": "render/clips/final/reels/*.mp4",
+          "when": "cuts:reels"
+        },
+        {
+          "path": "audio/mix-reels-part-*.wav",
+          "when": "cuts:reels"
+        },
+        {
           "path": "manifest:languages",
           "when": "langs"
         },
@@ -357,6 +444,14 @@
         "out/<id>-final.mp4",
         "manifest:outputs",
         {
+          "path": "render/clips/final/reels/*.mp4",
+          "when": "cuts:reels"
+        },
+        {
+          "path": "out/reels/<id>-part-*.mp4",
+          "when": "cuts:reels"
+        },
+        {
           "path": "out/<id>-final.<lang>.mp4",
           "when": "langs"
         },
@@ -368,6 +463,7 @@
       "deliverable": [
         "out/<id>-final.mp4",
         "manifest:outputs",
+        "out/reels/<id>-part-*.mp4",
         "out/<id>-final.<lang>.mp4",
         "manifest:outputs.languages"
       ]

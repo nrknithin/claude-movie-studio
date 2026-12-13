@@ -278,6 +278,32 @@
               "string",
               "null"
             ]
+          },
+          "cuts": {
+            "type": "array",
+            "items": {
+              "enum": [
+                "full",
+                "reels"
+              ]
+            },
+            "description": "cuts that use the shot (only when shots.json tags shots)"
+          },
+          "cut_clips": {
+            "type": "object",
+            "description": "clips of the shot per cut other than full: <cut>.<mode>",
+            "additionalProperties": {
+              "type": "object",
+              "properties": {
+                "draft": {
+                  "$ref": "#/$defs/clip"
+                },
+                "final": {
+                  "$ref": "#/$defs/clip"
+                }
+              },
+              "additionalProperties": false
+            }
           }
         }
       }
@@ -645,6 +671,38 @@
           "type": "integer",
           "minimum": 0
         },
+        "cut_mixes": {
+          "type": "object",
+          "description": "one mix per part of a cut (mix.mjs --cut <id>)",
+          "additionalProperties": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "part",
+                "file",
+                "hash"
+              ],
+              "properties": {
+                "part": {
+                  "type": "integer"
+                },
+                "file": {
+                  "type": "string"
+                },
+                "hash": {
+                  "type": "string"
+                },
+                "lufs": {
+                  "type": "number"
+                },
+                "dur": {
+                  "type": "number"
+                }
+              }
+            }
+          }
+        },
         "languages": {
           "type": "object",
           "description": "per language other than the primary: its dialogue lines and mix (music, ambience and effects are shared)",
@@ -811,6 +869,60 @@
             "null"
           ]
         },
+        "reels": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "part",
+              "file"
+            ],
+            "properties": {
+              "part": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "file": {
+                "type": "string"
+              },
+              "duration": {
+                "type": "number"
+              },
+              "captions": {
+                "type": "integer",
+                "minimum": 0
+              }
+            }
+          },
+          "description": "final reel parts (compose.mjs --final --cut reels)"
+        },
+        "reels_draft": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "part",
+              "file"
+            ],
+            "properties": {
+              "part": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "file": {
+                "type": "string"
+              },
+              "duration": {
+                "type": "number"
+              },
+              "captions": {
+                "type": "integer",
+                "minimum": 0
+              }
+            }
+          },
+          "description": "draft reel parts (compose.mjs --draft --cut reels)"
+        },
         "languages": {
           "type": "object",
           "description": "per language: out/<id>-<mode>.<lang>.mp4 written by compose --lang",
@@ -928,6 +1040,47 @@
         }
       }
     },
+    "cuts": {
+      "type": "array",
+      "description": "cuts of the film (tools/lib/cuts.mjs). Absent = one full 16:9 cut. `full` is the film in outputs.final; `reels` are the 9:16 parts in outputs.reels (plan: direction/cuts.json).",
+      "items": {
+        "type": "object",
+        "required": [
+          "id",
+          "aspect"
+        ],
+        "properties": {
+          "id": {
+            "enum": [
+              "full",
+              "reels"
+            ]
+          },
+          "aspect": {
+            "type": "string",
+            "pattern": "^[0-9]+:[0-9]+$"
+          },
+          "parts": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "width": {
+            "type": "integer",
+            "minimum": 2
+          },
+          "height": {
+            "type": "integer",
+            "minimum": 2
+          },
+          "captions": {
+            "type": "boolean"
+          },
+          "beat_sync": {
+            "type": "boolean"
+          }
+        }
+      }
+    },
     "languages": {
       "type": "array",
       "description": "language versions (tools/lib/lang.mjs): codes, the FIRST is the primary language (timing master, single-language layout); absent = single-language film",
@@ -987,6 +1140,17 @@
         },
         "note": {
           "type": "string"
+        },
+        "cuts": {
+          "type": "object",
+          "description": "final_cut only: cuts approved one by one, <cut id>: approved",
+          "additionalProperties": {
+            "enum": [
+              "pending",
+              "approved",
+              "changes_requested"
+            ]
+          }
         }
       }
     },

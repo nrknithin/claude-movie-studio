@@ -9,6 +9,9 @@
 //        Scene notes: every slugline is followed by [[beats: 3,4; props: letter, oil lamp]] (else missing-scene-note).
 //        Sequence files must be seq-NN-<slug>.fountain numbered from 01 without gaps; every beat # in plot/beat-table.md
 //        must appear in some scene note (uncovered-beat). Scene headings must start INT. / EXT. / INT./EXT. (bad-prefix).
+//        Reel-only beats: a dialogue block or action paragraph with [[reel: part N]] (or [[reel: part 1,2]]) on one of its lines
+//        belongs to the reels cut only (tools/lib/cuts.mjs). Accepted; a malformed one is bad-reel-note, a part number that
+//        plot/reel-split.md does not have is unknown-reel-part.
 // Exit: 0 clean, 1 findings, 2 usage error. --final also flags a page count under target (over target by >20% is always flagged)
 //        and a missing plot/beat-table.md.
 // --lang <code>: check a language version instead (tools/lib/lang.mjs): screenplay/<id>.<code>.fountain must have the primary
@@ -17,6 +20,8 @@
 //        cue-mismatch, wrong-scene, scene-count, scene-mismatch, missing-file, no-shot-plan. Exit 1 on any finding.
 import fs from 'node:fs';
 import path from 'node:path';
+import { REEL_NOTE } from './lib/screenplay.mjs';
+import { parseReelSplit } from './lib/cuts.mjs';
 
 const args = process.argv.slice(2);
 const li = args.indexOf('--lang');
@@ -118,6 +123,8 @@ const TIME_HEAD = new RegExp(' - (?:' + TIMES.join('|') + ')(?: .*)?$');
 const wrap = (text, w) => Math.max(1, Math.ceil(text.length / w));
 
 const coveredBeats = new Set();
+const rsPath = path.join(dir, 'plot', 'reel-split.md');
+const reelPartNumbers = new Set(fs.existsSync(rsPath) ? parseReelSplit(fs.readFileSync(rsPath, 'utf8')).map((p) => p.part) : []);
 const findings = [...seqFindings]; const scenes = []; let totalLines = 0;
 const add = (type, file, line, msg) => findings.push({ type, file, line, message: msg });
 
@@ -127,6 +134,12 @@ for (const file of files) {
   text = text.replace(/\[\[[\s\S]*?\]\]/g, m => m.replace(/[^\n]/g, ''));
   const lines = text.split(/\r?\n/);
   const rawLines = fs.readFileSync(path.join(spDir, file), 'utf8').split(/\r?\n/); // notes intact; same line numbers as `lines`
+  rawLines.forEach((rl, k) => {
+    if (!/\[\[\s*reel\b/i.test(rl)) return;
+    const rm = REEL_NOTE.exec(rl);
+    if (!rm) { add('bad-reel-note', file, k + 1, `Reel note must read [[reel: part N]] or [[reel: part 1,2]]: ${rl.trim()}`); return; }
+    for (const n of rm[1].split(',').map((x) => +x.trim())) if (!reelPartNumbers.has(n)) add('unknown-reel-part', file, k + 1, `[[reel: part ${n}]] but plot/reel-split.md has no part ${n}`);
+  });
   let i = 0;
   // title page: leading "Key: value" block
   if (/^(Title|Credit|Author|Authors|Source|Draft date|Date|Contact|Copyright|Notes):/i.test(lines[0] || "")) { while (i < lines.length && lines[i].trim() !== '') i++; }

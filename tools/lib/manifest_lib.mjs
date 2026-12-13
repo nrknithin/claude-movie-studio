@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, statSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { cutClipHash, inCut, loadCutPlan, shotCuts, usesCuts } from './cuts.mjs';
 import { lutFile, readLook } from './look.mjs';
 
 export const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -61,6 +62,9 @@ export function touchStage(m, name, patch) {
 //                     look, look_params, seed (film level), fps, width, height, player: playerVersion(),
 //                     lookj: direction/look.json film level + this shot's scenes.<n> override + hash of every LUT file they name (null without look.json),
 //                     env: the set's sets.json hdri, its file hash, hdri_intensity, hdri_rotation_deg, hdri_background (null without an hdri) })
+//   The cut fields 'cuts', 'subject' and 'loop' (tools/lib/cuts.mjs) are left out too: tagging a finished film's shots for
+//   another cut never stales a full-cut clip. What a cut adds (id, aspect, size, camera rule) is in the cut clip hash (cutClipHash),
+//   which is built on inputs_hash, so a look.json, LUT or HDRI change stales the cut's clips as well.
 //   Dialogue text/timing/direction only matter for the debug burn-in, so they are NOT in inputs_hash: running the voices stage
 //   (or editing a line) never stales a normal clip. 'status' is workflow state, not render input.
 //   clip hash   = H({ i: inputs_hash, mode, size: pixel size of the mode, variant, dlg })
@@ -70,7 +74,7 @@ export function touchStage(m, name, patch) {
 // Blender hero shots: inputs_hash = H({hero: signature of the complete render/hero/<shot>/ frame set (null if incomplete), shot: [start,end]});
 //   clip hash = the same clipHash rule with variant ''.
 export function shotInputsHash(shot, film, glbHash, pv, extra = {}) {
-  const { status, dialogue, ...shotJson } = shot;
+  const { status, dialogue, cuts, subject, loop, ...shotJson } = shot;
   return hashOf({ shot: shotJson, glb: glbHash || 'none', look: film.look || null, look_params: film.look_params || null,
     seed: film.seed ?? null, fps: film.fps, w: film.width, h: film.height, player: pv, lookj: extra.lookj ?? null, env: extra.env ?? null });
 }
@@ -218,6 +222,7 @@ export function syncManifest(filmDir, m) {
 
   // shots
   const oldShots = new Map((m.shots || []).map((s) => [s.id, s]));
+  const cutsOn = usesCuts(film), plan = cutsOn ? loadCutPlan(filmDir) : null;
   m.shots = film.shots.map((sh) => {
     const old = oldShots.get(sh.id) || {};
     // renderer: scenes[].renderer is the default; a per-shot value that differs from what the scene dictated at the last sync is an explicit override and stays
@@ -237,6 +242,20 @@ export function syncManifest(filmDir, m) {
       rec.clips[mode] = { ...o, status: ok ? 'rendered' : 'stale' };
       ok ? (anyOk = true) : (anyStale = true);
     }
+    // cuts (tools/lib/cuts.mjs): only films that tag shots carry these fields. Cut clips live in cut_clips.<cut>.<mode>.
+    if (cutsOn) {
+      rec.cuts = shotCuts(sh);
+      for (const [cid, modes] of Object.entries(old.cut_clips || {})) {
+        const cut = plan?.cuts?.find((c) => c.id === cid);
+        for (const mode of MODES) {
+          const o = modes?.[mode];
+          if (!o || !existsSync(join(filmDir, o.path))) continue;
+          const ok = !!cut && rec.cuts.includes(cid) && o.hash === cutClipHash(inputs, cut, mode, cut.cameras?.[sh.id] || null, o.variant || '', rec.dialogue_hash);
+          ((rec.cut_clips ||= {})[cid] ||= {})[mode] = { ...o, status: ok ? 'rendered' : 'stale' };
+          if (!rec.cuts.includes('full')) ok ? (anyOk = true) : (anyStale = true);   // a reel-only shot has no full-cut clip: its status follows its cut clips
+        }
+      }
+    }
     rec.status = anyOk ? 'rendered' : rec.error ? 'failed' : anyStale ? 'stale' : (sets[sh.set]?.status === 'exported' ? 'built' : 'planned');
     if (anyOk) rec.error = null;
     return rec;
@@ -244,7 +263,9 @@ export function syncManifest(filmDir, m) {
 
   // timeline: keep user edits, add/remove items to match shots
   const oldItems = new Map((m.timeline.items || []).map((i) => [i.shot, i]));
-  m.timeline.items = m.shots.map((s) => {
+  // (the timeline is the FULL cut: reel-only shots never enter it; the reel parts are in direction/cuts.json)
+  const fullIds = cutsOn ? new Set(film.shots.filter((s) => inCut(s, 'full')).map((s) => s.id)) : null;
+  m.timeline.items = m.shots.filter((s) => !fullIds || fullIds.has(s.id)).map((s) => {
     const o = oldItems.get(s.id), len = s.end - s.start;
     return o ? { ...o, in: Math.min(o.in ?? 0, len), out: Math.min(o.out ?? len, len) }
       : { shot: s.id, in: 0, out: len, transition: { type: 'cut', frames: 0 } };

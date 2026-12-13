@@ -70,31 +70,36 @@ export function readBreakdown(filmDir) {
 
 export const hasName = (list, name) => (list || []).some((x) => String(x).toLowerCase() === String(name).toLowerCase());
 
-// Dialogue blocks in screenplay order: [{scene, cue, text, id, at}]. cue = character name without extensions ((V.O.), (O.S.),
+// Dialogue blocks in screenplay order: [{scene, cue, text, id, at, reel}]. cue = character name without extensions ((V.O.), (O.S.),
 // (CONT'D) ...), "@" and the dual-dialogue "^"; text = the dialogue lines without parentheticals, whitespace collapsed;
 // id = the line id of a `[[line: <id>]]` note on the cue line (language screenplays, tools/lib/lang.mjs), else null; at = cue line number.
 const TRANSITION = /^(?:[A-Z ]+ TO:|FADE (?:IN|OUT)\.?|FADE TO BLACK\.?|THE END\.?|FADE IN:)$/;
 export const cueName = (s) => String(s).replace(/^@/, '').replace(/\s*\^$/, '').replace(/\s*\([^)]*\)/g, '').replace(/\s+/g, ' ').trim();
 export const collapse = (s) => String(s).replace(/\s+/g, ' ').trim();
+// A dialogue block or action paragraph that carries a note [[reel: part 1]] (or [[reel: part 1,2]]) on any of its lines is
+// reel-only: it is left out of the full cut. Such blocks come back with reel: [part numbers] (else reel: null).
+export const REEL_NOTE = /\[\[\s*reel\s*:\s*parts?\s+(\d+(?:\s*,\s*\d+)*)\s*\]\]/i;
+export const reelParts = (rawLine) => { const m = REEL_NOTE.exec(rawLine || ''); return m ? m[1].split(',').map((x) => +x.trim()) : null; };
 export function readDialogue(file) {
   const raw = readFileSync(file, 'utf8').replace(/^﻿/, '').replace(/\/\*[\s\S]*?\*\//g, (m) => m.replace(/[^\n]/g, ''));
-  const ids = raw.split(/\r?\n/).map((l) => /\[\[\s*line:\s*([^\]\s]+)\s*\]\]/i.exec(l)?.[1] ?? null);
+  const rawLines = raw.split(/\r?\n/);                                  // notes intact, same line numbers as `lines`
+  const ids = rawLines.map((l) => /\[\[\s*line:\s*([^\]\s]+)\s*\]\]/i.exec(l)?.[1] ?? null);
   const lines = raw.replace(/\[\[[\s\S]*?\]\]/g, (m) => m.replace(/[^\n]/g, '')).split(/\r?\n/);
   const out = [];
   let i = 0, prevBlank = true, scene = 0, cur = null;
   if (/^(Title|Credit|Author|Authors|Source|Draft date|Date|Contact|Copyright|Notes):/i.test(lines[0] || '')) while (i < lines.length && lines[i].trim() !== '') i++;
-  const close = () => { if (cur && cur.parts.length) out.push({ scene: cur.scene, cue: cur.cue, text: collapse(cur.parts.join(' ')), id: cur.id, at: cur.at }); cur = null; };
+  const close = () => { if (cur && cur.parts.length) out.push({ scene: cur.scene, cue: cur.cue, text: collapse(cur.parts.join(' ')), id: cur.id, at: cur.at, reel: cur.reel }); cur = null; };
   for (; i < lines.length; i++) {
     const t = lines[i].trim();
     if (t === '') { close(); prevBlank = true; continue; }
     const wasBlank = prevBlank; prevBlank = false;
-    if (cur) { if (!/^\(.*\)$/.test(t)) cur.parts.push(t.replace(/^~\s*/, '')); continue; }
+    if (cur) { cur.reel ||= reelParts(rawLines[i]); if (!/^\(.*\)$/.test(t)) cur.parts.push(t.replace(/^~\s*/, '')); continue; }
     if (/^(#+\s|=\s)/.test(t) || /^={3,}$/.test(t)) continue;
     const forced = t.startsWith('.') && !t.startsWith('..');
     if (forced || (wasBlank && (HEAD_START.test(t) || (t === t.toUpperCase() && TIME_HEAD.test(t))))) { scene++; continue; }
     if (TRANSITION.test(t) || (t.startsWith('>') && !t.endsWith('<'))) continue;
     const next = (lines[i + 1] || '').trim();
-    if (wasBlank && next !== '' && (t.startsWith('@') || (t === t.toUpperCase() && /[A-Z]/.test(t) && !/^[!>]/.test(t)))) cur = { scene: scene || 1, cue: cueName(t), parts: [], id: ids[i], at: i + 1 };
+    if (wasBlank && next !== '' && (t.startsWith('@') || (t === t.toUpperCase() && /[A-Z]/.test(t) && !/^[!>]/.test(t)))) cur = { scene: scene || 1, cue: cueName(t), parts: [], id: ids[i], at: i + 1, reel: reelParts(rawLines[i]) };
   }
   close();
   return out;
