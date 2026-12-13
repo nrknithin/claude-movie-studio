@@ -220,6 +220,25 @@ async function main() {
   if (!/\[builder\] sets\.json "kitchen": builder sculta is not enabled/.test(refused)) fail('preproduction/sculta-gate', 'the refusal does not name the set');
   set('preproduction', [['stages.preproduction.status', 'done']]);
 
+  // ---- add-style-capture steps ----
+  // a captured style: the synthetic-reference selftest (core path always, opencv path when the scratchpad venv exists), then the
+  // film wiring: two tiny grey clips -> capture -> use --write -> preproduction_check wants the card's Style row
+  node('preproduction', 'capture_style --selftest', 'tools/capture_style.mjs', ['--selftest']);
+  {
+    const sd = join(DIR, '_styles'), rd = DIR;
+    for (const [n, c] of [['a', '0x606060'], ['b', '0x707070']]) spawnSync('ffmpeg', ['-v', 'error', '-y', '-f', 'lavfi', '-i', `color=c=${c}:s=180x320:r=25:d=3`, '-pix_fmt', 'yuv420p', join(rd, `_ref-${n}.mp4`)]);
+    const sEnv = { STYLES_DIR: sd, STYLE_VENV: join(DIR, 'no-venv') };
+    node('preproduction', 'capture_style capture (core only)', 'tools/capture_style.mjs', ['capture', 'e2e-style', join(rd, '_ref-a.mp4'), join(rd, '_ref-b.mp4'), '--film', FILM], { env: sEnv, quiet: true });
+    if (!existsSync(join(DIR, 'reference', '_ref-a.mp4')) || !JSON.parse(readFileSync(join(sd, 'e2e-style.json'), 'utf8')).engines.opencv.startsWith('not used')) fail('preproduction/style', 'analysis copy missing or the core-only run did not say that opencv was not used');
+    node('preproduction', 'capture_style use --write', 'tools/capture_style.mjs', ['use', FILM, 'e2e-style', '--write'], { env: sEnv, quiet: true });
+    const noRow = node('preproduction', 'preproduction_check (style, no card row)', 'tools/preproduction_check.mjs', [FILM], { expect: 1, env: sEnv });
+    if (!/\[style\] director card has no "\| Style \| e2e-style/.test(noRow)) fail('preproduction/style', 'preproduction_check did not name the missing Style row');
+    const row = /^\| Style \|.*$/m.exec(node('preproduction', 'capture_style use (row)', 'tools/capture_style.mjs', ['use', FILM, 'e2e-style'], { env: sEnv, quiet: true }))[0];
+    writeFileSync(cardFile, cardText.replace(/^(\| Format \|.*)$/m, `$1\n${row}`));
+    try { node('preproduction', 'preproduction_check (style row present)', 'tools/preproduction_check.mjs', [FILM], { env: sEnv }); } finally { writeFileSync(cardFile, cardText); }
+    rmSync(join(DIR, 'direction', 'style.json')); rmSync(join(DIR, 'reference'), { recursive: true, force: true });
+  }
+
   // 4 shots
   set('shots', [['stages.shots.status', 'in_progress']]);
   stageFiles('shots');
