@@ -530,6 +530,49 @@ async function main() {
     if (open.length) fail('languages/cuts', `not done after the cut x language steps: ${open.join(', ')}`);
     okLine('languages', 'reels stay primary-language', `--lang ml refused (exit 2), --lang all -> ${rd.length} en part(s); full film and language finals unchanged`);
   }
+  // ---- add-final-file-check steps ----
+  {
+    // delivered-file checks: the finished film (and each reel part) are checked by compose already; run the tool on its own too,
+    // then prove every failure mode on tiny ffmpeg-made files (black opening, still opening, frozen, silent, hot true peak, no audio)
+    const { makeQcFixtures } = await import('./fixtures/make_qc_fixtures.mjs');
+    const { firstSecondGate } = await import('./lib/qc.mjs');
+    const sum = node('qc', 'qc_final --summary (the film)', 'tools/qc_final.mjs', [FILM, '--summary']);
+    const qm = manifest();
+    const wantFiles = [qm.outputs.draft, qm.outputs.final, ...(CUTS ? [...(qm.outputs.reels || []), ...(qm.outputs.reels_draft || [])].map((r) => r.file) : [])].filter(Boolean);
+    for (const f of wantFiles) {
+      const rec = qm.qc?.files?.[f];
+      if (!rec || rec.status === 'fail' || !existsSync(join(DIR, rec.report))) fail('qc/film', `no passing delivered-file record for ${f}: ${JSON.stringify(rec)}`);
+    }
+    if (!sum.includes(qm.outputs.final)) fail('qc/film', 'the summary does not list the final film');
+    if (CUTS) {
+      const rep = JSON.parse(readFileSync(join(DIR, qm.qc.files[qm.outputs.reels[0].file].report), 'utf8'));
+      const cp = rep.checks.find((c) => c.id === 'caption_placement'), fsr = rep.checks.find((c) => c.id === 'first_second');
+      if (fsr?.level !== 'pass') fail('qc/reels', `first-second gate of part 1: ${JSON.stringify(fsr)}`);
+      if (!cp || cp.level !== 'note' || cp.data.bottom_y !== 1498 || cp.data.reference_y !== 1248) fail('qc/reels', `caption placement is not reported against y 1248 (caption bottom 1498): ${JSON.stringify(cp?.data)}`);
+    }
+    node('qc', 'manifest validate (qc record)', 'tools/manifest.mjs', ['validate', FILM], { quiet: true });
+    if (!/DELIVERED-FILE CHECK/.test(node('qc', 'manifest report (qc line)', 'tools/manifest.mjs', ['report', FILM], { quiet: true }))) fail('qc/report', 'manifest report does not show the delivered-file check');
+    const fx = makeQcFixtures(join(DIR, 'render', 'qc-fixtures'));
+    const seen = {};
+    for (const f of fx) {
+      const wantExit = Object.values(f.expect).includes('error') ? 1 : 0;
+      const out = node('qc', `qc_final --file ${f.name}`, 'tools/qc_final.mjs', ['--file', f.file, '--reel', '--size', '270x480', '--fps', '30', '--json'], { expect: wantExit, quiet: true });
+      const rep = JSON.parse(out)[0];
+      for (const [id, level] of Object.entries(f.expect)) {
+        const c = rep.checks.find((x) => x.id === id);
+        if (!c || c.level !== level) fail('qc/fixtures', `${f.name}: check ${id} is ${c?.level ?? 'missing'}, expected ${level} (${c?.message ?? ''})`);
+      }
+      seen[f.name] = rep;
+    }
+    const g = (name) => firstSecondGate(fx.find((x) => x.name === name).file);
+    if (!g('good').pass || g('black-open').reasons[0]?.id !== 'black_open' || g('still-open').reasons[0]?.id !== 'still_open') fail('qc/gate', 'firstSecondGate does not tell the good, black and still openings apart');
+    if (firstSecondGate(fx[0].file, { firstTransition: 'fade_black' }).reasons[0]?.id !== 'fade_black_first') fail('qc/gate', 'a fade_black first item does not fail the gate');
+    node('qc', 'qc_final fade_black first item (reel)', 'tools/qc_final.mjs', ['--file', fx[0].file, '--reel', '--first-transition', 'fade_black'], { expect: 1, quiet: true });
+    node('qc', 'qc_final black opening (full film = warn)', 'tools/qc_final.mjs', ['--file', fx.find((x) => x.name === 'black-open').file], { expect: 0, quiet: true });
+    node('qc', 'qc_final --strict (frozen = warn)', 'tools/qc_final.mjs', ['--file', fx.find((x) => x.name === 'frozen').file, '--strict'], { expect: 1, quiet: true });
+    okLine('qc', 'delivered-file checks', `${wantFiles.length} film file(s) recorded; black, still, frozen, silent, hot-peak and no-audio files each fail their check`);
+  }
+  // ---- add-final-file-check steps (end) ----
   return { final: join(FILM, 'out', `${ID}-final.mp4`), duration: fd, resumed: finished, reels: reels ? reels.map((r) => ({ file: join(FILM, r.file), duration: r.duration, captions: r.captions })) : null, langs };
 }
 

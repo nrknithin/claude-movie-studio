@@ -31,6 +31,8 @@
 //   --final exits 1 before any work while manifest reviews.final_cut.status is not "approved" (--ignore-gate for fixtures).
 //   --draft is never gated. --final also exits 1 when any audio.dialogue entry is a mock line (tools/tts_mock.mjs), unless --allow-mock (e2e only).
 //   --final exits 1 first of all, naming the lines, when any audio.dialogue entry has `qa: "fail"` (tools/voice_qa.mjs); no flag overrides it.
+//   After every compose the delivered file is checked (tools/qc_final.mjs, tools/lib/qc.mjs): reports in out/qc/*.json, manifest `qc`. Errors (a reel part
+//   with a black or still first second, a missing stream, wrong size or fps, a true peak above 0 dBTP) exit 1 after the file is written; warnings print only. --ignore-qc.
 //
 // Timeline = manifest.timeline.items in order (shot clips from render/clips/<mode>/, trimmed to in..out).
 // item.transition is the transition INTO that item from the previous one: cut | dissolve | fade_black (xfade, `frames` overlap;
@@ -54,6 +56,8 @@ import { cutSize, getCut, pad2, partFile, partItems, partManifest, partMixFile }
 import { composedTime } from './lib/timeline.mjs';
 import { filterScriptArgs } from './lib/ffmpeg.mjs';
 import { ROOT } from './lib/manifest_lib.mjs';
+import { collectTargets, runFilmQc } from './lib/qc_film.mjs';
+import { summaryLine } from './lib/qc.mjs';
 import { assCaptions, audioView, captionFont, langArg, languageOutputsMissing, languagesOf, mixRel, resolveLang, runForAllLanguages } from './lib/lang.mjs';
 
 const argv = process.argv.slice(2);
@@ -64,7 +68,7 @@ const cutArg = val('cut') || null;
 let lang, L;
 try { lang = langArg(argv); } catch (e) { console.error(`compose: ${e.message}`); process.exit(2); }
 const mode = flag('final') ? 'final' : flag('draft') ? 'draft' : null;
-if (!filmArg || !mode || (flag('cut') && !cutArg)) { console.error('usage: node tools/compose.mjs films/<title> --draft|--final [--compositor ffmpeg|hyperframes] [--ignore-gate] [--allow-mock] [--lang <code>|all] [--no-captions] [--cut full|reels]'); process.exit(2); }
+if (!filmArg || !mode || (flag('cut') && !cutArg)) { console.error('usage: node tools/compose.mjs films/<title> --draft|--final [--compositor ffmpeg|hyperframes] [--ignore-gate] [--ignore-qc] [--allow-mock] [--lang <code>|all] [--no-captions] [--cut full|reels]'); process.exit(2); }
 const filmDir = resolve(filmArg);
 const m0 = loadManifest(filmDir);
 const partCut = !!cutArg && cutArg !== 'full';
@@ -265,6 +269,17 @@ console.log(`done: ${outFile}`);
 return { totalFrames, dur, audioNote, captions: capLines, capNote };
 }
 
+// ---- add-final-file-check: delivered-file checks (tools/qc_final.mjs, tools/lib/qc.mjs) after the files are written --------------------
+// Reports go to out/qc/*.json and manifest `qc`. An error (a reel part with a black or still first second, a missing stream, a wrong
+// size, a true peak above 0 dBTP) exits 1 AFTER the file and the manifest are written; warnings only print. --ignore-qc prints errors as warnings.
+function qcDelivered(keep) {
+  const mm = loadManifest(filmDir), ts = collectTargets(filmDir, mm, { modes: [mode] }).filter(keep).filter((t) => existsSync(join(filmDir, t.rel)));
+  if (!ts.length) return;
+  const q = runFilmQc(filmDir, ts);
+  for (const { rep } of q.reports) console.log(`qc: ${summaryLine(rep)}`);
+  if (q.errors && !flag('ignore-qc')) { console.error(`compose: the delivered-file check found ${q.errors} error(s) (reports in out/qc/; the file is written and recorded; fix it and compose again, or --ignore-qc)`); process.exit(1); }
+}
+
 // ---- --cut <id> with parts (reels): one film per part -------------------------------------------------------------------
 const cut = partCut ? (() => { try { return getCut(filmDir, cutArg); } catch (e) { return fail(e.message); } })() : null;
 if (cut) {
@@ -291,6 +306,7 @@ if (cut) {
   if (mode === 'final') touchStage(mm, 'final', { outputs: uniq([...(mm.stages.final.outputs || []), ...recs.map((x) => x.file)]) });
   saveManifest(filmDir, mm);
   console.log(`${cut.id}: ${recs.length} part(s) ${mode}: ${recs.map((x) => `${x.file} (${x.duration.toFixed(2)} s)`).join(', ')}`);
+  qcDelivered((t) => t.kind === 'reel');
   process.exit(0);
 }
 
@@ -318,3 +334,4 @@ const uniq = (a) => a.filter((p, i) => p && a.indexOf(p) === i);
 touchStage(mm, 'edit', { ...(missing.length && mode === 'draft' ? {} : { status: 'done' }), outputs: uniq([mm.outputs.draft, mm.outputs.final, ...langOuts('draft'), ...langOuts('final'), ...reelFiles('reels_draft'), ...reelFiles('reels')]), note });
 if (mode === 'final' && !missing.length) touchStage(mm, 'final', { status: 'done', outputs: uniq([mm.outputs.final, ...langOuts('final'), ...reelFiles('reels')]) });
 saveManifest(filmDir, mm);
+qcDelivered((t) => t.rel === `out/${outName}`);   // add-final-file-check

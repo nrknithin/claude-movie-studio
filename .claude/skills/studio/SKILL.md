@@ -37,6 +37,7 @@ Skips the screenplay, director and final_cut gates, NEVER the plot gate (stage-1
 - `tools/scene_continuity.mjs` (scene_continuity)
 - glb export (a failed set export)
 - shot render (a failed `render.mjs` shot)
+- `tools/qc_final.mjs` error after compose (delivered-file check)
 - plot-doctor blocker
 
 ### Cuts (`--cuts full,reels`; default `full`)
@@ -127,8 +128,9 @@ One film, several languages: sets, shots and renders are shared; only the dialog
 - the draft path `outputs.draft` (`out/<title>-draft.mp4`),
 - its duration: `ffprobe -v error -show_entries format=duration -of csv=p=0 films/<title>/out/<title>-draft.mp4`,
 - the dialogue overruns (lines with status `overrun`) from `node tools/manifest.mjs report films/<title>`.
+- the delivered-file check: `node tools/qc_final.mjs films/<title> --summary` (compose already ran it; reports in `out/qc/*.json`, record in manifest `qc`). Show its errors and warnings and the first-second gate result of every reel part (frames at 0, 0.5, 1, 1.5, 2 s). An error (a reel part whose first second is black or still, a missing stream, wrong size or fps, a true peak above 0 dBTP) is a reason to answer `changes_requested`; warnings (black, frozen or silent stretches, loudness off -14 LUFS, true peak above -1 dBTP, start_pts offsets) are for the user to judge. Also show the caption-placement note: the reel captions sit with their bottom edge at y 1498 of 1920, the reference keeps must-read text above y 1248. Do NOT move the captions; the maintainer decides after a real Instagram preview.
 
-After approval: `node tools/render.mjs films/<title> --final` and `node tools/compose.mjs films/<title> --final`. `compose --final` exits 1 while `reviews.final_cut.status` is not `approved` (`--ignore-gate` only for fixtures). Edit transitions/titles/audio via `manifest set`.
+After approval: `node tools/render.mjs films/<title> --final` and `node tools/compose.mjs films/<title> --final`. Both end with the delivered-file check (`tools/qc_final.mjs`, `--ignore-qc` prints its errors as warnings); under `--auto` an error stops the run like any failed check. `compose --final` exits 1 while `reviews.final_cut.status` is not `approved` (`--ignore-gate` only for fixtures). Edit transitions/titles/audio via `manifest set`.
 
 ## 8. final
 

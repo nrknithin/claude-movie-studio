@@ -1256,6 +1256,71 @@
         "type": "string",
         "pattern": "^[a-z]{2,3}(-[A-Za-z0-9]{2,8})?$"
       }
+    },
+    "qc": {
+      "type": "object",
+      "description": "delivered-file checks (tools/qc_final.mjs, run by compose): status per file, reports in out/qc/*.json",
+      "properties": {
+        "status": {
+          "enum": [
+            "pass",
+            "warn",
+            "fail"
+          ]
+        },
+        "checked": {
+          "type": "string"
+        },
+        "files": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "object",
+            "required": [
+              "status",
+              "report"
+            ],
+            "properties": {
+              "kind": {
+                "enum": [
+                  "film",
+                  "reel"
+                ]
+              },
+              "mode": {
+                "enum": [
+                  "draft",
+                  "final"
+                ]
+              },
+              "part": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "status": {
+                "enum": [
+                  "pass",
+                  "warn",
+                  "fail"
+                ]
+              },
+              "errors": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "warnings": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "report": {
+                "type": "string"
+              },
+              "checked": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      }
     }
   },
   "$defs": {
