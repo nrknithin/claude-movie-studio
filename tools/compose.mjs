@@ -1,7 +1,15 @@
 #!/usr/bin/env node
 // Final compositor: builds the timeline from production-manifest.json and writes films/<t>/out/<t>-<mode>.mp4.
 //
-//   node tools/compose.mjs films/<t> --draft|--final [--compositor ffmpeg] [--ignore-gate]
+//   node tools/compose.mjs films/<t> --draft|--final [--compositor ffmpeg] [--ignore-gate] [--lang <code>|all] [--no-captions]
+//
+//   --lang <code>: the version of one language of the manifest languages[] (tools/lib/lang.mjs): the SAME picture (clips, titles,
+//   transitions, credits) with that language's mix (tools/mix.mjs --lang, re-run when stale) and its dialogue burned in as captions
+//   (libass; fonts for scripts the system lacks come from assets/fonts/ via tools/data/caption-fonts.json), written to
+//   out/<t>-<mode>.<code>.mp4 and recorded as outputs.languages.<code>.<mode>. --no-captions leaves the captions out (the video
+//   stream is then identical for every language). --lang all: every language in turn. Without --lang nothing changes:
+//   out/<t>-<mode>.mp4, primary language, no captions. With two or more languages the edit/final stage is marked done only when
+//   every language has its <mode> output.
 //
 //   --final exits 1 before any work while manifest reviews.final_cut.status is not "approved" (--ignore-gate for fixtures).
 //   --draft is never gated. --final also exits 1 when any audio.dialogue entry is a mock line (tools/tts_mock.mjs), unless --allow-mock (e2e only).
@@ -26,15 +34,23 @@ import { loadManifest, modeSize, saveManifest, touchStage, now } from './lib/man
 import { buildTimeline, hasAudioItems, mixHash } from './lib/timeline.mjs';
 import { buildCredits, creditsEnabled } from './lib/credits.mjs';
 import { filterScriptArgs } from './lib/ffmpeg.mjs';
+import { ROOT } from './lib/manifest_lib.mjs';
+import { assCaptions, audioView, captionFont, langArg, languageOutputsMissing, languagesOf, mixRel, resolveLang, runForAllLanguages } from './lib/lang.mjs';
+import { composedTime } from './lib/timeline.mjs';
 
 const argv = process.argv.slice(2);
 const flag = (n) => argv.includes(`--${n}`);
 const val = (n) => { const i = argv.indexOf(`--${n}`); return i >= 0 && argv[i + 1] && !argv[i + 1].startsWith('--') ? argv[i + 1] : undefined; };
-const filmArg = argv.find((a, i) => !a.startsWith('--') && argv[i - 1] !== '--compositor');
+const filmArg = argv.find((a, i) => !a.startsWith('--') && !['--compositor', '--lang'].includes(argv[i - 1]));
+let lang, L;
+try { lang = langArg(argv); } catch (e) { console.error(`compose: ${e.message}`); process.exit(2); }
 const mode = flag('final') ? 'final' : flag('draft') ? 'draft' : null;
-if (!filmArg || !mode) { console.error('usage: node tools/compose.mjs films/<title> --draft|--final [--compositor ffmpeg|hyperframes] [--ignore-gate] [--allow-mock]'); process.exit(2); }
+if (!filmArg || !mode) { console.error('usage: node tools/compose.mjs films/<title> --draft|--final [--compositor ffmpeg|hyperframes] [--ignore-gate] [--allow-mock] [--lang <code>|all] [--no-captions]'); process.exit(2); }
 const filmDir = resolve(filmArg);
-const m = loadManifest(filmDir);
+const m0 = loadManifest(filmDir);
+if (lang === 'all') process.exit(runForAllLanguages(fileURLToPath(import.meta.url), argv, m0));
+try { L = resolveLang(m0, lang); } catch (e) { console.error(`compose: ${e.message}`); process.exit(2); }
+const m = audioView(m0, L);          // that language's dialogue, mix and mix_hash; everything else is shared
 if (mode === 'final' && !flag('ignore-gate') && m.reviews?.final_cut?.status !== 'approved') {
   console.error(`compose: final_cut gate is ${m.reviews?.final_cut?.status ?? 'pending'}; approve the draft first (reviews.final_cut) or pass --ignore-gate`); process.exit(1);
 }
@@ -127,21 +143,23 @@ const totalFrames = curFrames, dur = totalFrames / FPS;
 
 // ---- audio --------------------------------------------------------------------------------------------------------
 let mixFile = m.audio?.mix ? join(filmDir, m.audio.mix) : null;
+const langArgs = L ? ['--lang', L.code] : [], mixName = m.audio?.mix || mixRel(L);
+const mixHashNow = () => audioView(loadManifest(filmDir), L).audio?.mix_hash;
 let audioNote;
 const nIn = seg.length;
 if (hasAudioItems(m)) {
   const want = mixHash(m, filmDir, tl, credits ? credits.dur : 0);
-  if (!mixFile || !existsSync(mixFile) || loadManifest(filmDir).audio?.mix_hash !== want) {
-    console.log('compose: audio/mix.wav missing or stale (mix_hash differs); running tools/mix.mjs');
-    const r = spawnSync(process.execPath, [join(dirname(fileURLToPath(import.meta.url)), 'mix.mjs'), filmDir], { stdio: 'inherit' });
+  if (!mixFile || !existsSync(mixFile) || mixHashNow() !== want) {
+    console.log(`compose: ${mixName} missing or stale (mix_hash differs); running tools/mix.mjs`);
+    const r = spawnSync(process.execPath, [join(dirname(fileURLToPath(import.meta.url)), 'mix.mjs'), filmDir, ...langArgs], { stdio: 'inherit' });
     if (r.status !== 0) fail('mix.mjs failed; cannot compose with a stale or missing mix');
-    const after = loadManifest(filmDir);
+    const after = audioView(loadManifest(filmDir), L);
     if (after.audio?.mix_hash !== want) fail('mix.mjs finished but audio.mix_hash still differs from the current timeline/audio state');
-    mixFile = join(filmDir, after.audio.mix || 'audio/mix.wav');
+    mixFile = join(filmDir, after.audio.mix || mixRel(L));
   }
   inputs.push('-i', mixFile);
   chains.push(`[${nIn}:a]aresample=48000,apad,atrim=0:${dur.toFixed(4)},asetpts=PTS-STARTPTS[aout]`);
-  audioNote = `mix ${m.audio.mix || 'audio/mix.wav'}`;
+  audioNote = `mix ${mixName}`;
 } else {
   inputs.push('-f', 'lavfi', '-i', `anullsrc=r=48000:cl=stereo:d=${dur.toFixed(4)}`);
   chains.push(`[${nIn}:a]anull[aout]`);
@@ -150,7 +168,27 @@ if (hasAudioItems(m)) {
 
 const filmName = basename(filmDir);
 const outDir = join(filmDir, 'out'); mkdirSync(outDir, { recursive: true });
-const outFile = join(outDir, `${filmName}-${mode}.mp4`), part = outFile.replace(/\.mp4$/, '.part.mp4');
+const outName = `${filmName}-${mode}${L ? '.' + L.code : ''}.mp4`;
+const outFile = join(outDir, outName), part = outFile.replace(/\.mp4$/, '.part.mp4');
+// captions (--lang only): the language's spoken lines, burned in after the picture is assembled
+let captionNote = '';
+if (L && !flag('no-captions')) {
+  const cues = (m.audio?.dialogue || []).filter((d) => d.line && d.start != null).map((d) => {
+    const t = composedTime(tl, d.shot, Math.round(d.start * FPS));
+    return t == null ? null : { start: t, end: t + (d.dur ?? Math.max(0.5, (d.end ?? d.start + 2) - d.start)), text: d.line };
+  }).filter(Boolean).sort((a, b) => a.start - b.start);
+  cues.forEach((c, i) => { if (cues[i + 1] && c.end > cues[i + 1].start) c.end = cues[i + 1].start; });
+  if (!cues.length) console.warn(`compose: no ${L.code} dialogue entries with a start time; no captions (run the voices stage for ${L.code})`);
+  else {
+    const font = captionFont(ROOT, L.code), fontsDir = join(ROOT, 'assets', 'fonts');
+    if (font.file && !existsSync(join(ROOT, font.file))) fail(`caption font for ${L.code} is missing: ${font.file}`);
+    const assFile = join(tmp, 'captions.ass');
+    writeFileSync(assFile, assCaptions(cues, { width: W, height: H, family: font.family }));
+    chains.push(`[${cur}]ass=filename='${esc(assFile)}':fontsdir='${esc(fontsDir)}'[capt]`);
+    cur = 'capt';
+    captionNote = `, ${cues.length} ${L.code} caption(s) in ${font.family}`;
+  }
+}
 const graph = [...chains, `[${cur}]setparams=color_primaries=bt709:color_trc=bt709:colorspace=bt709:range=tv[vout]`].join(';\n');
 const graphFile = join(tmp, 'graph.txt'); writeFileSync(graphFile, graph);
 const crf = mode === 'final' ? '17' : '23', maxrate = mode === 'final' ? '10M' : '4M';
@@ -158,16 +196,22 @@ const args = ['-hide_banner', '-nostdin', '-loglevel', 'error', '-y', ...inputs,
   '-map', '[vout]', '-map', '[aout]', '-c:v', 'libx264', '-preset', mode === 'final' ? 'slow' : 'medium', '-crf', crf, '-maxrate', maxrate, '-bufsize', maxrate.replace(/^\d+/, (n) => String(2 * n)),
   '-pix_fmt', 'yuv420p', '-colorspace', 'bt709', '-color_primaries', 'bt709', '-color_trc', 'bt709', '-color_range', 'tv', '-g', String(FPS * 2),
   '-c:a', 'aac', '-b:a', '192k', '-ar', '48000', '-ac', '2', '-t', dur.toFixed(4), '-movflags', '+faststart', part];
-console.log(`compose[${compositor}] ${mode} ${W}x${H}@${FPS}: ${seg.length} segments (${seg.filter((s) => s.kind === 'title').length} titles${credits ? ', end credits ' + credits.dur.toFixed(1) + ' s' : ''}), ${totalFrames} frames = ${dur.toFixed(3)} s, audio: ${audioNote}`);
+console.log(`compose[${compositor}] ${mode} ${W}x${H}@${FPS}: ${seg.length} segments (${seg.filter((s) => s.kind === 'title').length} titles${credits ? ', end credits ' + credits.dur.toFixed(1) + ' s' : ''}), ${totalFrames} frames = ${dur.toFixed(3)} s, audio: ${audioNote}${captionNote}`);
 const r = spawnSync('ffmpeg', args, { stdio: ['ignore', 'inherit', 'inherit'] });
 if (r.status !== 0) { rmSync(part, { force: true }); console.error(`ffmpeg failed (graph kept: ${graphFile})`); process.exit(1); }
 rmSync(tmp, { recursive: true, force: true });
 renameSync(part, outFile);
 
 const mm = loadManifest(filmDir);
-mm.outputs[mode] = `out/${filmName}-${mode}.mp4`;
+if (L) {
+  ((mm.outputs.languages ||= {})[L.code] ||= {})[mode] = `out/${outName}`;
+  if (L.primary && !mm.outputs[mode]) mm.outputs[mode] = `out/${outName}`;      // the primary version is the film's main output when no plain one exists
+} else mm.outputs[mode] = `out/${outName}`;
+const langOuts = (k) => languagesOf(mm).map((c) => mm.outputs.languages?.[c]?.[k]);
+const missing = languageOutputsMissing(mm, mode), note = `${mode}${L ? ' ' + L.code : ''} composed ${now()} (${totalFrames} frames, ${audioNote}${captionNote})`;
+if (missing.length) console.log(`compose: ${mode} stage status left as is: no ${mode} output yet for language(s) ${missing.join(', ')} (node tools/compose.mjs ${filmArg} --${mode} --lang all)`);
 // edit first: the stage-order guard only lets final become done after edit is done
-touchStage(mm, 'edit', { status: 'done', outputs: [mm.outputs.draft, mm.outputs.final].filter(Boolean), note: `${mode} composed ${now()} (${totalFrames} frames, ${audioNote})` });
-if (mode === 'final') touchStage(mm, 'final', { status: 'done', outputs: [mm.outputs.final] });
+touchStage(mm, 'edit', { ...(missing.length && mode === 'draft' ? {} : { status: 'done' }), outputs: [mm.outputs.draft, mm.outputs.final, ...langOuts('draft'), ...langOuts('final')].filter((p, i, a) => p && a.indexOf(p) === i), note });
+if (mode === 'final' && !missing.length) touchStage(mm, 'final', { status: 'done', outputs: [mm.outputs.final, ...langOuts('final')].filter((p, i, a) => p && a.indexOf(p) === i) });
 saveManifest(filmDir, mm);
 console.log(`done: ${outFile}`);
