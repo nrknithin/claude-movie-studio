@@ -117,3 +117,39 @@ At the end of every run, including a stopped one, the studio SHALL report: each 
 #### Scenario: Stopped run report
 - **WHEN** a run stops on a failed check
 - **THEN** the report names the stage, the check, the failing line(s) and the exact command to resume (`/film --resume <title>`)
+
+### Requirement: Stage I/O contract
+`tools/workflow.json` SHALL list, for each of the eight stages, the skills and tools it runs and the files and manifest paths it reads and writes. `tools/workflow_check.mjs` SHALL exit 1 when an input has no producer in the same or an earlier stage, when an output has neither a later reader nor a deliverable mark, or when the studio skill and the contract name different skills or tools.
+
+#### Scenario: Contract complete
+- **WHEN** `node tools/workflow_check.mjs` runs on the main branch
+- **THEN** it exits 0
+
+#### Scenario: Missing producer
+- **WHEN** the shots stage reads `direction/sets.json` and no stage writes it
+- **THEN** workflow_check exits 1 naming `direction/sets.json` and the shots stage
+
+### Requirement: End-to-end test
+`npm run e2e` SHALL build the scratch film `films/_e2e-run` stage by stage from the fixture `tools/fixtures/e2e` and run every tool stage in order with offline mocks (TTS mock, `FREESOUND_MOCK=1`, software WebGL), including one interrupted and resumed render, and SHALL exit 0 only when all eight stages are `done`, the final MP4 exists with the expected duration and the resume skipped finished shots.
+
+#### Scenario: Whole chain
+- **WHEN** `npm run e2e` runs in a Linux cloud session with no network
+- **THEN** it exits 0 and prints the final MP4 path, its duration and the skipped shot ids
+
+### Requirement: Mock audio guard
+Dialogue written by `tools/tts_mock.mjs` SHALL be marked `mock: true` in `audio.dialogue`, and `compose --final` SHALL exit 1 on any mock line unless `--allow-mock` is given.
+
+#### Scenario: No mock audio in a real final
+- **WHEN** `compose.mjs films/<title> --final` runs on a film with a `mock: true` line and no `--allow-mock`
+- **THEN** it exits 1 naming the line
+
+### Requirement: Project dashboard
+`node tools/dashboard.mjs` SHALL write one self-contained HTML page listing every film project in `films/` in a summary table (stages, next step, gates, shot, voice and sound counts, final film), with per-project details for story, screenplay in screenplay layout, direction, generated assets with players, results and every file in readable form. It SHALL only read film folders, and the studio SHALL refresh it at the end of every run.
+
+#### Scenario: Finished film
+- **WHEN** the dashboard runs on the finished e2e film
+- **THEN** it exits 0, reports 8 of 8 stages done with next step `complete`, and the page links the final MP4 and shows the formatted screenplay
+
+#### Scenario: Story-only project
+- **WHEN** a project folder has only `story.md` and registries
+- **THEN** it appears in the table with plot `in_progress` and its story tab shows the story and registries

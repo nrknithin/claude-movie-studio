@@ -14,7 +14,7 @@ Pre-screenplay plot audit. It reuses the story pack's methods instead of inventi
 ## Method
 1. **Beat table.** Build `films/<t>/plot/beat-table.md` (part of the report is fine): `# | beat | who | where | when | cause (beat #) | knowledge gained (fact id) | sets up | pays off`. One row per key beat, in story order; for a short 8-12 rows.
 1b. **Registry lint.** Run `node tools/plot_lint.mjs films/<t>` (before step 4 it prints only the registry findings; "plot-check.md: not found" is expected then). For every `missing-registry` finding create the character or location file via **character-management** / **worldbuilding** (names are the exact Fountain cues) BEFORE step 2.
-2. **Run `references/checklist.md`** over the table, every item, recording a finding or "ok".
+2. **Run `references/checklist.md`** over the table, every item, recording a finding or "ok". Item 13 runs the **story-loops** skill (stakes, big question, head fake, rehook; `plot/loop-check.md`, and `plot/reel-split.md` for reels).
 3. **Cold reader.** Spawn an independent `sonnet` subagent given ONLY the plot text (logline + synopsis/beats, no checklist, no registries, no your findings). Prompt: "You are a first-time viewer. Read this plot. List (a) anything you don't understand, (b) 'why didn't they just...' questions, (c) things that happen too conveniently, (d) anything introduced and never mentioned again, (e) what you believe the story is about. Return a short bullet list, each tied to a beat." Merge its items into the findings (tag `cold-reader`); a confusion it raises that the checklist missed is a finding. Do not tell it what you found.
 4. **Report** `films/<t>/plot/plot-check.md`:
    ```

@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // fountain_check.mjs - lint a film project's Fountain screenplay against its registries. Zero deps.
-// Usage: node tools/fountain_check.mjs <film-project-dir> [--json] [--final]
+// Usage: node tools/fountain_check.mjs <film-project-dir> [--json] [--final] [--lang <code>]
 // Reads: screenplay/seq-*.fountain (preferred) or screenplay/<id>.fountain, story.md frontmatter,
 //        characters/*.md (name, aliases), worldbuilding/locations/*.md (name).
 // Page estimate: Fountain-style layout heuristic. Every element is wrapped (action 60 cols, dialogue 35 cols,
@@ -9,19 +9,41 @@
 //        Scene notes: every slugline is followed by [[beats: 3,4; props: letter, oil lamp]] (else missing-scene-note).
 //        Sequence files must be seq-NN-<slug>.fountain numbered from 01 without gaps; every beat # in plot/beat-table.md
 //        must appear in some scene note (uncovered-beat). Scene headings must start INT. / EXT. / INT./EXT. (bad-prefix).
+//        Reel-only beats: a dialogue block or action paragraph with [[reel: part N]] (or [[reel: part 1,2]]) on one of its lines
+//        belongs to the reels cut only (tools/lib/cuts.mjs). Accepted; a malformed one is bad-reel-note, a part number that
+//        plot/reel-split.md does not have is unknown-reel-part.
 // Exit: 0 clean, 1 findings, 2 usage error. --final also flags a page count under target (over target by >20% is always flagged)
 //        and a missing plot/beat-table.md.
+// --lang <code>: check a language version instead (tools/lib/lang.mjs): screenplay/<id>.<code>.fountain must have the primary
+//        screenplay's sluglines and exactly the shot plan's dialogue line ids (<shot>_<nn>, `[[line: S03_02]]` on the cue line),
+//        one to one and in order. Findings name the id: missing-line, extra-line, duplicate-line, out-of-order, untagged,
+//        cue-mismatch, wrong-scene, scene-count, scene-mismatch, missing-file, no-shot-plan. Exit 1 on any finding.
 import fs from 'node:fs';
 import path from 'node:path';
+import { REEL_NOTE } from './lib/screenplay.mjs';
+import { parseReelSplit } from './lib/cuts.mjs';
 
 const args = process.argv.slice(2);
+const li = args.indexOf('--lang');
+const lang = li >= 0 ? args.splice(li, 2)[1] : null;
 const flags = new Set(args.filter(a => a.startsWith('--')));
 const pos = args.filter(a => !a.startsWith('--'));
-if (pos.length !== 1 || [...flags].some(f => !['--json', '--final'].includes(f))) {
-  console.error('Usage: node tools/fountain_check.mjs <film-project-dir> [--json] [--final]');
+if (pos.length !== 1 || [...flags].some(f => !['--json', '--final'].includes(f)) || (li >= 0 && (!lang || lang.startsWith('--')))) {
+  console.error('Usage: node tools/fountain_check.mjs <film-project-dir> [--json] [--final] [--lang <code>]');
   process.exit(2);
 }
 const dir = path.resolve(pos[0]);
+if (lang) {
+  const { checkLanguage } = await import('./lib/lang.mjs');
+  const r = checkLanguage(dir, lang);
+  if (flags.has('--json')) console.log(JSON.stringify({ project: dir, lang, ...r }, null, 2));
+  else {
+    console.log(`Language ${lang}: ${r.file}, ${r.lines} dialogue line(s), shot plan has ${r.expected}`);
+    console.log(r.findings.length ? `\n${r.findings.length} finding(s):` : '\nNo findings.');
+    for (const f of r.findings) console.log(`  [${f.type}] ${f.message}`);
+  }
+  process.exit(r.findings.length ? 1 : 0);
+}
 if (!fs.existsSync(path.join(dir, 'story.md'))) {
   console.error(`Not a story project (no story.md): ${dir}`);
   process.exit(2);
@@ -67,7 +89,12 @@ for (const f of mdFiles(path.join(dir, 'worldbuilding', 'locations'))) {
 
 const spDir = path.join(dir, 'screenplay');
 let files = fs.existsSync(spDir) ? fs.readdirSync(spDir).filter(f => /^seq-.*\.fountain$/.test(f)).sort() : [];
-if (!files.length && fs.existsSync(spDir)) files = fs.readdirSync(spDir).filter(f => f.endsWith('.fountain')).sort();
+if (!files.length && fs.existsSync(spDir)) {
+  // language versions (<id>.<lang>.fountain next to <id>.fountain, tools/lib/lang.mjs) are checked with --lang, not here
+  const all = fs.readdirSync(spDir).filter(f => f.endsWith('.fountain'));
+  const isLangVersion = f => { const x = /^(.+)\.[a-z]{2,3}(?:-[A-Za-z0-9]{2,8})?\.fountain$/.exec(f); return !!x && all.includes(`${x[1]}.fountain`); };
+  files = all.filter(f => !isLangVersion(f)).sort();
+}
 if (!files.length) {
   console.error(`No screenplay/*.fountain files in ${dir}`);
   process.exit(2);
@@ -96,6 +123,8 @@ const TIME_HEAD = new RegExp(' - (?:' + TIMES.join('|') + ')(?: .*)?$');
 const wrap = (text, w) => Math.max(1, Math.ceil(text.length / w));
 
 const coveredBeats = new Set();
+const rsPath = path.join(dir, 'plot', 'reel-split.md');
+const reelPartNumbers = new Set(fs.existsSync(rsPath) ? parseReelSplit(fs.readFileSync(rsPath, 'utf8')).map((p) => p.part) : []);
 const findings = [...seqFindings]; const scenes = []; let totalLines = 0;
 const add = (type, file, line, msg) => findings.push({ type, file, line, message: msg });
 
@@ -105,6 +134,12 @@ for (const file of files) {
   text = text.replace(/\[\[[\s\S]*?\]\]/g, m => m.replace(/[^\n]/g, ''));
   const lines = text.split(/\r?\n/);
   const rawLines = fs.readFileSync(path.join(spDir, file), 'utf8').split(/\r?\n/); // notes intact; same line numbers as `lines`
+  rawLines.forEach((rl, k) => {
+    if (!/\[\[\s*reel\b/i.test(rl)) return;
+    const rm = REEL_NOTE.exec(rl);
+    if (!rm) { add('bad-reel-note', file, k + 1, `Reel note must read [[reel: part N]] or [[reel: part 1,2]]: ${rl.trim()}`); return; }
+    for (const n of rm[1].split(',').map((x) => +x.trim())) if (!reelPartNumbers.has(n)) add('unknown-reel-part', file, k + 1, `[[reel: part ${n}]] but plot/reel-split.md has no part ${n}`);
+  });
   let i = 0;
   // title page: leading "Key: value" block
   if (/^(Title|Credit|Author|Authors|Source|Draft date|Date|Contact|Copyright|Notes):/i.test(lines[0] || "")) { while (i < lines.length && lines[i].trim() !== '') i++; }

@@ -1,4 +1,4 @@
-﻿# project-governance Specification
+# project-governance Specification
 
 ## Purpose
 Defines the project-wide rules that every capability obeys: all configuration project-scoped, secrets only in the repo-root `.env`, vendored upstream code kept with its licences and stripped of upstream assumptions, third-party code read before it runs, MIT open-source release workflow, per-use consent for paid generators, the OpenSpec spec-driven change process, the roles of MEMORY.md and CLAUDE.md, and the Milestone 1 scope gate.
@@ -138,3 +138,14 @@ README.md SHALL describe the project for outside readers with these sections: pi
 #### Scenario: Repository metadata
 - **WHEN** `gh repo view nrknithin/claude-movie-studio --json description,repositoryTopics` runs
 - **THEN** the description is non-empty and at least 8 topics are set
+
+### Requirement: Single-workflow rule
+Every skill, tool and output added to the repo SHALL be reachable from `/film` and declared in `tools/workflow.json`. A change SHALL NOT be archived until `node tools/workflow_check.mjs` and `npm run e2e` both exit 0 and the e2e run exercises the change's new outputs. A tool that only runs by hand MAY exist for debugging, but no stage SHALL depend on a manual step outside the four review gates and the per-use consent for paid generators.
+
+#### Scenario: Orphan output blocked
+- **WHEN** a change adds a skill that writes `plot/reel-split.md` and no later stage reads it
+- **THEN** `workflow_check` exits 1 naming the file, and the change cannot be archived
+
+#### Scenario: Archive needs a green e2e
+- **WHEN** a change is archived
+- **THEN** its `verification.md` records an `npm run e2e` exit 0 on the archive commit

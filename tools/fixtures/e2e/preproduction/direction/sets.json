@@ -1,0 +1,30 @@
+{
+  "sets": {
+    "kitchen": {
+      "location": "Kitchen",
+      "description": "Small night kitchen, one table.",
+      "time_of_day": "night",
+      "lighting": "single warm practical over the table, cool spill from the window",
+      "props": [
+        "Kettle"
+      ],
+      "characters": [
+        "Mara",
+        "Odd"
+      ]
+    },
+    "yard": {
+      "location": "Yard",
+      "description": "Back yard at dawn, gate and bicycle.",
+      "time_of_day": "dawn",
+      "lighting": "low cold dawn sky, soft key from frame left",
+      "props": [
+        "Bicycle",
+        "Gate"
+      ],
+      "characters": [
+        "Mara"
+      ]
+    }
+  }
+}

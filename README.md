@@ -13,7 +13,7 @@ You type `/film "<idea>"`. The `studio` skill walks eight stages in order and re
 
 What is in the box:
 
-- 38 project skills (the studio, 24 story-craft skills, 6 production skills, 7 OpenSpec skills) and one slash command, `/film`.
+- 39 project skills (the studio, 24 story-craft skills, 7 production skills, 7 OpenSpec skills) and one slash command, `/film`.
 - 12 Node tools in `tools/` (manifest, validation, render, compose, mix, Freesound).
 - Vendored subsets of two MIT projects: cinecode (direction, headless capture) and escapement (Blender scene builders).
 - A project-scoped MCP server for Gemini text-to-speech.
@@ -54,7 +54,7 @@ flowchart LR
 | 2 | screenplay | Scene-by-scene Fountain; `fountain_check` lints it against the registries | `screenplay/seq-NN-*.fountain`, `screenplay/<id>.fountain` |
 | 3 | preproduction | Set, assets, characters and renderer (three or blender) per scene; director card | manifest `scenes[]`, `direction/director-card.md` |
 | 4 | shots | `cine-direction` writes shots and sets; `blender-build` builds one glb per set in live Blender; `render-three` renders clips | `direction/shots.json`, `direction/sets.json`, `export/<set>.glb`, `render/clips/<mode>/<shot>.mp4` |
-| 5 | voices | One Gemini TTS voice per character, every line timed | `audio/dialogue/*.wav` |
+| 5 | voices | One Gemini TTS voice per character, every line timed and checked by speech recognition | `audio/dialogue/*.wav`, `audio/qa/*.json` |
 | 6 | sound | Ambience, SFX and music from licensed sources, mixed to -14 LUFS with dialogue ducking | `audio/mix.wav`, `audio/library/LICENSES.csv` |
 | 7 | edit | ffmpeg compositor: clips, audio, titles, transitions, auto end credits | `out/<title>-draft.mp4` |
 | 8 | final | Full-size render and compose | `out/<title>-final.mp4`, `out/credits.txt` |
@@ -89,6 +89,7 @@ All skills live in `.claude/skills/<name>/SKILL.md` and are project-scoped.
 | `render-three` | Renders shots to MP4 from `shots.json` and the glb files with the three.js player and headless Chrome capture; draft and final modes |
 | `voices` | Casts Gemini TTS voices per character, generates, normalises and times every dialogue line, records them in the manifest |
 | `sound` | Plans, sources, licence-checks and mixes ambience, SFX and music; feeds the end credits |
+| `story-loops` | Checks that a story keeps people watching: stakes, big question, head fake, rehook, and loops that cascade. Splits a long story into 30-60 s reels that each carry all four steps |
 
 ### Story pack (24 skills, the repo owner's own work, with a Story CLI)
 
@@ -136,8 +137,21 @@ All tools are zero-dependency Node ESM scripts in `tools/` (run from the repo ro
 | `dialogue_lines.mjs` | `node tools/dialogue_lines.mjs <film> [--json]` lists dialogue lines with WAV status (missing, stale, ok) | 0 ok, 2 usage |
 | `sound_plan.mjs` | `node tools/sound_plan.mjs <film>` cue sheet from scenes and shots into `audio/sound-plan.md` and the manifest | 0 ok, 1 error, 2 usage |
 | `freesound.mjs` | `search "<query>" [--max-dur S] [--min-dur S] [--n 10] [--json]`, `fetch <id> --film <film> [...]`, `import <path> --film <film> --source ... --licence ... --author ...`, `oauth [--code <code>\|--refresh]` | 0 ok, 1 failure or licence rejected, 2 usage or missing credentials |
+| `look.mjs` | `node tools/look.mjs <film> [--check] [--json]` copies the director card's `## Look` json block (exposure, bloom, grade, depth of field, per-scene overrides) to `direction/look.json` for the player | 0 ok, 1 missing or invalid block, 2 usage |
+| `polyhaven.mjs` | `search hdris\|textures\|models "<words>"`, `fetch hdri\|texture\|model <id> --film <film> [--res 1k] [--set <set>]`: Poly Haven assets (CC0, no key) into `assets/library/polyhaven/` with a row in `assets/library/LICENSES.csv`; `POLYHAVEN_MOCK=1` for offline fixtures | 0 ok, 1 failure or nothing found, 2 usage |
+| `glb_lights.mjs` | `node tools/glb_lights.mjs <film> [--set <slug>] [--convert]` reports the light units of the set glbs, converts Blender's default photometric units to three.js units (x 1/683) and records `light_units` in `sets.json`; the proof is `node tools/render.mjs <film> --check-exposure` (exit 1 above 5 % clipped pixels) | 0 ok, 1 a glb looks unconverted, 2 usage |
 | `mix.mjs` | `node tools/mix.mjs <film> [--lufs -14] [--tp -1]` builds `audio/mix.wav`, ducks ambience and music under dialogue, loudnorm two-pass | 0 ok, 1 failure, 2 usage |
-| `compose.mjs` | `node tools/compose.mjs <film> --draft\|--final [--compositor ffmpeg]` joins clips, titles, transitions, audio and end credits | 0 ok, 1 failure, 2 usage, 3 compositor not installed (hyperframes) |
+| `compose.mjs` | `node tools/compose.mjs <film> --draft\|--final [--compositor ffmpeg] [--allow-mock]` (`--final` refuses mock dialogue without `--allow-mock`) joins clips, titles, transitions, audio and end credits | 0 ok, 1 failure, 2 usage, 3 compositor not installed (hyperframes) |
+| `cut_plan.mjs` | `node tools/cut_plan.mjs <film> [--json]` with `/film --cuts full,reels`: writes `direction/cuts.json` (full film 16:9 and 9:16 reel parts of 30-60 s with their shots, in/out points and the re-aimed camera rule per shot) from `plot/reel-split.md` and `shots.json`; then `render.mjs`, `mix.mjs` and `compose.mjs` take `--cut reels` (`out/reels/<film>-part-NN.mp4`, captions burned in) | 0 written, 1 findings, 2 usage |
+| `beats.mjs` | `node tools/beats.mjs <film> [--python <exe>]` optional music beat markers (`audio/beats.json`, Python with librosa) for beat-synced reel cuts | 0 written, 1 failure, 2 usage, 3 librosa not available |
+| `workflow_check.mjs` | `node tools/workflow_check.mjs [--contract <file>] [--json]` checks the stage I/O contract `tools/workflow.json`: every input has a producer, every output a reader or deliverable mark, the studio skill and the contract name the same skills and tools, no orphan tools | 0 clean, 1 findings, 2 usage |
+| `e2e.mjs` | `npm run e2e` (`node tools/e2e.mjs [--keep] [--json] [--no-cuts]`, run twice: `--no-cuts` for the one-cut film, then with the reels cut) runs all 8 stages offline on the fixture `tools/fixtures/e2e` in `films/_e2e-run`, with an interrupted and resumed render, mock voices and `FREESOUND_MOCK=1` | 0 pass, 1 fail (run folder kept) |
+| `voice_qa.mjs` | `node tools/voice_qa.mjs <film> [--lines ...] [--force] [--recogniser whisper\|mock\|none] [--dry-run] [--json] [--lang <code>\|all]` checks what was said in each dialogue WAV (local Whisper, direction read aloud, length, pauses, pitch, level); writes `audio/qa/*.json` and `audio.dialogue[].qa`; `--selftest` runs fixed cases offline | 0 ok, 1 a line failed, 2 usage, 3 Python/model missing |
+| `tts_mock.mjs` | `node tools/tts_mock.mjs <film>` test stand-in for Gemini TTS: tone WAVs per line, marked `mock: true` | 0 ok, 1 failure, 2 usage |
+| `dashboard.mjs` | `npm run dashboard` (`node tools/dashboard.mjs [--films <dir>] [--out <file>] [--only a,b] [--json]`) writes `films/dashboard.html`: a table of every film project, and per project its pipeline and gates, story and registries, the screenplay in screenplay layout, scenes/sets/shots, generated assets with video and audio players, sound licences, results and every file in readable form | 0 written, 1 no projects, 2 usage |
+| `rig.mjs` | `node tools/rig.mjs <in.glb> <out.glb> --backend manual\|make-it-animatable\|unirig` rigs a character glb, renames its bones to the standard humanoid names and verifies it (`glb_inspect.mjs <glb> --rig`); a failed rig leaves a static model | 0 rigged, 1 failed, 2 usage |
+| `motions.mjs` | `node tools/motions.mjs list\|check\|import` the motion clip library `assets/library/motions/` with a licence record per clip (CC0/CC-BY in git; no-redistribution clips in `local/`) | 0 ok, 1 findings, 2 usage |
+| `characters.mjs` | `node tools/characters.mjs plan\|review\|lipsync <film>` character models and rigs per film (manifest `characters`, `motions`), the director-gate review (`direction/character-review.md`, frames in `render/review/characters/`), lip-sync envelopes (`direction/lipsync.json`) | 0 ok, 1 findings, 2 usage |
 | `env_keys_check.mjs` | `node tools/env_keys_check.mjs [--env <file>] [--example <file>]` key names in `.env` missing from `.env.example` (names only) | 0 ok, 1 missing keys, 2 file error |
 
 `<film>` is `films/<title>`. Shared code is in `tools/lib/` and `tools/data/`; the manifest schema is `tools/manifest.schema.json`.
@@ -156,6 +170,7 @@ All tools are zero-dependency Node ESM scripts in `tools/` (run from the repo ro
 | ffmpeg | Encoding, compositing, mixing, loudness normalisation |
 | Gemini TTS via `studio-tts` MCP (`mcp/gemini-tts`) | Dialogue voices; depends on `@modelcontextprotocol/sdk` and `zod` |
 | [Freesound](https://freesound.org) API | Ambience, SFX, music (CC0 and CC-BY only), credited in the end credits |
+| [Poly Haven](https://polyhaven.com) API | HDRIs (image-based light), textures and models, all CC0; listed in the end credits |
 | HyperFrames (HeyGen, Apache-2.0) | Optional compositor, planned; not installed, compose falls back to ffmpeg |
 
 ## Repository layout
@@ -163,7 +178,7 @@ All tools are zero-dependency Node ESM scripts in `tools/` (run from the repo ro
 ```text
 .claude/
   commands/film.md     /film entry point
-  skills/              38 project skills
+  skills/              39 project skills
   settings.json        telemetry off for OpenSpec
 .github/               issue and pull request templates
 films/<title>/         one folder per film (story, screenplay, direction, audio, out)
@@ -184,7 +199,7 @@ Frames, clips, glb files, Blender files, raw sounds, mixes, draft MP4s and TTS s
 
 Developed on Windows 11. The repo path `D:/claude-movie-studio` is hard-coded in `.mcp.json`, `.claude/skills/blender-build/SKILL.md`, `.claude/skills/blender-build/references/live-test.md` and a comment in `render/player.mjs`; edit them for another location or machine; macOS and Linux are untested.
 
-1. Node.js 22.20 or newer (OpenSpec and `--env-file-if-exists` need it), Google Chrome, ffmpeg (9.0.2 here) on `PATH`.
+1. Node.js 22.20 or newer (OpenSpec and `--env-file-if-exists` need it), Google Chrome, ffmpeg (9.0.2 here) on `PATH`. Python 3.10 or newer for voice QA: `tools/voice_qa.mjs` builds its own venv (`tools/py/.venv`) and downloads the Whisper `small` model (`tools/py/.cache`) on first use, about 500 MB in all, both git-ignored.
 2. Blender 5.3 with the MCP for Blender add-on. Update it with `uvx mcp-for-blender install-addon`, re-enable the add-on in Blender and click Connect.
 3. `npm install` in the repo root (three.js, OpenSpec), and `npm install` in `mcp/gemini-tts`.
 4. Copy `.env.example` to `.env` (git-ignored; every token lives only there) and fill in:
@@ -196,7 +211,7 @@ Developed on Windows 11. The repo path `D:/claude-movie-studio` is hard-coded in
 ## Usage
 
 ```text
-/film "<idea>" [--auto] [--format short|micro|feature|tv-episode|tv-pilot]
+/film "<idea>" [--auto] [--format short|micro|feature|tv-episode|tv-pilot] [--cuts full,reels]
 /film --resume <title>
 /film --from <stage> <title>     # plot|screenplay|preproduction|shots|voices|sound|edit|final
 ```
@@ -212,6 +227,46 @@ node tools/render.mjs films/<title> --draft
 node tools/compose.mjs films/<title> --draft
 node tools/manifest.mjs report films/<title>
 ```
+
+### Project dashboard
+
+```bash
+npm run dashboard        # writes films/dashboard.html, then open it in a browser
+```
+
+One page for all projects in `films/`. The top table shows each project's pipeline progress, next step, review gates, shot/voice/sound counts and the final film. Click a project to open its details, in tabs:
+
+- **Overview**: stage cards with notes, gates, and the draft and final film players.
+- **Story**: `story.md`, character and location cards, beat table, plot check, story-loop check.
+- **Screenplay**: the screenplay in screenplay layout (title page, numbered scenes, centred dialogue), breakdown, continuity reports.
+- **Direction**: director card, scenes, sets and shots (time, camera, what we see, dialogue).
+- **Assets**: set models, shot clips, cast voices, dialogue lines with players, sound cues with licence and credit, the mix.
+- **Results**: problems, stage notes, render results, edit timeline, end credits, the raw manifest.
+- **Files**: every file grouped by folder; text files open formatted, media files play.
+
+The studio refreshes it at the end of every `/film` run. It only reads the film folders.
+
+### Story loops for shorts and reels
+
+The `story-loops` skill checks the four steps that keep a viewer watching:
+
+1. **Stakes**: a character to root for, something at risk, and a clock.
+2. **Big question**: one question the viewer wants answered.
+3. **Head fake**: the viewer expects outcome A, and the story reveals B.
+4. **Rehook**: a new question opens before the last one closes.
+
+It runs on its own inside `/film` (plot-doctor checklist item 13, reported in `plot/plot-check.md` under `## Story-loops`). You can also ask for it directly:
+
+```text
+Run a story loop check on films/<title>
+Split films/<title> into 30-60 second reels, each with all four steps
+Make a reel cut of films/<title> with a cold open
+Is this idea hooky? "<logline>"
+```
+
+It writes `films/<title>/plot/loop-check.md` and, for reels, `films/<title>/plot/reel-split.md`: one block per part with its scenes, length and four steps. Each part's rehook is the next part's question. For short formats the shot plan follows its timing rules: stakes or the question in the first 3 seconds, a new beat every 5 to 10 seconds, the head fake at least 5 seconds before the end, and the rehook in the last 2 seconds. A worked example (The Estate House) is in `.claude/skills/story-loops/references/examples.md`.
+
+Loop findings are warnings or notes, never blockers: they make a film less gripping, not broken. The render and compose tools still make one film per folder, so a reel series is cut from one render using the shot ranges in `reel-split.md`.
 
 ## Sound licensing and credits
 
@@ -232,13 +287,28 @@ To propose a change, use the `openspec-propose` skill (or `npx openspec new chan
 
 Milestone 1 (one 30 to 60 second short through every stage, with a deliberate interruption and a resume that skips finished shots) is not complete yet.
 
-Active OpenSpec changes (from `npm run spec:list`): `complete-studio-orchestration`, `complete-story-and-screenplay`, `complete-preproduction`, `complete-shot-direction-and-rendering`, `complete-audio-and-edit`, `validate-blender-live-path`, `milestone-1-short-film`, `open-source-release`.
+The earlier build changes are archived (`openspec/changes/archive/`). Active: `milestone-1-short-film`, plus the roadmap below.
+
+### Roadmap: one workflow for full film production
+
+Everything below runs inside `/film` as one workflow. No stage depends on a tool run by hand (the Single-workflow rule in `add-end-to-end-workflow-check`). Every change must keep `node tools/workflow_check.mjs` and `npm run e2e` passing before it is archived.
+
+| Order | Change | What it adds | When |
+|---|---|---|---|
+| 1 | `add-end-to-end-workflow-check` | Stage input and output contract (`tools/workflow.json`), `workflow_check`, and `npm run e2e`, which runs every stage offline on a fixture film, including an interrupted and resumed render | done 2026-12-12 |
+| 2 | `add-voice-qa` | Every voice line checked automatically: words said (local Whisper), voice direction read aloud, length, pauses, pitch per character | before the Milestone 1 restart |
+| 3 | `milestone-1-short-film` | The first real short through every stage (paused 2026-12-11, restarts after the specs) | after 1-2 |
+| 4 | `improve-render-look` | Correct exposure, ACES tone mapping, post effects (bloom, grain, grade, depth of field), Poly Haven CC0 HDRIs and textures | done 2026-12-12 |
+| 5 | `add-story-cuts` | One story, several cuts: the full film (16:9) and 30-60 s reels (9:16) that are each a complete story loop, re-rendered rather than cropped, with captions and a mix per part | after Milestone 1 |
+| 6 | `add-language-versions` | One picture, several languages (English and Malayalam first): dialogue, mix and captions per language | after Milestone 1 |
+| 7 | `add-sculta-set-builder` | Spike Sculta as a light headless set builder; if it passes, choose the builder per set and build the cameras in three.js from `shots.json` | spike any time, rest after Milestone 1 |
+| 8 | `add-character-pipeline` | Characters on screen: generated or supplied models, automatic rigging, a licensed motion library, animation and lip sync in three.js | after Milestone 1 |
 
 Known limitations:
 
 - The live Blender path (MCP add-on, escapement shim in `vendor/escapement/studio_live.py`) has not been tested end to end; the change `validate-blender-live-path` covers it. escapement targets Blender 5.2, the dev machine runs 5.3.
 - HyperFrames is not adopted; `compose.mjs --compositor hyperframes` exits 3 and the default falls back to ffmpeg.
-- Only tested on Windows 11.
+- Tested on Windows 11 and in a Linux cloud session (headless `bpy` module for sets, software WebGL for renders).
 - Gemini TTS and Freesound need your own keys; TTS calls cost money.
 
 ## Credits
@@ -248,6 +318,7 @@ Known limitations:
 - [three.js](https://github.com/mrdoob/three.js) (MIT)
 - [OpenSpec](https://github.com/Fission-AI/OpenSpec) by Fission-AI (MIT)
 - [Freesound](https://freesound.org) and its contributors (sounds are individually licensed)
+- [Poly Haven](https://polyhaven.com) and its contributors (HDRIs, textures, models; CC0)
 - [Model Context Protocol SDK](https://github.com/modelcontextprotocol/typescript-sdk) and [zod](https://github.com/colinhacks/zod) (MIT)
 
 Full list with pinned commits: [NOTICE.md](NOTICE.md).

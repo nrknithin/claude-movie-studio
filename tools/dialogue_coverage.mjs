@@ -6,10 +6,13 @@
 // Cues compare case-insensitively (shots.json may write "Mara" for the cue MARA); text compares exactly after collapsing spaces.
 // Findings: missing (no shot carries the line), duplicate (more than one shot carries it), text differs (a shot line for the
 // same cue differs from the screenplay), extra (a shots.json line that is not in the screenplay).
+// Cuts: a screenplay line marked [[reel: part N]] is reel-only; it must sit exactly once in a reel-only shot ("cuts": ["reels"])
+// and is not counted for the full cut. Lines without the mark are checked against the shots of the full cut, as before.
 // Exit: 0 every line exactly once, 1 findings, 2 usage or missing files.
 import { existsSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { collapse, cueName, readDialogue, screenplayFile } from './lib/screenplay.mjs';
+import { reelOnly } from './lib/cuts.mjs';
 
 const args = process.argv.slice(2);
 const json = args.includes('--json');
@@ -24,24 +27,27 @@ try { film = JSON.parse(readFileSync(shotsFile, 'utf8')); } catch (e) { console.
 
 const up = (s) => cueName(s).toUpperCase();
 const sp = readDialogue(spFile);
-const entries = (film.shots || []).flatMap((s) => (s.dialogue || []).map((d, k) => ({ shot: s.id, k, cue: up(d.cue ?? ''), rawCue: d.cue, text: collapse(d.line ?? ''), used: false })));
+const entries = (film.shots || []).flatMap((s) => (s.dialogue || []).map((d, k) => ({ shot: s.id, k, cue: up(d.cue ?? ''), rawCue: d.cue, text: collapse(d.line ?? ''), used: false, reel: reelOnly(s) })));
 const spKeys = new Set(sp.map((l) => `${l.cue.toUpperCase()}|${l.text}`));
 const findings = [];
 const add = (kind, msg) => findings.push({ kind, msg });
 for (const l of sp) {
-  const cue = l.cue.toUpperCase();
-  const hits = entries.filter((e) => e.cue === cue && e.text === l.text);
+  const cue = l.cue.toUpperCase(), isReel = !!l.reel;
+  const hits = entries.filter((e) => e.cue === cue && e.text === l.text && e.reel === isReel);
+  const wrong = entries.find((e) => !e.used && e.cue === cue && e.text === l.text && e.reel !== isReel);
+  if (!hits.length && wrong) { wrong.used = true; add(isReel ? 'reel line in the full cut' : 'full-cut line in a reel-only shot', `${l.cue}: "${l.text}" (scene ${l.scene}) is in ${wrong.shot}; ${isReel ? 'a [[reel: part N]] line belongs in a reel-only shot ("cuts": ["reels"])' : 'only [[reel: part N]] lines go in reel-only shots'}`); continue; }
   if (hits.length === 1) { hits[0].used = true; continue; }
   if (hits.length > 1) { hits.forEach((e) => { e.used = true; }); add('duplicate', `${l.cue}: "${l.text}" (scene ${l.scene}) is in ${hits.length} shots: ${hits.map((e) => e.shot).join(', ')}`); continue; }
-  const near = entries.find((e) => !e.used && e.cue === cue && !spKeys.has(`${e.cue}|${e.text}`));
+  const near = entries.find((e) => !e.used && e.reel === isReel && e.cue === cue && !spKeys.has(`${e.cue}|${e.text}`));
   if (near) { near.used = true; add('text differs', `${l.cue} (scene ${l.scene}): screenplay "${l.text}" vs ${near.shot} "${near.text}"`); continue; }
   add('missing', `${l.cue}: "${l.text}" (scene ${l.scene}) is in no shot`);
 }
 for (const e of entries) if (!e.used) add('extra', `${e.shot} dialogue[${e.k}] ${e.rawCue}: "${e.text}" is not in the screenplay`);
 
-if (json) console.log(JSON.stringify({ film: pos[0], screenplay_lines: sp.length, shot_lines: entries.length, ok: !findings.length, findings }, null, 2));
+const nReel = sp.filter((l) => l.reel).length;
+if (json) console.log(JSON.stringify({ film: pos[0], screenplay_lines: sp.length, shot_lines: entries.length, reel_only_lines: nReel, ok: !findings.length, findings }, null, 2));
 else {
-  console.log(`dialogue coverage: ${sp.length} screenplay line(s), ${entries.length} shot line(s)`);
+  console.log(`dialogue coverage: ${sp.length} screenplay line(s), ${entries.length} shot line(s)${nReel ? ` (${nReel} reel-only)` : ''}`);
   for (const f of findings) console.log(`  [${f.kind}] ${f.msg}`);
   console.log(findings.length ? `${findings.length} finding(s)` : 'OK');
 }

@@ -68,6 +68,9 @@ Shim API and signatures: `vendor/escapement/studio_live.py` (docstring at the to
    `S.placeholder_prop(name, size, loc)` → `PROP_<NAME>` for props you do not build properly. Names go through
    `S.obj_key` (upper-case, `_`), matching shots.json `characters` / `props`. Block movement by keying the
    `CHR_` root (`C.key_vec(root, "location", [(f, (x, y, 0)), ...])`).
+   Character models (objects in shots.json `characters[]`, skill character-build) are NOT built here: add one
+   empty per mark they name (`at`, action `to`, a `MARK_` `look_at`), named exactly `MARK_<name>`, on the ground
+   where the character stands, its local +Z (glTF) pointing the way the character faces; they export with the set.
    Upgrades (only when the placeholder is not enough): `search_assets` + `import_asset` (Poly Haven CC0,
    Sketchfab licences vary, Poly Pizza CC0/CC-BY: record the credit in build-log.md) with `target_size`, or
    `generate_3d` (one object per call, 1-3 min, **may cost the user money or Premium credits: ask first**).
@@ -92,7 +95,19 @@ Shim API and signatures: `vendor/escapement/studio_live.py` (docstring at the to
     procedural materials stay for EEVEE, the baked `GLTF_<obj>` materials are swapped in only during export).
     Plain Principled/image materials (placeholders) are skipped. Big merged meshes: bake at 2048 or accept
     softness; failed objects get a flat colour fallback (listed in `rep["failed"]`). Save again.
-12. **Export.** `info = S.export_set_glb(SET, FILM + rf"\export\{SET}.glb", expect_shots=[...the set's shot ids])`.
+12. **Export.** `info = S.export_set_glb(SET, FILM + rf"\export\{SET}.glb", expect_shots=[...the set's shot ids], export_import_convert_lighting_mode="COMPAT")`.
+    **Light units (required).** `COMPAT` writes the lights in the player's units: sun = Blender strength (W/m2),
+    point/spot = W / (4 pi). Blender's default (`SPEC`) multiplies all of them by 683 (lux, candela), which three.js
+    reads as plain intensities: a sun of strength 3 arrives as 2049 and the frame is white. After the export run
+    `node tools/glb_lights.mjs films/<title>` (records `light_units` in sets.json; exit 1 names a glb that is still in
+    Blender's units: re-export, or `--convert` rewrites the glb's intensities x 1/683) and
+    `node tools/render.mjs films/<title> --check-exposure` (exit 1 when more than 5 % of the set's middle frame is
+    clipped; a failed check stops `--auto` like a failed export). AREA lights do not export at all.
+    A set may also be lit by an HDRI named in sets.json `hdri` (`node tools/polyhaven.mjs fetch hdri <id> --film
+    films/<title> --set <set>`, Poly Haven CC0): the player uses it as environment light; in Blender the same file can
+    drive the world (`C.world_hdri` with that path) so the review stills match. Poly Haven textures and models for the
+    build: `node tools/polyhaven.mjs fetch texture|model <id> --film films/<title>` (files under
+    `assets/library/polyhaven/`, licence row in `assets/library/LICENSES.csv`, credited in the end credits).
     Check `info["camera_nodes"]` contains every `CAM_<id>` and `info["animations"]` has one per camera
     (named after `CAM_<id>_action`, targets `["CAM_<id>"]`);
     `info["dropped"]` lists exporter options this Blender lacks (record them).

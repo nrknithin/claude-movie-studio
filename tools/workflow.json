@@ -1,0 +1,514 @@
+{
+  "description": "Stage I/O contract of /film (studio skill). Paths are relative to films/<title>/; <id> = the film folder name; `manifest:` paths are production-manifest.json fields. A `when` key marks an output that exists only with an option. Checked by tools/workflow_check.mjs; exercised by tools/e2e.mjs.",
+  "stages": [
+    {
+      "id": "plot",
+      "skills": [
+        "premise-workshop",
+        "story-init",
+        "plot-structure",
+        "character-management",
+        "worldbuilding",
+        "theme-craft",
+        "genre-craft",
+        "plot-doctor",
+        "story-loops"
+      ],
+      "tools": [
+        "tools/manifest.mjs",
+        "tools/plot_lint.mjs"
+      ],
+      "reads": [
+        "story.md",
+        "characters/*.md",
+        "worldbuilding/locations/*.md",
+        "plot/beat-table.md",
+        "plot/plot-check.md"
+      ],
+      "writes": [
+        "story.md",
+        "characters/*.md",
+        "worldbuilding/locations/*.md",
+        "plot/beat-table.md",
+        "plot/plot-check.md",
+        "plot/loop-check.md",
+        {
+          "path": "plot/reel-split.md",
+          "when": "cuts:reels"
+        },
+        "production-manifest.json",
+        "manifest:story",
+        "manifest:reviews.plot",
+        {
+          "path": "manifest:cuts",
+          "when": "cuts:reels"
+        },
+        {
+          "path": "manifest:languages",
+          "when": "langs"
+        }
+      ],
+      "deliverable": [
+        "plot/loop-check.md",
+        "production-manifest.json",
+        "manifest:story"
+      ]
+    },
+    {
+      "id": "screenplay",
+      "skills": [
+        "scene-craft",
+        "chapter-writing",
+        "voice-style",
+        "revision-continuity"
+      ],
+      "tools": [
+        "tools/fountain_assemble.mjs",
+        "tools/fountain_check.mjs",
+        "tools/fountain_breakdown.mjs"
+      ],
+      "reads": [
+        "story.md",
+        "characters/*.md",
+        "worldbuilding/locations/*.md",
+        "plot/beat-table.md",
+        "screenplay/scene-list.md",
+        "screenplay/seq-*.fountain",
+        "manifest:reviews.plot",
+        {
+          "path": "plot/reel-split.md",
+          "when": "cuts:reels"
+        }
+      ],
+      "writes": [
+        "screenplay/scene-list.md",
+        "screenplay/seq-*.fountain",
+        "screenplay/<id>.fountain",
+        "screenplay/breakdown.md",
+        "continuity/report-*.md",
+        "manifest:reviews.screenplay"
+      ],
+      "deliverable": [
+        "continuity/report-*.md"
+      ]
+    },
+    {
+      "id": "preproduction",
+      "skills": [
+        "cine-direction"
+      ],
+      "tools": [
+        "tools/scene_plan.mjs",
+        "tools/look.mjs",
+        "tools/polyhaven.mjs",
+        "tools/preproduction_check.mjs"
+      ],
+      "reads": [
+        "screenplay/<id>.fountain",
+        "screenplay/breakdown.md",
+        "manifest:scenes",
+        "direction/director-card.md",
+        "direction/sets.json",
+        "direction/look.json",
+        "manifest:reviews.screenplay",
+        "manifest:direction"
+      ],
+      "writes": [
+        "manifest:scenes",
+        "manifest:sets",
+        "direction/director-card.md",
+        "direction/sets.json",
+        "direction/look.json",
+        "assets/library/polyhaven/*",
+        "assets/library/LICENSES.csv",
+        "manifest:direction"
+      ]
+    },
+    {
+      "id": "shots",
+      "skills": [
+        "cine-direction",
+        "character-build",
+        "blender-build",
+        "render-three"
+      ],
+      "tools": [
+        "vendor/cinecode/validate_shots.py",
+        "tools/cut_plan.mjs",
+        "tools/validate_shots_ext.mjs",
+        "tools/dialogue_coverage.mjs",
+        "tools/scene_continuity.mjs",
+        "tools/glb_lights.mjs",
+        "tools/render.mjs",
+        "tools/rig.mjs",
+        "tools/motions.mjs",
+        "tools/characters.mjs"
+      ],
+      "reads": [
+        "screenplay/<id>.fountain",
+        "direction/director-card.md",
+        "direction/sets.json",
+        "direction/shots.json",
+        "direction/look.json",
+        "assets/library/polyhaven/*",
+        "manifest:scenes",
+        "manifest:sets",
+        "export/*.glb",
+        "manifest:reviews.director",
+        "characters/*.md",
+        "export/characters/*.glb",
+        "manifest:characters",
+        {
+          "path": "plot/reel-split.md",
+          "when": "cuts:reels"
+        },
+        {
+          "path": "manifest:cuts",
+          "when": "cuts:reels"
+        },
+        {
+          "path": "direction/cuts.json",
+          "when": "cuts:reels"
+        }
+      ],
+      "writes": [
+        "direction/shots.json",
+        "direction/sets.json",
+        "export/*.glb",
+        "manifest:shots",
+        "manifest:reviews.director",
+        "render/clips/draft/*.mp4",
+        "manifest:audio.dialogue",
+        "manifest:timeline",
+        "export/characters/*.glb",
+        "manifest:characters",
+        "manifest:motions",
+        "direction/character-review.md",
+        "render/review/characters/*.png",
+        {
+          "path": "direction/cuts.json",
+          "when": "cuts:reels"
+        },
+        {
+          "path": "render/clips/draft/reels/*.mp4",
+          "when": "cuts:reels"
+        }
+      ],
+      "deliverable": [
+        "direction/character-review.md",
+        "render/review/characters/*.png"
+      ]
+    },
+    {
+      "id": "voices",
+      "skills": [
+        "voices"
+      ],
+      "tools": [
+        "tools/fountain_check.mjs",
+        "tools/dialogue_lines.mjs",
+        "tools/voice_post.mjs",
+        "tools/voice_qa.mjs",
+        "tools/characters.mjs",
+        "tools/render.mjs"
+      ],
+      "reads": [
+        "direction/shots.json",
+        "manifest:audio.dialogue",
+        "manifest:cast_voices",
+        "audio/dialogue/*.wav",
+        "render/clips/draft/*.mp4",
+        {
+          "path": "manifest:languages",
+          "when": "langs"
+        },
+        {
+          "path": "screenplay/<id>.<lang>.fountain",
+          "when": "langs"
+        },
+        {
+          "path": "manifest:audio.languages",
+          "when": "langs"
+        }
+      ],
+      "writes": [
+        "manifest:cast_voices",
+        "audio/cast-voices.md",
+        "audio/dialogue/*.wav",
+        "manifest:audio.dialogue",
+        "audio/qa/*.json",
+        "direction/lipsync.json",
+        "render/clips/draft/*.mp4",
+        {
+          "path": "screenplay/<id>.<lang>.fountain",
+          "when": "langs"
+        },
+        {
+          "path": "audio/dialogue/<lang>/*.wav",
+          "when": "langs"
+        },
+        {
+          "path": "manifest:audio.languages",
+          "when": "langs"
+        },
+        {
+          "path": "audio/qa/<lang>/*.json",
+          "when": "langs"
+        }
+      ],
+      "deliverable": [
+        "audio/cast-voices.md",
+        "audio/qa/*.json",
+        "audio/qa/<lang>/*.json"
+      ]
+    },
+    {
+      "id": "sound",
+      "skills": [
+        "sound"
+      ],
+      "tools": [
+        "tools/sound_plan.mjs",
+        "tools/freesound.mjs",
+        "tools/mix.mjs",
+        "tools/beats.mjs"
+      ],
+      "reads": [
+        "manifest:scenes",
+        "direction/shots.json",
+        "manifest:audio.dialogue",
+        "audio/dialogue/*.wav",
+        "audio/library/*.wav",
+        "manifest:audio.ambience",
+        "manifest:audio.sfx",
+        "manifest:audio.music",
+        "manifest:timeline",
+        {
+          "path": "direction/cuts.json",
+          "when": "cuts:reels"
+        },
+        {
+          "path": "manifest:languages",
+          "when": "langs"
+        },
+        {
+          "path": "audio/dialogue/<lang>/*.wav",
+          "when": "langs"
+        },
+        {
+          "path": "manifest:audio.languages",
+          "when": "langs"
+        }
+      ],
+      "writes": [
+        "audio/sound-plan.md",
+        "manifest:audio.ambience",
+        "manifest:audio.sfx",
+        "manifest:audio.music",
+        "audio/library/*.wav",
+        "audio/library/LICENSES.csv",
+        "audio/mix.wav",
+        "manifest:audio.mix",
+        {
+          "path": "audio/mix-reels-part-*.wav",
+          "when": "cuts:reels"
+        },
+        {
+          "path": "manifest:audio.cut_mixes",
+          "when": "cuts:reels"
+        },
+        {
+          "path": "audio/beats.json",
+          "when": "cuts:reels"
+        },
+        {
+          "path": "audio/mix.<lang>.wav",
+          "when": "langs"
+        },
+        {
+          "path": "manifest:audio.languages",
+          "when": "langs"
+        }
+      ],
+      "deliverable": [
+        "audio/sound-plan.md",
+        "audio/library/LICENSES.csv"
+      ]
+    },
+    {
+      "id": "edit",
+      "skills": [],
+      "tools": [
+        "tools/compose.mjs"
+      ],
+      "reads": [
+        "render/clips/draft/*.mp4",
+        "audio/mix.wav",
+        "manifest:shots",
+        "manifest:timeline",
+        "manifest:audio.ambience",
+        "manifest:audio.sfx",
+        "manifest:audio.music",
+        "manifest:cast_voices",
+        "assets/library/LICENSES.csv",
+        "out/<id>-draft.mp4",
+        "manifest:audio.mix",
+        "manifest:characters",
+        "manifest:motions",
+        {
+          "path": "direction/cuts.json",
+          "when": "cuts:reels"
+        },
+        {
+          "path": "render/clips/draft/reels/*.mp4",
+          "when": "cuts:reels"
+        },
+        {
+          "path": "audio/mix-reels-part-*.wav",
+          "when": "cuts:reels"
+        },
+        {
+          "path": "manifest:audio.cut_mixes",
+          "when": "cuts:reels"
+        },
+        {
+          "path": "audio/beats.json",
+          "when": "cuts:reels"
+        },
+        {
+          "path": "manifest:languages",
+          "when": "langs"
+        },
+        {
+          "path": "audio/mix.<lang>.wav",
+          "when": "langs"
+        },
+        {
+          "path": "manifest:audio.languages",
+          "when": "langs"
+        },
+        {
+          "path": "screenplay/<id>.<lang>.fountain",
+          "when": "langs"
+        },
+        {
+          "path": "out/<id>-draft.<lang>.mp4",
+          "when": "langs"
+        }
+      ],
+      "writes": [
+        "manifest:timeline",
+        "out/<id>-draft.mp4",
+        "out/credits.txt",
+        "manifest:reviews.final_cut",
+        "manifest:outputs",
+        {
+          "path": "out/reels/<id>-part-*-draft.mp4",
+          "when": "cuts:reels"
+        },
+        {
+          "path": "out/reels/credits.txt",
+          "when": "cuts:reels"
+        },
+        {
+          "path": "out/<id>-draft.<lang>.mp4",
+          "when": "langs"
+        },
+        {
+          "path": "manifest:outputs.languages",
+          "when": "langs"
+        }
+      ],
+      "deliverable": [
+        "out/credits.txt",
+        "manifest:outputs",
+        "out/reels/<id>-part-*-draft.mp4",
+        "out/reels/credits.txt",
+        "manifest:outputs.languages"
+      ]
+    },
+    {
+      "id": "final",
+      "skills": [],
+      "tools": [
+        "tools/render.mjs",
+        "tools/compose.mjs"
+      ],
+      "reads": [
+        "manifest:reviews.final_cut",
+        "manifest:shots",
+        "direction/look.json",
+        "assets/library/polyhaven/*",
+        "render/clips/final/*.mp4",
+        "audio/mix.wav",
+        "manifest:timeline",
+        "direction/lipsync.json",
+        "export/characters/*.glb",
+        {
+          "path": "direction/cuts.json",
+          "when": "cuts:reels"
+        },
+        {
+          "path": "render/clips/final/reels/*.mp4",
+          "when": "cuts:reels"
+        },
+        {
+          "path": "audio/mix-reels-part-*.wav",
+          "when": "cuts:reels"
+        },
+        {
+          "path": "manifest:languages",
+          "when": "langs"
+        },
+        {
+          "path": "audio/mix.<lang>.wav",
+          "when": "langs"
+        }
+      ],
+      "writes": [
+        "render/clips/final/*.mp4",
+        "out/<id>-final.mp4",
+        "manifest:outputs",
+        {
+          "path": "render/clips/final/reels/*.mp4",
+          "when": "cuts:reels"
+        },
+        {
+          "path": "out/reels/<id>-part-*.mp4",
+          "when": "cuts:reels"
+        },
+        {
+          "path": "out/<id>-final.<lang>.mp4",
+          "when": "langs"
+        },
+        {
+          "path": "manifest:outputs.languages",
+          "when": "langs"
+        }
+      ],
+      "deliverable": [
+        "out/<id>-final.mp4",
+        "manifest:outputs",
+        "out/reels/<id>-part-*.mp4",
+        "out/<id>-final.<lang>.mp4",
+        "manifest:outputs.languages"
+      ]
+    }
+  ],
+  "e2e": {
+    "runner": "tools/e2e.mjs",
+    "fixture": "tools/fixtures/e2e",
+    "stand_ins": {
+      "tools/tts_mock.mjs": "voices (Gemini TTS)",
+      "tools/fixtures/make_fixture_glb.mjs": "shots (blender-build)",
+      "tools/fixtures/make_character_glb.mjs": "shots (character-build: a supplied or generated model; also builds the procedural motion clips)"
+    }
+  },
+  "support_tools": {
+    "tools/glb_inspect.mjs": "debugging set exports (blender-build skill); --rig is the character rig check (character-build skill)",
+    "tools/env_keys_check.mjs": "repo hygiene: .env key names vs .env.example",
+    "tools/workflow_check.mjs": "this contract",
+    "tools/py/voice_qa.py": "Python helper of tools/voice_qa.mjs (voices stage), run in the venv that tool manages from tools/py/requirements.txt",
+    "tools/dashboard.mjs": "project dashboard (all films, read-only): run by the studio at the end of every run; checked by e2e"
+  }
+}
