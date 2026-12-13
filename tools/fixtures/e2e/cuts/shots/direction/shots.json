@@ -28,7 +28,23 @@
       "set": "kitchen",
       "camera_object": "CAM_S01",
       "characters": [
-        "Mara",
+        {
+          "name": "Mara",
+          "at": "MARK_stove",
+          "action": [
+            {
+              "clip": "walk",
+              "to": "MARK_table",
+              "end": 14
+            },
+            {
+              "clip": "idle",
+              "start": 14
+            }
+          ],
+          "look_at": "Odd",
+          "line": "S01_01"
+        },
         "Odd"
       ],
       "props": [
@@ -82,7 +98,7 @@
         "full",
         "reels"
       ],
-      "subject": "CHR_ODD"
+      "subject": "CHR_MARA"
     },
     {
       "id": "S02",
@@ -150,7 +166,16 @@
       "set": "yard",
       "camera_object": "CAM_S03",
       "characters": [
-        "Mara"
+        {
+          "name": "Mara",
+          "at": "MARK_door",
+          "action": [
+            {
+              "clip": "walk",
+              "to": "MARK_gate"
+            }
+          ]
+        }
       ],
       "props": [
         "Bicycle",
@@ -210,7 +235,12 @@
       "set": "yard",
       "camera_object": "CAM_R01",
       "characters": [
-        "Mara"
+        {
+          "name": "Mara",
+          "at": "MARK_gate",
+          "action": "idle",
+          "look_at": "camera"
+        }
       ],
       "props": [
         "Bicycle",

@@ -19,6 +19,7 @@
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { loadManifest, saveManifest } from './lib/manifest_lib.mjs';
+import { charEntries, charName } from './lib/characters.mjs';
 import { CUT_DEFAULTS, REEL_MAX_S, REEL_MIN_S, STEPS, STEP_LABEL, cutsFile, inCut, objKey, parseReelSplit, parseShotList, reelOnly, shotCutOpts } from './lib/cuts.mjs';
 
 const args = process.argv.slice(2), json = args.includes('--json');
@@ -69,10 +70,16 @@ for (const c of wanted) {
   const cameras = {};
   for (const id of used) {
     const s = byId.get(id), o = shotCutOpts(s, 'reels').camera;
-    const subject = s.subject || ((s.characters || []).length ? `CHR_${objKey(s.characters[0])}` : null);
+    // subject: shots.json `subject`, else the first character. A character model (characters[] object, tools/lib/characters.mjs)
+    // has no CHR_ node in the set glb: it stands on its MARK_ nodes, so the subject is its start mark and `subject_character`
+    // tells render.mjs to follow the model along its `to` moves (tools/lib/reframe.mjs track).
+    const first = (s.characters || [])[0];
+    const named = s.subject || (first !== undefined ? `CHR_${objKey(charName(first) ?? '')}` : null);
+    const model = charEntries(s).find((e) => typeof e.name === 'string' && `CHR_${objKey(e.name)}` === named);
+    const subject = model ? model.at ?? null : named;
     const cam = o && typeof o === 'object' ? { ...o, mode: o.mode || 'reaim' } : { mode: 'reaim' };
     if (!['reaim', 'offset', 'dolly_back', 'none'].includes(cam.mode)) add(`reels: shot ${id} camera mode "${cam.mode}" is not reaim|offset|dolly_back|none`);
-    if (['reaim', 'dolly_back'].includes(cam.mode)) { cam.subject = subject; cam.keep = 'centre third'; }
+    if (['reaim', 'dolly_back'].includes(cam.mode)) { cam.subject = subject; if (model) cam.subject_character = model.name; cam.keep = 'centre third'; }
     if (s.camera_from !== undefined) {
       const src = byId.get(String(s.camera_from));
       if (!src) add(`reels: shot ${id} camera_from "${s.camera_from}" is not a shot`);
@@ -99,7 +106,7 @@ else {
   for (const c of cuts) {
     console.log(`${c.id}: ${c.aspect} ${c.width}x${c.height}${c.captions ? ', captions' : ''}${c.parts ? `, ${c.parts.length} part(s)` : `, ${c.shots.length} shot(s)`}`);
     for (const p of c.parts || []) console.log(`  part ${p.part}: ${p.duration_s.toFixed(2)} s  ${p.shots.map((s) => `${s.shot}[${s.in}:${s.out}]${s.reel_only ? '*' : ''}`).join(' ')}`);
-    for (const [id, cam] of Object.entries(c.cameras || {})) console.log(`  camera ${id}: ${cam.mode}${cam.subject ? ` on ${cam.subject}` : ''}${cam.from ? ` (camera from ${cam.from.id})` : ''}`);
+    for (const [id, cam] of Object.entries(c.cameras || {})) console.log(`  camera ${id}: ${cam.mode}${cam.subject ? ` on ${cam.subject_character ? `${cam.subject_character} (character model, from ${cam.subject})` : cam.subject}` : ''}${cam.from ? ` (camera from ${cam.from.id})` : ''}`);
   }
   console.log(`wrote ${cutsFile(filmDir)}  (* = reel-only shot)`);
 }

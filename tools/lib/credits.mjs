@@ -27,7 +27,7 @@ export function creditsEnabled(m, filmDir, cut = 'full') {
   if (soundUsed(m, cut)) return true;
   if (ec?.enabled === false) return false;
   if (ec?.enabled === true) return true;
-  return !!(m.credits || loadSidecars(filmDir).length || readAssetRows(filmDir).length);
+  return !!(m.credits || loadSidecars(filmDir).length || readAssetRows(filmDir).length || (m.motions || []).some((c) => c.credit) || Object.values(m.characters || {}).some((c) => c.model?.credit));
 }
 
 // -> { lines[], text, dur } ; dur = end_credits.dur || max(5, lines * 0.6)
@@ -66,6 +66,13 @@ export function buildCredits(m, filmDir, cut = 'full') {
   };
   section('SOUND', [...(m.audio?.ambience || []), ...(m.audio?.sfx || [])]);
   section('MUSIC', m.audio?.music);
+  // character pipeline: every motion clip a shot uses is credited (manifest `motions`, written by tools/characters.mjs plan),
+  // and every character model that carries credit text
+  const unique = (list) => [...new Set(list.filter(Boolean))];
+  const models = unique(Object.values(m.characters || {}).map((c) => c.model?.credit));
+  if (models.length) L.push('CHARACTER MODELS', '', ...models, '');
+  const motions = unique((m.motions || []).map((c) => c.credit));
+  if (motions.length) L.push('ANIMATION', '', ...motions, '');
   // visual assets fetched into assets/library/ (tools/polyhaven.mjs): one line each (CC0 needs no credit; we give one anyway)
   const assets = [...new Set(readAssetRows(filmDir).map((r) => r.credit).filter(Boolean))];
   if (assets.length) L.push('ASSETS', '', ...assets, '');

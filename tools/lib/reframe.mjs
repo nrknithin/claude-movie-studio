@@ -7,6 +7,9 @@
 // Other modes (shots.json cuts.<cut>.camera):  {"mode":"offset","yaw_deg":-6}   constant yaw, no subject needed
 //                                              {"mode":"dolly_back","distance":1.2}   back along the view axis, then re-aim
 //                                              {"mode":"none"}   camera as exported
+// Subject that is a character model (shots[].track = { label, at, moves: [{to, start, end}] }, built by tools/render.mjs from
+// the shot's characters[] entry): the model is not a glb node, so the subject point is where render/player.mjs puts the model
+// in that frame: on the MARK_ node `at`, then moved in a straight line toward each `to` mark between the move's start and end.
 // camera_from: a shot without its own CAM_<id> node borrows another shot's camera (node + clip), stretched over its own frames.
 // Every re-aimed camera gets one clip CAM_<id>_action keyed per frame at ABSOLUTE film time (frame/fps) and node extras
 // frame_start/frame_last, which is what render/player.mjs reads as time base "global". A lens ramp (extras lens_mm_start/end)
@@ -40,7 +43,7 @@ function writeGlb(json, bin) {
   return Buffer.concat([head, jh, j, bh, b]);
 }
 
-// opts: { fps, aspect (target w/h), srcAspect (film w/h), shots: [{ id, start, end, subject, camera:{mode,...}, from:{id,start,end}|null }] }
+// opts: { fps, aspect (target w/h), srcAspect (film w/h), shots: [{ id, start, end, subject, track|null, camera:{mode,...}, from:{id,start,end}|null }] }
 // Returns { buf, report: [{shot, mode, subject, source, yaw_deg:[min,max], ndc_before, ndc_after, note}] }.
 export function reframeGlb(src, opts) {
   const { json, bin } = readGlb(src);
@@ -148,9 +151,19 @@ export function reframeGlb(src, opts) {
     const borrowed = srcShot !== shot;
     if (r.mode === 'none' && !borrowed) { r.note = 'camera as exported'; continue; }
     const { chs, base } = camClip(ci, borrowed ? `CAM_${srcShot.id}` : name, srcShot);
-    const subj = shot.subject ? byName(shot.subject) : -1;
+    const track = shot.track && byName(shot.track.at) >= 0 ? shot.track : null;      // a character model on its marks
+    const subj = track ? byName(track.at) : shot.subject ? byName(shot.subject) : -1;
     const needSubject = r.mode === 'reaim' || r.mode === 'dolly_back';
-    if (needSubject && subj < 0) r.note = shot.subject ? `subject node ${shot.subject} is not in the glb: no re-aim` : 'no subject: no re-aim';
+    if (shot.track) r.character = shot.track.label;
+    if (needSubject && subj < 0) r.note = shot.track ? `mark ${shot.track.at} of ${shot.track.label} is not in the glb: no re-aim` : shot.subject ? `subject node ${shot.subject} is not in the glb: no re-aim` : 'no subject: no re-aim';
+    const subjectPos = (f, gt) => {
+      const p = new Vector3().setFromMatrixPosition(worldOf(subj, gt));
+      for (const mv of track?.moves || []) {
+        const ti = f >= mv.start ? byName(mv.to) : -1;
+        if (ti >= 0) p.lerp(new Vector3().setFromMatrixPosition(worldOf(ti, gt)), Math.min(1, Math.max(0, (f - mv.start) / Math.max(1, mv.end - mv.start))));
+      }
+      return p;
+    };
     const yfov = camDef?.perspective?.yfov;
     const l0 = Number.isFinite(+ex.lens_mm_start) ? +ex.lens_mm_start : null, l1 = Number.isFinite(+ex.lens_mm_end) ? +ex.lens_mm_end : null;
     const zoom = l0 != null && l1 != null && Math.abs(l1 - l0) > 1e-3;
@@ -179,7 +192,7 @@ export function reframeGlb(src, opts) {
       let yaw = 0;
       if (r.mode === 'offset') yaw = ((+cam.yaw_deg || 0) * Math.PI) / 180;
       else if (needSubject && subj >= 0) {
-        const sp = new Vector3().setFromMatrixPosition(worldOf(subj, gt));
+        const sp = subjectPos(f, gt);
         const ndc = (a) => { const q = new Quaternion().setFromAxisAngle(UP, a).multiply(rot); const p = sp.clone().sub(pos).applyQuaternion(q.invert()); return p.z < 0 ? p.x / -p.z / th : Math.sign(p.x || 1) * 1e6; };
         const x0 = ndc(0);
         before = Math.max(before, Math.min(99, Math.abs(x0)));

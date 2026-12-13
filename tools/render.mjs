@@ -11,7 +11,10 @@
 //   The player is unchanged: the cut renders from a derived view of the film in render/cuts/<cut>/ (shots.json with the cut's
 //   size and shots; set glbs with the cameras re-aimed for the aspect by tools/lib/reframe.mjs, report in reframe.json).
 //   The view also holds a copy of what the look needs (direction/look.json, direction/sets.json, film-relative LUT files, the
-//   sets' HDRI files), so a cut is rendered with the same look.json grade, post effects and HDRI light as the full film.
+//   sets' HDRI files), so a cut is rendered with the same look.json grade, post effects and HDRI light as the full film,
+//   and of what the character models need (export/characters/<slug>.glb of the cut's shots, direction/lipsync.json), so a
+//   cut shows the same models, motion and lip sync. A 9:16 camera whose subject is a character model is re-aimed at the
+//   model where it stands or walks in each frame (its MARK_ nodes), not at a CHR_ node.
 //   Without --cut (or with --cut full) the full cut is rendered exactly as before, into render/clips/<mode>/<shot>.mp4; a film
 //   with reel-only shots renders its full cut from a view that leaves those shots out (same pixels, same hashes).
 //   Director gate: exits 1 before touching anything while manifest reviews.director.status is not "approved"
@@ -45,6 +48,7 @@ import { copyFileSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { cutClipHash, cutClipRel, cutShotIds, cutSize, getCut, inCut, usesCuts } from './lib/cuts.mjs';
 import { reframeGlb } from './lib/reframe.mjs';
 import { CLIP_LEVEL, CLIP_LIMIT } from './lib/look.mjs';
+import { actionItems, charEntries, charGlbRel } from './lib/characters.mjs';
 
 const argv = process.argv.slice(2);
 const flag = (n) => argv.includes(`--${n}`);
@@ -70,7 +74,8 @@ const cutIds = cut ? new Set(cutShotIds(cut)) : usesCuts(filmJson) ? new Set(fil
 
 // view: the film as the player sees it for this cut (only when the film uses cuts). Derived files live under render/cuts/<cut>/:
 // shots.json with the cut's size and shots, the set glbs (cameras re-aimed for the cut's aspect) and a copy of everything the
-// look needs (direction/look.json, direction/sets.json, film-relative LUT files, the sets' HDRI files) at the same relative paths.
+// look needs (direction/look.json, direction/sets.json, film-relative LUT files, the sets' HDRI files) and the character models
+// need (export/characters/<slug>.glb, direction/lipsync.json) at the same relative paths.
 function readJson(f) { try { return JSON.parse(readFileSync(f, 'utf8')); } catch { return null; } }
 function mirror(viewDir, rel) {   // copy a film-relative file into the view (only when it changed); a file the film lacks is removed, so the player reports it missing as for the film
   if (rel.startsWith('/') || /^[A-Za-z]:/.test(rel) || rel.split(/[\\/]/).includes('..')) return;
@@ -79,6 +84,15 @@ function mirror(viewDir, rel) {   // copy a film-relative file into the view (on
   const a = statSync(src), b = existsSync(dst) ? statSync(dst) : null;
   if (b && b.size === a.size && b.mtimeMs >= a.mtimeMs) return;
   mkdirSync(dirname(dst), { recursive: true }); copyFileSync(src, dst);
+}
+// A cut camera whose subject is a character model (cuts.json cameras.<shot>.subject_character, tools/cut_plan.mjs): the
+// model is not a node of the set glb, it stands on the set's MARK_ nodes and may walk between them. The track gives the
+// re-aim the same path the player walks it on (render/player.mjs updateCharacters): start mark, then every `to` move.
+function subjectTrack(shot, cam) {
+  if (!cam.subject_character) return null;
+  const e = charEntries(shot).find((x) => x.name === cam.subject_character);
+  if (!e) return null;
+  return { label: `${e.name} (character model)`, at: e.at, moves: actionItems(e, shot).filter((i) => i.to).map((i) => ({ to: i.to, start: i.start ?? shot.start, end: i.move_end })) };
 }
 function buildView(quiet = false) {
   if (!cutIds) return filmDir;
@@ -94,7 +108,7 @@ function buildView(quiet = false) {
     if (!cut) { copyFileSync(srcGlb, dst); continue; }
     try {
       const r = reframeGlb(readFileSync(srcGlb), { fps: filmJson.fps || 24, aspect: cut.width / cut.height, srcAspect: (filmJson.width || 16) / (filmJson.height || 9),
-        shots: vShots.filter((s) => s.set === setName).map((s) => { const c = cut.cameras?.[s.id] || {}; return { id: String(s.id), start: s.start, end: s.end, subject: c.subject || null, camera: c, from: c.from || null }; }) });
+        shots: vShots.filter((s) => s.set === setName).map((s) => { const c = cut.cameras?.[s.id] || {}; return { id: String(s.id), start: s.start, end: s.end, subject: c.subject || null, track: subjectTrack(s, c), camera: c, from: c.from || null }; }) });
       writeFileSync(dst, r.buf); report.push(...r.report.map((x) => ({ set: setName, ...x })));
     } catch (e) { console.error(`cut ${cut.id}: cannot re-aim the cameras of export/${setName}.glb (${e.message}); using it as exported`); copyFileSync(srcGlb, dst); report.push({ set: setName, shot: null, note: `not re-aimed: ${e.message}` }); }
   }
@@ -103,7 +117,11 @@ function buildView(quiet = false) {
   const lookJ = readJson(join(filmDir, 'direction', 'look.json')), setsJ = readJson(join(filmDir, 'direction', 'sets.json'));
   const lutNames = [lookJ?.film, ...Object.values(lookJ?.scenes || {}), filmJson.look_params, ...vShots.map((s) => s.look_params)].map((l) => l?.grade?.lut).filter((n) => typeof n === 'string' && /[/.]/.test(n));
   const hdris = [...new Set(vShots.map((s) => s.set))].map((n) => setsJ?.sets?.[n]?.hdri).filter((h) => typeof h === 'string' && h);
-  for (const rel of new Set(['direction/look.json', 'direction/sets.json', ...lutNames, ...hdris])) mirror(viewDir, rel);
+  // so do the character models: the player loads export/characters/<slug>.glb and direction/lipsync.json from the folder it
+  // is given (motion clips come from the repo's assets/library/motions/, not from the film), so a cut shows the same
+  // models, in the same poses and with the same lip sync as the full film
+  const charGlbs = vShots.flatMap((s) => charEntries(s).map((e) => charGlbRel(e.name)));
+  for (const rel of new Set(['direction/look.json', 'direction/sets.json', ...lutNames, ...hdris, ...charGlbs, ...(charGlbs.length ? ['direction/lipsync.json'] : [])])) mirror(viewDir, rel);
   if (cut) {
     writeFileSync(join(viewDir, 'reframe.json'), JSON.stringify({ cut: cut.id, aspect: cut.aspect, keep: 'centre third', shots: report }, null, 2) + '\n');
     if (!quiet) for (const x of report) if (x.shot) log(`[${x.shot}] ${cut.id} camera: ${x.mode}${x.subject ? ` on ${x.subject}` : ''}, yaw ${x.yaw_deg[0]}..${x.yaw_deg[1]} deg${x.ndc_before != null ? `, subject |x| ${x.ndc_before} -> ${x.ndc_after}` : ''}${x.note ? ` (${x.note})` : ''}`);
@@ -132,7 +150,7 @@ if (flag('check-exposure')) {
     const r = spawnSync('node', [join(ROOT, 'vendor', 'cinecode', 'capture.mjs'), '--url', player, '--params', params.toString(), '--out', dir, '--frames', String(p.frame),
       ...(process.env.CAPTURE_FLAGS?.trim() ? ['--flags', process.env.CAPTURE_FLAGS.trim()] : [])], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
     const png = existsSync(dir) ? readdirSync(dir).find((f) => f.endsWith('.png')) : null;
-    if (r.status !== 0 || !png) { results.push({ ...p, ok: false, error: (/missing (?:export\/\S+\.glb|node CAM_\S+ in export\/\S+\.glb|hdri \S+|lut \S+)/.exec(r.stderr || '') || [`capture failed (exit ${r.status})`])[0] }); continue; }
+    if (r.status !== 0 || !png) { results.push({ ...p, ok: false, error: (/missing (?:export\/\S+\.glb|node (?:CAM|MARK)_\S+ in export\/\S+\.glb|hdri \S+|lut \S+)|missing motion clip \"[^\"]+\"/.exec(r.stderr || '') || [`capture failed (exit ${r.status})`])[0] }); continue; }
     const raw = spawnSync('ffmpeg', ['-hide_banner', '-nostdin', '-loglevel', 'error', '-i', join(dir, png), '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-'], { maxBuffer: 1 << 30 });
     if (raw.status !== 0 || !raw.stdout?.length) { results.push({ ...p, ok: false, error: 'ffmpeg could not decode the frame' }); continue; }
     const px = raw.stdout, n = px.length / 3;
@@ -172,6 +190,7 @@ const hashFor = (s, cur, v) => (cut ? cutClipHash(s.inputs_hash, cut, mode, cut.
 const setClip = (s, rec) => { if (cut) ((s.cut_clips ||= {})[cut.id] ||= {})[mode] = rec; else s.clips[mode] = rec; };
 
 const viewDir = buildView();
+const filmShots = filmJson.shots || [];
 const variant = variantOf({ debug: flag('debug'), fallback: flag('fallback') });   // folded into the clip hash: burn-in/placeholder clips are not "up to date" for a normal render
 const wanted = val('shots') ? val('shots').split(',').map((s) => s.trim()) : null;
 if (wanted) for (const id of wanted) if (!m.shots.some((s) => s.id === id)) { console.error(`unknown shot ${id}`); process.exit(2); }
@@ -189,7 +208,7 @@ const runCapture = (args) => {
   log(`> node ${args.join(' ')}`);
   const r = spawnSync('node', args, { stdio: ['ignore', 'inherit', 'pipe'], encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
   if (r.stderr) process.stderr.write(r.stderr);
-  const miss = /missing (?:export\/\S+\.glb|node CAM_\S+ in export\/\S+\.glb|hdri \S+|lut \S+)|CAM_\S+ keyed from 0, expected frame_start \d+ \(re-export with slide_to_zero off\)/.exec(r.stderr || '');
+  const miss = /missing (?:export\/\S+\.glb|node (?:CAM|MARK)_\S+ in export\/\S+\.glb|hdri \S+|lut \S+)|missing motion clip \"[^\"]+\"|CAM_\S+ keyed from 0, expected frame_start \d+ \(re-export with slide_to_zero off\)/.exec(r.stderr || '');
   return { status: r.status, error: miss ? miss[0] : null };
 };
 
@@ -247,6 +266,10 @@ for (const shot of m.shots) {
   const dir = join(filmDir, 'render', 'frames', mode, ...(cut ? [cut.id] : []), shot.id), n = shot.end - shot.start;
   const have = existsSync(dir) ? readdirSync(dir).filter((f) => /^\d{6}\.png$/.test(f)).length : 0;
   log(`[${shot.id}] render ${mode} frames ${shot.start}-${shot.end - 1} (${n} frames, ${have} already on disk)`);
+  // character models of this shot: where each stands, which clips it plays, whether its model is there
+  const src = filmShots.find((s) => s.id === shot.id);
+  for (const e of charEntries(src || {})) log(`[${shot.id}] character ${e.name} at ${e.at}: ${actionItems(e, src).map((i) => `clip ${i.clip}${i.to ? ` to ${i.to}` : ''} from frame ${i.start}`).join(', ') || 'no clip (rest pose)'}`
+    + `${e.line ? `, speaks ${e.line}` : ''}${existsSync(join(filmDir, charGlbRel(e.name))) ? '' : ` (no ${charGlbRel(e.name)}: placeholder)`}`);
   const args = [capture, '--url', player, '--params', params.toString(), '--out', dir, '--start', String(shot.start), '--end', String(shot.end - 1), '--workers', val('workers') ?? '1', ...captureFlags];
   if (flag('force')) args.push('--fresh');
   const t0 = Date.now();

@@ -5,6 +5,9 @@
 //   "cuts": ["full","reels"]            which cuts use the shot. Default ["full"]. A reel-only shot is ["reels"]. Object form
 //           {"full":{}, "reels":{"camera":{"mode":"dolly_back","distance":1.2}}} carries a per-cut camera override.
 //   "subject": "CHR_MARA"               glb node the 9:16 camera keeps in the centre third (default: CHR_<first character>).
+//                                       When that character is a character model (an object in characters[], tools/lib/characters.mjs)
+//                                       there is no CHR_ node: cut_plan writes the model's start mark as `subject` plus
+//                                       `subject_character`, and the re-aim follows the model along its `to` moves.
 //   "camera_from": "S03"                reel-only shots: borrow that shot's camera (same set), stretched over this shot, so the
 //                                       set glb is not re-exported and no full-cut clip goes stale.
 //   "loop": {"head_fake": 600, "rehook": 700}   global frames of the story-loop marks used by the short-format timing checks.

@@ -10,6 +10,7 @@
 //   camera.side "A"|"B", screen_direction, crosses_line, continuity_break "<reason>", blocking{char:{mark,facing}}, wardrobe{char:label}
 import { existsSync, readFileSync, openSync, readSync, closeSync } from 'node:fs';
 import { join, resolve } from 'node:path';
+import { charEntries, charNames, marksOf } from './lib/characters.mjs';
 
 const argv = process.argv.slice(2);
 const dir = argv.find((a) => !a.startsWith('--'));
@@ -105,12 +106,12 @@ for (const [num, list] of ordered) {
   // 4. characters vs scene + set
   const sceneChars = ms?.characters?.length ? new Set(ms.characters.map(norm)) : null;
   for (const s of list) {
-    for (const c of s.characters ?? []) {
+    for (const c of charNames(s)) {
       if (sceneChars && !sceneChars.has(norm(c))) add('error', 'CHAR_NOT_IN_SCENE', num, s.id, `"${c}" is in the shot but not in manifest scene ${num} characters`);
       const se = sets[s.set];
       if (se?.characters && !se.characters.map(norm).includes(norm(c))) add('error', 'CHAR_NOT_IN_SET', num, s.id, `"${c}" is not listed in sets.json "${s.set}".characters`);
     }
-    for (const c of Object.keys(s.blocking ?? {})) if (!(s.characters ?? []).map(norm).includes(norm(c))) add('warn', 'BLOCKING_CHAR_ABSENT', num, s.id, `blocking lists "${c}" who is not in characters[]`);
+    for (const c of Object.keys(s.blocking ?? {})) if (!charNames(s).map(norm).includes(norm(c))) add('warn', 'BLOCKING_CHAR_ABSENT', num, s.id, `blocking lists "${c}" who is not in characters[]`);
   }
   // 5. adjacent shots: 180 rule, blocking, wardrobe, jump cut
   for (let i = 1; i < list.length; i++) {
@@ -143,7 +144,9 @@ for (const [name, g] of Object.entries(glbs)) {
     if (s.camera_object && !g.nodes.includes(s.camera_object)) add('error', 'CAMERA_MISSING', s.scene?.number ?? null, s.id, `${s.camera_object} not found in export/${name}.glb`);
     else if (s.camera_object && !g.cameras.includes(s.camera_object)) add('warn', 'CAMERA_NOT_CAMERA', s.scene?.number ?? null, s.id, `${s.camera_object} exists in ${name}.glb but is not a camera node`);
   }
-  for (const c of new Set(used.flatMap((s) => s.characters ?? []))) if (!hasName(g, 'chr_', c)) add('error', 'GLB_CHAR_MISSING', null, null, `export/${name}.glb has no node for character "${c}" (expected CHR_${c.replace(/\s+/g, '_')})`);
+  // character models (characters[] objects) stand on MARK_ nodes of the set; only named characters need a CHR_ node
+  for (const s of used) for (const e of charEntries(s)) for (const mk of marksOf(e, s)) if (!g.nodes.includes(mk)) add('error', 'GLB_MARK_MISSING', s.scene?.number ?? null, s.id, `export/${name}.glb has no node ${mk} (mark of ${e.name})`);
+  for (const c of new Set(used.flatMap((s) => (s.characters ?? []).filter((x) => typeof x === 'string')))) if (!hasName(g, 'chr_', c)) add('error', 'GLB_CHAR_MISSING', null, null, `export/${name}.glb has no node for character "${c}" (expected CHR_${c.replace(/\s+/g, '_')})`);
   for (const p of new Set(used.flatMap((s) => s.props ?? []))) if (!hasName(g, 'prop_', p)) add('error', 'GLB_PROP_MISSING', null, null, `export/${name}.glb has no node for prop "${p}" (expected PROP_${p.replace(/\s+/g, '_')})`);
   if (!g.lights.length) add('warn', 'GLB_NO_LIGHTS', null, null, `export/${name}.glb has no lights (player adds a key from look_params)`);
 }

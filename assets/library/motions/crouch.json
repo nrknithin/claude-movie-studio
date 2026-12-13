@@ -1,0 +1,11 @@
+{
+  "clip": "crouch",
+  "file": "crouch.glb",
+  "loop": false,
+  "duration_s": 0.8,
+  "licence": "CC0-1.0",
+  "source_url": "https://github.com/nrknithin/claude-movie-studio/blob/main/tools/fixtures/make_character_glb.mjs",
+  "credit": "Motion \"crouch\": procedural clip, claude-movie-studio (CC0)",
+  "redistribute": true,
+  "note": "procedural placeholder motion (tools/fixtures/make_character_glb.mjs --motions); a captured clip with a licence record can replace it"
+}

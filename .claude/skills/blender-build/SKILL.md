@@ -68,6 +68,9 @@ Shim API and signatures: `vendor/escapement/studio_live.py` (docstring at the to
    `S.placeholder_prop(name, size, loc)` → `PROP_<NAME>` for props you do not build properly. Names go through
    `S.obj_key` (upper-case, `_`), matching shots.json `characters` / `props`. Block movement by keying the
    `CHR_` root (`C.key_vec(root, "location", [(f, (x, y, 0)), ...])`).
+   Character models (objects in shots.json `characters[]`, skill character-build) are NOT built here: add one
+   empty per mark they name (`at`, action `to`, a `MARK_` `look_at`), named exactly `MARK_<name>`, on the ground
+   where the character stands, its local +Z (glTF) pointing the way the character faces; they export with the set.
    Upgrades (only when the placeholder is not enough): `search_assets` + `import_asset` (Poly Haven CC0,
    Sketchfab licences vary, Poly Pizza CC0/CC-BY: record the credit in build-log.md) with `target_size`, or
    `generate_3d` (one object per call, 1-3 min, **may cost the user money or Premium credits: ask first**).

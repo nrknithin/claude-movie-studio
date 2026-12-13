@@ -64,6 +64,10 @@ Screenplay in, direction out. Method and vocabulary come from the vendored cinec
 "set":           "kitchen"            // lowercase slug = location = <set>.glb name; same place -> same slug across scenes
 "camera_object": "CAM_S07"            // always CAM_<id>; Blender keys one camera per shot with this name
 "characters":    ["Mara", "Odd"]      // as written in the Fountain cues (case as in the script)
+                 // a character with a model (export/characters/<slug>.glb, skill character-build) is an object instead of a name:
+                 // {"name":"Mara","at":"MARK_door","action":[{"clip":"walk","to":"MARK_gate","end":130},{"clip":"idle","start":130}],
+                 //  "look_at":"MARK_gate","line":"S03_01"}   at/to = MARK_<name> nodes of the set; action = one clip name or a list with
+                 //  global start frames; look_at = a mark, "camera" or another character; line = "<shot>_<nn>" of a dialogue line it speaks
 "props":         ["Kettle"]           // props the shot uses or shows; [] if none
 "dialogue":      [{"cue":"Mara","line":"You are late.","start":12,"end":36}]   // global frames inside the shot; [] if none
 ```
@@ -73,7 +77,7 @@ Shot ids: `S01`, `S02` ... (letters/digits/underscore only; the id becomes the B
 The reels cut renders the same shots again at 9:16 from the same set glbs. The camera keeps its position, its keyed path and its vertical field of view (so the horizontal field narrows to the tall frame), and the aim yaws just enough to keep the shot's subject in the centre third. Optional per-shot fields (none of `cuts`, `subject`, `loop` changes a shot's `inputs_hash`, so tagging a finished film re-renders nothing):
 ```
 "cuts":        ["full","reels"]       // which cuts use the shot; default ["full"]; a reel-only shot is ["reels"]
-"subject":     "CHR_MARA"             // glb node the 9:16 camera keeps in the centre third (default CHR_<first character>)
+"subject":     "CHR_MARA"             // glb node the 9:16 camera keeps in the centre third (default CHR_<first character>); a character MODEL (object entry in characters[]) is followed on its MARK_ nodes, walk included
 "loop":        {"head_fake": 624, "rehook": 792}   // global frames of the story-loop marks (story-loops timing rules)
 "camera_from": "S03"                  // reel-only shots: reuse that shot's camera (same set), stretched over this shot,
                                       // so no set glb is re-exported for a reel-only shot

@@ -1040,6 +1040,174 @@
         }
       }
     },
+    "characters": {
+      "type": "object",
+      "description": "character build (tools/characters.mjs plan): on-screen character -> model, rig and status",
+      "additionalProperties": {
+        "type": "object",
+        "required": [
+          "slug",
+          "model",
+          "rig",
+          "status",
+          "shots"
+        ],
+        "properties": {
+          "slug": {
+            "type": "string"
+          },
+          "look": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "reference_image": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "model": {
+            "type": "object",
+            "description": "source: supplied | generated | fixture | null (no model yet); a generated model also records generator, approved (the user's OK for that use) and optional credit",
+            "properties": {
+              "source": {
+                "enum": [
+                  "supplied",
+                  "generated",
+                  "fixture",
+                  null
+                ]
+              },
+              "wanted": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "generator": {
+                "type": "string"
+              },
+              "approved": {
+                "type": "string"
+              },
+              "credit": {
+                "type": "string"
+              }
+            }
+          },
+          "glb": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "hash": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "rig": {
+            "type": "object",
+            "properties": {
+              "status": {
+                "enum": [
+                  "ok",
+                  "failed",
+                  "none"
+                ]
+              },
+              "backend": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "problems": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "lip_sync": {
+            "enum": [
+              "jaw",
+              "mouthOpen",
+              "none"
+            ]
+          },
+          "placement": {
+            "enum": [
+              "marks",
+              "set node"
+            ]
+          },
+          "status": {
+            "enum": [
+              "rigged",
+              "static",
+              "missing"
+            ]
+          },
+          "shots": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      }
+    },
+    "motions": {
+      "type": "array",
+      "description": "motion clips used by the shots (tools/characters.mjs plan); every one is credited in the end credits",
+      "items": {
+        "type": "object",
+        "required": [
+          "clip",
+          "file",
+          "licence",
+          "source_url",
+          "credit"
+        ],
+        "properties": {
+          "clip": {
+            "type": "string"
+          },
+          "file": {
+            "type": "string"
+          },
+          "licence": {
+            "type": "string"
+          },
+          "source_url": {
+            "type": "string"
+          },
+          "credit": {
+            "type": "string"
+          },
+          "local": {
+            "type": "boolean"
+          },
+          "shots": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "characters": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      }
+    },
     "cuts": {
       "type": "array",
       "description": "cuts of the film (tools/lib/cuts.mjs). Absent = one full 16:9 cut. `full` is the film in outputs.final; `reels` are the 9:16 parts in outputs.reels (plan: direction/cuts.json).",
