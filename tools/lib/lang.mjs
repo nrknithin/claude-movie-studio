@@ -169,7 +169,8 @@ export function dialogueRows(filmDir, m, film, L) {
     const window = d.start != null && d.end != null ? d.end - d.start : s.end - s.start;
     rows.push({ shot: s.id, n: i + 1, cue: d.cue, line, start: d.start ?? s.start, end: d.end ?? s.end,
       window_s: +(window / fps).toFixed(2), voice: voice || null, direction, file, hash, wav: status,
-      dur: e?.dur ?? null, overrun: e?.dur != null && e.dur > window / fps });
+      dur: e?.dur ?? null, overrun: e?.dur != null && e.dur > window / fps,
+      style_words: direction.trim() ? direction.trim().split(/\s+/).length : 0, qa: e?.qa ?? null });
   });
   return { fps, rows };
 }

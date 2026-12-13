@@ -348,6 +348,27 @@
                 "type": "number",
                 "description": "seconds"
               },
+              "qa": {
+                "enum": [
+                  "pass",
+                  "warn",
+                  "fail"
+                ],
+                "description": "voice QA result from tools/voice_qa.mjs; a fail line is left out of the mix and refused by compose --final"
+              },
+              "qa_reasons": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "qa_hash": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "H(line hash, WAV bytes) at the last voice QA; a different value means the line is checked again"
+              },
               "mock": {
                 "type": "boolean",
                 "description": "tone placeholder from tools/tts_mock.mjs (e2e only); compose --final refuses it without --allow-mock"

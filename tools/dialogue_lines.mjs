@@ -3,6 +3,8 @@
 // Usage: node tools/dialogue_lines.mjs films/<t> [--json] [--lang <code>|all]
 // WAV status: missing | stale | ok. "ok" = manifest audio.dialogue[] entry has same hash and file exists.
 // hash = H(line, voice, direction of the manifest entry or ""), so a direction edit makes the line stale.
+// Also shows the voice QA result (qa=pass|warn|fail, tools/voice_qa.mjs) and flags a direction of more than 8 words
+// (STYLE-TOO-LONG; `style_words` in --json): Gemini reads long styles aloud, so shorten it before generating.
 // --lang <code>: the lines of one language of the manifest languages[] (tools/lib/lang.mjs). The primary language is the
 //   same list as without the flag; another language takes its text from screenplay/<id>.<code>.fountain (by line id), its
 //   voices from cast_voices.<code>, its WAVs from audio/dialogue/<code>/ and its entries from audio.languages.<code>.dialogue;
@@ -32,7 +34,7 @@ function list(code) {
 function print(r) {
   console.log(`${shots.title}${r.lang ? ` [${r.lang}]` : ""}: ${r.rows.length} dialogue line(s) @ ${r.fps} fps`);
   for (const x of r.rows) {
-    console.log(`${x.shot}_${String(x.n).padStart(2, "0")}  ${x.cue.padEnd(10)} f${x.start}-${x.end}  ${String(x.window_s).padStart(5)}s  voice=${x.voice || "-"}  wav=${x.wav}${x.overrun ? " OVERRUN" : ""}  "${x.line ?? ""}"`);
+    console.log(`${x.shot}_${String(x.n).padStart(2, "0")}  ${x.cue.padEnd(10)} f${x.start}-${x.end}  ${String(x.window_s).padStart(5)}s  voice=${x.voice || "-"}  wav=${x.wav}${x.overrun ? " OVERRUN" : ""}${x.qa ? ` qa=${x.qa}` : ""}${x.style_words > 8 ? ` STYLE-TOO-LONG(${x.style_words} words, max 8)` : ""}  "${x.line ?? ""}"`);
   }
   console.log(`${r.need} need generation, ${r.rows.length - r.need} up to date`);
 }

@@ -88,3 +88,13 @@ Still open after this pass (in addition to "Not verified" above):
 ## Blocked hosts
 
 None. `raw.githubusercontent.com` served the font and its licence (HTTP 200).
+
+## Merge of main (2026-12-13)
+
+`origin/main` (9386b99, voice QA, PR #10) merged into this branch. Both changes are kept; where they meet: `dialogue_lines` rows (built in `tools/lib/lang.mjs`) carry `qa` and `style_words` for every language; `tools/voice_qa.mjs` takes `--lang <code>|all` (another language: entries `audio.languages.<code>.dialogue[]`, reports `audio/qa/<code>/`, speech recognised as `<code>`); `mix --lang` leaves out and `compose --final --lang` refuses that language's qa-fail lines only. Run in a Linux cloud container, venv and model cache outside the repo (`VOICE_QA_VENV`, `VOICE_QA_CACHE`), no paid call:
+
+- `node tools/workflow_check.mjs`: `8 stage(s), 18 skill(s), 19 stage tool(s)`, OK, exit 0.
+- `npm run e2e`: `E2E PASS` (89 s, rerun 72 s), 105 steps ok, exit 0; includes main's voice QA steps (voice_qa, rerun, `--selftest`, qa-fail line left out of the mix and refused by `compose --final`) and this change's language steps, now with `voice_qa --lang all` (English 0 lines checked, every Malayalam line checked and `pass`, reports in `audio/qa/ml/`) and a failed Malayalam line left out of `mix --lang ml` and refused by `compose --final --lang ml` while English stays `pass`.
+- `npm run spec:validate`: 19 passed, 0 failed, exit 0.
+
+Not verified: voice QA with the real Whisper model on a real Malayalam line of a language version (mock lines skip recognition); the dashboard lists QA problems of the primary language only.

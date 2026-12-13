@@ -13,6 +13,7 @@
 //
 //   --final exits 1 before any work while manifest reviews.final_cut.status is not "approved" (--ignore-gate for fixtures).
 //   --draft is never gated. --final also exits 1 when any audio.dialogue entry is a mock line (tools/tts_mock.mjs), unless --allow-mock (e2e only).
+//   --final exits 1 first of all, naming the lines, when any audio.dialogue entry has `qa: "fail"` (tools/voice_qa.mjs); no flag overrides it.
 //
 // Timeline = manifest.timeline.items in order (shot clips from render/clips/<mode>/, trimmed to in..out).
 // item.transition is the transition INTO that item from the previous one: cut | dissolve | fade_black (xfade, `frames` overlap;
@@ -52,6 +53,13 @@ try { L = resolveLang(m0, lang); } catch (e) { console.error(`compose: ${e.messa
 const m = audioView(m0, L);          // that language's dialogue, mix and mix_hash; everything else is shared
 if (mode === 'final' && !flag('ignore-gate') && m.reviews?.final_cut?.status !== 'approved') {
   console.error(`compose: final_cut gate is ${m.reviews?.final_cut?.status ?? 'pending'}; approve the draft first (reviews.final_cut) or pass --ignore-gate`); process.exit(1);
+}
+// lines that failed voice QA (tools/voice_qa.mjs) never reach a final; there is no flag to pass them
+if (mode === 'final') {
+  const bad = (m.audio?.dialogue || []).filter((d) => d.qa === 'fail');
+  if (bad.length) { console.error(`compose: ${bad.length} dialogue line(s) failed voice QA: ${bad.map((d) => `${d.shot} ${d.cue} "${d.line}" (${(d.qa_reasons || []).join('; ') || 'see audio/qa'})`).join(', ')}; regenerate them in the voices stage and rerun node tools/voice_qa.mjs`); process.exit(1); }
+  const unchecked = (m.audio?.dialogue || []).filter((d) => d.file && !d.qa);
+  if (unchecked.length) console.warn(`compose: ${unchecked.length} dialogue line(s) were never checked by tools/voice_qa.mjs (${unchecked.map((d) => `${d.shot} ${d.cue}`).join(', ')})`);
 }
 // mock voice lines (tools/tts_mock.mjs, e2e only) never reach a real final
 if (mode === 'final' && !flag('allow-mock')) {

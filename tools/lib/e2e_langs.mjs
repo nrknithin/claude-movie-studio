@@ -2,7 +2,8 @@
 // Malayalam is added to the finished English film, the way `/film --resume <title> --langs en,ml` does it.
 // Files a skill would write come from tools/fixtures/e2e/langs/ (the translated screenplay); voices are tts_mock tones.
 // Checks: a language screenplay with a missing, an extra or an out-of-order line id fails fountain_check --lang naming the id;
-// only the Malayalam lines are generated and the English WAVs are untouched; a second run generates nothing; one mix per
+// only the Malayalam lines are generated and the English WAVs are untouched; a second run generates nothing; voice QA per
+// language (reports in audio/qa/ml/, a failed Malayalam line is left out of the Malayalam mix and refused by its final); one mix per
 // language; without captions the two finals have the same video frame hash and different audio; with captions the
 // Malayalam frame matches tools/fixtures/e2e/reference/caption-ml.png and the English frame does not; the credits list
 // the voice per language; manifest validate passes and all eight stages are done again.
@@ -75,6 +76,22 @@ export function languageVersions({ ROOT, DIR, FILM, ID, FIX, node, set, fail, lo
   if (mlWavs.length !== enWavs.length) fail(`${S}/voices`, `audio/dialogue/ml has ${mlWavs.length} WAV(s), expected ${enWavs.length}`);
   const again = node(S, 'tts_mock --lang ml (second run)', 'tools/tts_mock.mjs', [FILM, '--lang', 'ml']);
   if (!again.includes(`[ml] 0 mock line(s) written, ${mlWavs.length} already ok`)) fail(`${S}/tts_mock`, `second run generated lines again:\n${again}`);
+  // voice QA per language: the new language's mock lines are checked into audio/qa/ml/, the primary's results are kept
+  const qa = node(S, 'voice_qa --lang all', 'tools/voice_qa.mjs', [FILM, '--lang', 'all']);
+  if (!qa.includes('voice_qa: [en] 0 line(s) checked') || !qa.includes(`voice_qa: [ml] ${mlWavs.length} line(s) checked`)) fail(`${S}/voice_qa`, `expected 0 en and ${mlWavs.length} ml lines checked:\n${qa}`);
+  const mlLines = manifest().audio.languages.ml.dialogue;
+  if (mlLines.length !== mlWavs.length || mlLines.some((d) => d.qa !== 'pass')) fail(`${S}/voice_qa`, `ml mock lines should all pass: ${mlLines.map((d) => `${d.shot} ${d.cue}=${d.qa}`).join(', ')}`);
+  const mlReports = readdirSync(join(DIR, 'audio', 'qa', 'ml')).filter((f) => f.endsWith('.json'));
+  if (mlReports.length !== mlWavs.length) fail(`${S}/voice_qa`, `${mlReports.length} audio/qa/ml reports for ${mlWavs.length} lines`);
+  // a failed line of one language: left out of that language's mix and refused by its final only
+  const ml0 = mlLines[0], ml0Id = `${ml0.shot}_01`, mlHeard = join(DIR, 'e2e-heard-ml.json');
+  writeFileSync(mlHeard, JSON.stringify({ [ml0Id]: 'Thank you for watching, see you next time.' }));
+  node(S, `voice_qa --lang ml --lines ${ml0Id} (wrong words)`, 'tools/voice_qa.mjs', [FILM, '--lang', 'ml', '--lines', ml0Id, '--recogniser', 'mock', '--transcripts', mlHeard], { expect: 1 });
+  if (manifest().audio.languages.ml.dialogue[0].qa !== 'fail' || manifest().audio.dialogue.some((d) => d.qa !== 'pass')) fail(`${S}/voice_qa`, 'the ml failure was not written to audio.languages.ml only');
+  if (!node(S, 'mix --lang ml leaves out the qa-fail line', 'tools/mix.mjs', [FILM, '--lang', 'ml']).includes(`skipped dialogue ${ml0.file}: voice QA fail`)) fail(`${S}/voice_qa`, 'mix --lang ml did not leave the failed line out');
+  if (!node(S, 'compose --final --lang ml refused (qa fail)', 'tools/compose.mjs', [FILM, '--final', '--lang', 'ml', '--allow-mock', '--ignore-gate'], { expect: 1 }).includes(`${ml0.shot} ${ml0.cue}`)) fail(`${S}/voice_qa`, 'compose --lang ml did not name the failed line');
+  node(S, `voice_qa --lang ml --lines ${ml0Id} (re-check)`, 'tools/voice_qa.mjs', [FILM, '--lang', 'ml', '--lines', ml0Id]);
+  if (manifest().audio.languages.ml.dialogue[0].qa !== 'pass') fail(`${S}/voice_qa`, 're-check did not restore qa pass for ml');
   ok('only ml generated, en untouched', `${mlWavs.length} ml WAV(s), ${enWavs.length} en WAV(s) unchanged`);
 
   // sound: shared ambience/effects/music, one mix per language
