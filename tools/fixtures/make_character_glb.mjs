@@ -1,13 +1,14 @@
 #!/usr/bin/env node
 // make_character_glb.mjs - builds a small rigged humanoid glb and the procedural motion clips, with no Blender, no
 // generator and no download. Zero deps. Everything it writes is this project's own work, released CC0-1.0.
-// Usage: node tools/fixtures/make_character_glb.mjs <out.glb> [--prefix mixamorig:] [--omit-bone LeftUpLeg] [--unweighted] [--twist]
+// Usage: node tools/fixtures/make_character_glb.mjs <out.glb> [--prefix mixamorig:] [--omit-bone LeftUpLeg] [--unweighted] [--twist] [--morphs]
 //        node tools/fixtures/make_character_glb.mjs --motions <dir>
 // Character: a box figure 1.77 m tall in T-pose, facing +Z, feet on y = 0; one skinned mesh (vertex colours), one skin
 //   with the 16 standard bones (tools/lib/glb.mjs REQUIRED_BONES) plus Jaw; every vertex weighted 1.0 to one bone.
 //   --prefix P        bone names get the prefix P (e.g. "mixamorig:"), to test the retarget in tools/rig.mjs
 //   --omit-bone B     leaves bone B out (its children and vertices go to its parent), to test glb_inspect --rig
 //   --unweighted      the head vertices get weight 0, to test glb_inspect --rig
+//   --morphs          adds morph targets mouthOpen, blink and expr_afraid (head vertices move) for the word-timed lip-sync tests
 //   --twist           every bone gets a different rest rotation (its local axes are turned; the figure looks the same),
 //                     like rigs from other tools: the player's retarget must give the same picture as without it
 // --motions <dir>: writes <clip>.glb (the same skeleton without a mesh + one animation named <clip>, 30 keys per second,
@@ -21,12 +22,12 @@ import { dirname, join } from 'node:path';
 import { writeGlb } from '../lib/glb.mjs';
 
 const argv = process.argv.slice(2);
-const USAGE = 'Usage: node tools/fixtures/make_character_glb.mjs <out.glb> [--prefix <p>] [--omit-bone <Bone>] [--unweighted] [--twist]\n       node tools/fixtures/make_character_glb.mjs --motions <dir>';
+const USAGE = 'Usage: node tools/fixtures/make_character_glb.mjs <out.glb> [--prefix <p>] [--omit-bone <Bone>] [--unweighted] [--twist] [--morphs]\n       node tools/fixtures/make_character_glb.mjs --motions <dir>';
 const VALUED = ['--prefix', '--omit-bone', '--motions'];
 const opt = (k) => { const i = argv.indexOf(k); return i >= 0 ? (argv[i + 1] ?? '') : null; };
 const pos = argv.filter((a, i) => !a.startsWith('--') && !VALUED.includes(argv[i - 1]));
-const bad = argv.some((a) => a.startsWith('--') && !VALUED.includes(a) && !['--unweighted', '--twist'].includes(a)) || VALUED.some((k) => opt(k) === '');
-const motionsDir = opt('--motions'), prefix = opt('--prefix') || '', omitBone = opt('--omit-bone'), unweighted = argv.includes('--unweighted'), twist = argv.includes('--twist');
+const bad = argv.some((a) => a.startsWith('--') && !VALUED.includes(a) && !['--unweighted', '--twist', '--morphs'].includes(a)) || VALUED.some((k) => opt(k) === '');
+const motionsDir = opt('--motions'), prefix = opt('--prefix') || '', omitBone = opt('--omit-bone'), unweighted = argv.includes('--unweighted'), twist = argv.includes('--twist'), morphs = argv.includes('--morphs');
 if (bad || (motionsDir ? pos.length !== 0 : pos.length !== 1)) { console.error(USAGE); process.exit(2); }
 
 // ---- skeleton: [name, parent, world rest position]
@@ -124,6 +125,12 @@ function writeCharacter(out) {
     POSITION: b.add(new Float32Array(P), 'VEC3', 34962, true), NORMAL: b.add(new Float32Array(N), 'VEC3', 34962), COLOR_0: b.add(new Float32Array(C), 'VEC3', 34962),
     JOINTS_0: b.add(new Uint16Array(J), 'VEC4', 34962), WEIGHTS_0: b.add(new Float32Array(Wt), 'VEC4', 34962) },
     indices: b.add(new Uint16Array(I), 'SCALAR', 34963), material: 0 }] };
+  if (morphs) {                      // three small head morph targets; real models bring their own (extras.targetNames, as exporters write them)
+    const names = ['mouthOpen', 'blink', 'expr_afraid'];
+    mesh.extras = { targetNames: names };
+    mesh.weights = names.map(() => 0);
+    mesh.primitives[0].targets = names.map((n, k) => ({ POSITION: b.add(new Float32Array(P.map((v, i) => (i % 3 === 1 && v > 1.6 ? [-0.02, 0.01, 0.015][k] : 0))), 'VEC3', null, true) }));
+  }
   nodes.push({ name: 'Body', mesh: 0, skin: 0 });
   const { gltf, bin } = b.finish({
     asset: { version: '2.0', generator: 'claude-movie-studio make_character_glb', copyright: 'CC0-1.0' },
