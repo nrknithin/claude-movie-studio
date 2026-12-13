@@ -31,6 +31,11 @@
 //             first character on screen by 3 s (3 s rule), no stretch over 10 s without a new beat (cut, dialogue line, reads[]
 //             entry, loop mark: 10 s rule), head fake marked at least 5 s before the end (5 s rule), rehook marked in the last
 //             2 s (2 s rule).
+// Opening rule (add-opening-hook-rules), per reel part: the FIRST shot of the part (and the first shot of every opening variant, when the
+//             part has `openings` in cuts.json) needs action_from_frame_1: true or camera.move.moving_at_start: true, like the film's first
+//             shot (vendor/cinecode/validate_shots.py checks only that one). A part warning like the timing ones, so a kept one needs
+//             "part <N>: ... kept because ..." in stages.shots.note. Films without cuts.json are not affected. Opening variants must name
+//             known shots, 2 or 3 of them, and none may repeat a shot of the part's body.
 // --manifest: a warning that names a shot id becomes an error unless stages.shots.note has a line "<id>: <warning> kept because ..."
 //             (the reason a kept warning was accepted); a part warning needs a line "part <N>: <warning> kept because ...".
 // Exit 1 on errors; warnings do not fail (except unexplained ones under --manifest).
@@ -39,7 +44,7 @@ import { dirname, join, resolve } from 'node:path';
 import { builderOf, hasPlanCamera, planCameraFindings, setExtrasFindings } from './lib/sets_lib.mjs';
 import { CLIP_RE, MARK_RE, actionItems, charEntries, charNames, findClip, shotLines } from './lib/characters.mjs';
 import { wordsOf } from './lib/lipsync.mjs';
-import { CUT_IDS, inCut, objKey, reelOnly } from './lib/cuts.mjs';
+import { CUT_IDS, OPENING_VARIANTS_MAX, OPENING_VARIANTS_MIN, inCut, objKey, reelOnly } from './lib/cuts.mjs';
 
 const argv = process.argv.slice(2);
 const file = argv.find((a, i) => !a.startsWith('--') && !['--sets', '--manifest', '--cuts'].includes(argv[i - 1]));
@@ -234,6 +239,28 @@ if (existsSync(cutsFile)) {
     const pw = (msg) => partWarnings.push({ part: p.part, text: `part ${p.part} (${cut.id}): ${msg}` });
     let t = 0, firstChar = null, headFake = null, rehook = null;
     const beats = [];
+    // opening rule: the first shot of the part, and of each opening variant, moves from frame 1
+    const movesFromStart = (s) => s.action_from_frame_1 === true || (s.camera && typeof s.camera === 'object' && s.camera.move && typeof s.camera.move === 'object' && s.camera.move.moving_at_start === true);
+    const openingCheck = (label, firstItem) => {
+      const s = firstItem && byId.get(String(firstItem.shot));
+      if (s && !movesFromStart(s)) pw(`${label}first shot ${s.id} does not move from frame 1 (set action_from_frame_1: true or camera.move.moving_at_start: true; opening rule)`);
+    };
+    openingCheck('', (p.shots || [])[0]);
+    if (p.openings !== undefined) {
+      const ops = Array.isArray(p.openings) ? p.openings : [];
+      if (ops.length < OPENING_VARIANTS_MIN || ops.length > OPENING_VARIANTS_MAX) err(`cuts.json ${cut.id} part ${p.part}: openings must list ${OPENING_VARIANTS_MIN} or ${OPENING_VARIANTS_MAX} variants, found ${ops.length}`);
+      if (ops.length && !ops.some((o) => o.id === p.opening_pick)) err(`cuts.json ${cut.id} part ${p.part}: opening_pick ${JSON.stringify(p.opening_pick)} is not one of ${ops.map((o) => o.id).join(', ')}`);
+      const bodyIds = new Set((p.shots || []).filter((x) => !ops.some((o) => o.id === p.opening_pick && o.shots.some((y) => y.shot === x.shot))).map((x) => String(x.shot)));
+      for (const o of ops) {
+        for (const it of o.shots || []) {
+          const s = byId.get(String(it.shot));
+          if (!s) err(`cuts.json ${cut.id} part ${p.part} opening ${o.id}: unknown shot ${it.shot} (run node tools/cut_plan.mjs again)`);
+          else if (!inCut(s, cut.id)) err(`cuts.json ${cut.id} part ${p.part} opening ${o.id}: shot ${s.id} is not tagged for ${cut.id}`);
+          if (bodyIds.has(String(it.shot))) err(`cuts.json ${cut.id} part ${p.part} opening ${o.id}: shot ${it.shot} is also in the shared body`);
+        }
+        openingCheck(`opening ${o.id}: `, (o.shots || [])[0]);
+      }
+    }
     for (const it of p.shots || []) {
       const s = byId.get(String(it.shot));
       if (!s) { err(`cuts.json ${cut.id} part ${p.part}: unknown shot ${it.shot} (run node tools/cut_plan.mjs again)`); continue; }

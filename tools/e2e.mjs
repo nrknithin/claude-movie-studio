@@ -790,6 +790,58 @@ async function main() {
   }
   // ---- add-dashboard-reels-and-needs-you steps (end) ----
   // ---- add-final-file-check steps (end) ----
+  // ---- add-opening-hook-rules steps ----
+  {
+    // opening-hook rules on a small film folder made from the fixture files (no render): the per-part first-shot rule, opening variants
+    // (cut_plan, validate_shots_ext), lintReelSplit (plot_lint) and a film without cuts.json left alone. Fast: about 2 s.
+    const { makeHooksFilm } = await import('./fixtures/make_hooks_fixture.mjs');
+    const HF = join(FILM, 'render', 'hooks-film'), HD = join(ROOT, HF), shotsJ = join(HD, 'direction', 'shots.json'), rsF = join(HD, 'plot', 'reel-split.md');
+    makeHooksFilm(HD);
+    node('hooks', 'manifest init (hooks film)', 'tools/manifest.mjs', ['init', HF, '--format', 'short', '--cuts', 'full,reels'], { quiet: true });
+    node('hooks', 'cut_plan (3 opening variants)', 'tools/cut_plan.mjs', [HF], { quiet: true });
+    const plan = () => JSON.parse(readFileSync(join(HD, 'direction', 'cuts.json'), 'utf8')).cuts.find((c) => c.id === 'reels');
+    let p1 = plan().parts[0];
+    if (p1.openings?.length !== 3 || p1.opening_pick !== 'a' || p1.shots[0].shot !== 'S01' || p1.shots.some((x) => x.shot === 'R02')) fail('hooks/openings', `part 1 is not the picked opening a + body: ${JSON.stringify(p1)}`);
+    if (!['R02', 'R03'].every((id) => plan().shots.includes(id))) fail('hooks/openings', `cuts.json shots must list every variant's shots (they render as clips): ${plan().shots}`);
+    const vf = (extra = [], expect = 0) => node('hooks', `validate_shots_ext ${extra.join(' ') || '(plain)'}`.slice(0, 34), 'tools/validate_shots_ext.mjs', [shotsJ, ...extra], { expect, quiet: true });
+    if (!/opening c: first shot R03 does not move from frame 1/.test(vf())) fail('hooks/validate', 'the first shot of opening variant c (no motion) is not reported');
+    const mf = join(HD, 'production-manifest.json'), withNote = (n) => { const m = JSON.parse(readFileSync(mf, 'utf8')); m.stages.shots.note = n; writeFileSync(mf, JSON.stringify(m, null, 2)); };
+    withNote(''); if (!/unexplained/.test(vf(['--manifest', mf], 1))) fail('hooks/validate', 'an unexplained part warning must fail under --manifest');
+    withNote('part 1: opening c: first shot R03 does not move from frame 1 kept because the locked shot is the quiet variant'); vf(['--manifest', mf]);
+    // pick b: the part now starts on R02, which moves; the body stays shared
+    writeFileSync(rsF, readFileSync(rsF, 'utf8').replace('Opening pick: a', 'Opening pick: b'));
+    node('hooks', 'cut_plan (opening pick b)', 'tools/cut_plan.mjs', [HF], { quiet: true });
+    p1 = plan().parts[0];
+    if (p1.opening_pick !== 'b' || p1.shots[0].shot !== 'R02' || p1.shots.length !== 3 || p1.shots.some((x) => x.shot === 'S01')) fail('hooks/openings', `pick b did not give R02 + body: ${JSON.stringify(p1.shots)}`);
+    // a part whose first shot does not move (reel-split without variants: part 1 starts on S01, then S01 loses its motion)
+    const noMotion = JSON.parse(readFileSync(shotsJ, 'utf8')); const s01 = noMotion.shots.find((s) => s.id === 'S01'); delete s01.action_from_frame_1; s01.camera.move.moving_at_start = false;
+    writeFileSync(shotsJ, JSON.stringify(noMotion, null, 2));
+    writeFileSync(rsF, readFileSync(rsF, 'utf8').replace('Opening pick: b', 'Opening pick: a'));
+    node('hooks', 'cut_plan (pick a, S01 static)', 'tools/cut_plan.mjs', [HF], { quiet: true });
+    if (!/part 1 \(reels\): first shot S01 does not move from frame 1/.test(vf())) fail('hooks/validate', 'a part whose first shot does not move is not reported');
+    // bad variants: one variant only, and an opening shot that is also in the body
+    const goodRs = readFileSync(rsF, 'utf8');
+    writeFileSync(rsF, goodRs.replace('Opening shots: S01 | R02[0:96] | R03[0:48]', 'Opening shots: S01'));
+    if (!/lists 1 variant/.test(node('hooks', 'cut_plan (1 variant)', 'tools/cut_plan.mjs', [HF], { expect: 1, quiet: true }))) fail('hooks/openings', 'one opening variant is not refused');
+    writeFileSync(rsF, goodRs.replace('Opening shots: S01 | R02[0:96] | R03[0:48]', 'Opening shots: S01 | S02'));
+    if (!/also in the body/.test(node('hooks', 'cut_plan (variant in body)', 'tools/cut_plan.mjs', [HF], { expect: 1, quiet: true }))) fail('hooks/openings', 'an opening shot that is in the shared body is not refused');
+    // plot_lint: a clean split passes with the rehook pairing printed; bad hook lines are warnings, never failures
+    writeFileSync(rsF, goodRs);
+    const lintOut = node('hooks', 'plot_lint (hook rules, clean)', 'tools/plot_lint.mjs', [HF, '--gate'], { quiet: true });
+    if (!/part 1 rehook: So where was he\?\s+part 2 big question: Where was Odd\?/.test(lintOut)) fail('hooks/plot_lint', `the rehook is not printed beside the next part's big question:\n${lintOut}`);
+    if (/\n\s+warning /.test(lintOut)) fail('hooks/plot_lint', `a clean split has a warning:\n${lintOut}`);
+    writeFileSync(rsF, goodRs.replace('Big question: Why was Odd late?', 'Big question: Where is he. Why was he late?').replace('Opening line: "Odd is late." (~2 s)', 'Opening line: "Part 3: previously, Odd was late and the kettle went cold again." (~4 s)')
+      .replace('sits over the kettle', 'is read out by the voice'));
+    const bad = JSON.parse(node('hooks', 'plot_lint (bad hook lines = warnings)', 'tools/plot_lint.mjs', [HF, '--gate', '--json'], { quiet: true }));
+    for (const re of [/big question is more than one sentence/, /opening line takes 4 s/, /leads in with the part or a recap/, /muted test leans on sound/]) if (!bad.reel_signals.some((x) => x.severity === 'warning' && re.test(x.message))) fail('hooks/plot_lint', `missing warning ${re}: ${JSON.stringify(bad.reel_signals)}`);
+    if (bad.counts.blocker || bad.findings.length) fail('hooks/plot_lint', `hook rules must never be findings: ${JSON.stringify(bad.findings)}`);
+    // films without cuts.json: the plain fixture shots.json is validated as before (no part rule, no warning about parts)
+    const plain = node('hooks', 'validate_shots_ext (no cuts.json)', 'tools/validate_shots_ext.mjs', [join(FIX, 'shots', 'direction', 'shots.json')], { quiet: true });
+    if (/part \d/.test(plain)) fail('hooks/validate', `a film without cuts.json got a part finding:\n${plain}`);
+    // the first-second gate (tools/lib/qc.mjs) is the one the final_cut gate shows; the opening rule here is its static twin
+    okLine('hooks', 'opening-hook rules', '3 opening variants (pick a/b, 1 and a body-clash refused), per-part first-shot rule, lintReelSplit as warnings');
+  }
+  // ---- add-opening-hook-rules steps (end) ----
   return { final: join(FILM, 'out', `${ID}-final.mp4`), duration: fd, resumed: finished, reels: reels ? reels.map((r) => ({ file: join(FILM, r.file), duration: r.duration, captions: r.captions })) : null, langs };
 }
 
