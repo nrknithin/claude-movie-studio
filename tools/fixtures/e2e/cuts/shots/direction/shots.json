@@ -43,7 +43,20 @@
             }
           ],
           "look_at": "Odd",
-          "line": "S01_01"
+          "line": "S01_01",
+          "expression": "calm",
+          "expressions": [
+            {
+              "word": 2,
+              "name": "afraid"
+            }
+          ],
+          "looks": [
+            {
+              "word": 3,
+              "target": "camera"
+            }
+          ]
         },
         "Odd"
       ],

@@ -58,6 +58,12 @@
 //   lip sync: <film>/direction/lipsync.json (tools/characters.mjs lipsync) holds a loudness envelope per spoken line at
 //           30 fps; the value at film time drops the Jaw bone (up to 20 degrees, about the character's left-right axis) or
 //           drives the mouthOpen morph target.
+//           Word-timed (version 2 of lipsync.json, tools/lib/lipsync.mjs): a line with `mouth` runs [[frame, level], ...] shows
+//           those mouth shapes (held at least 2 frames) instead of the raw envelope; a file with only `env` renders as before.
+//           `blinks` { <character>: { times, dur_s } } close the lids (morph target blink, eyeBlink or eyesClosed) at those film
+//           times; `expressions` of a line fade the morph target "expr_<name>" (or "<name>") in over 0.1 s, finishing at the
+//           word, and the previous one out; `looks` of a line turn the head to a new target over 0.15 s (a model without such
+//           morph targets simply shows none of them). The shot's entry `expression` is the one before the first change.
 //           No envelope yet (before the voices stage) or neither on the model: the mouth stays shut.
 //           A film with language versions has ONE picture: the envelopes are those of the primary language's lines
 //           (tools/characters.mjs lipsync), whatever language a version is heard in.
@@ -256,7 +262,7 @@ async function main() {
   async function loadCharacter(name) {
     const slug = slugOf(name);
     if (characters.has(slug)) return characters.get(slug);
-    const c = { name, slug, holder: new THREE.Group(), bones: new Map(), all: [], rest: new Map(), info: new Map(), morphs: [], own: [], baked: new Map(), static: true, missing: false };
+    const c = { name, slug, holder: new THREE.Group(), bones: new Map(), all: [], rest: new Map(), info: new Map(), morphs: [], morphAll: [], own: [], baked: new Map(), static: true, missing: false };
     c.holder.name = `CHARACTER_${slug}`;
     try {
       const dir = `${FILM}export/characters/`, res = await fetch(`${dir}${slug}.glb`, { cache: 'no-store' });
@@ -267,7 +273,7 @@ async function main() {
       c.root = gltf.scene; c.own = gltf.animations || []; c.holder.add(c.root);
       let skinned = false;
       c.root.traverse((o) => {
-        if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; if (o.isSkinnedMesh) { o.frustumCulled = false; skinned = true; } if (o.morphTargetDictionary && 'mouthOpen' in o.morphTargetDictionary) c.morphs.push(o); }
+        if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; if (o.isSkinnedMesh) { o.frustumCulled = false; skinned = true; } if (o.morphTargetDictionary && 'mouthOpen' in o.morphTargetDictionary) c.morphs.push(o); if (o.morphTargetDictionary) c.morphAll.push(o); }
         if (o.isBone) { c.all.push(o); const b = canon(o.name); if (b && !c.bones.has(b)) { c.bones.set(b, o); c.info.set(o, { name: b }); } }
       });
       c.holder.updateMatrixWorld(true);                 // holder at the origin: world space == model space
@@ -367,8 +373,8 @@ async function main() {
     items.forEach((it, i) => { const next = items[i + 1]?.start ?? shot.end; it.moveEnd = it.end ?? next; it.end = next; });
     return items;
   }
-  let lipsync = {};
-  try { const r = await fetch(FILM + 'direction/lipsync.json', { cache: 'no-store' }); if (r.ok) lipsync = (await r.json()).lines || {}; } catch { /* not written yet: mouths stay shut */ }
+  let lipsync = {}, lipBlinks = {};
+  try { const r = await fetch(FILM + 'direction/lipsync.json', { cache: 'no-store' }); if (r.ok) { const j = await r.json(); lipsync = j.lines || {}; lipBlinks = j.blinks || {}; } } catch { /* not written yet: mouths stay shut */ }
   const TURN = q.get('turnaround');
   const plans = new Map();              // shot id -> [{ c, entry, items, error }]
   if (!TURN) for (const shot of shots) {
@@ -406,8 +412,29 @@ async function main() {
     else outQ.fromArray(b.rot.get(bone), k * 4).slerp(_q2.fromArray(b.rot.get(bone), (k + 1) * 4), fr);
     return true;
   }
+  const LIP = { EXPR_LEAD_S: 0.1, LOOK_EASE_S: 0.15 };   // = tools/lib/lipsync.mjs LIP (keep in step)
+  const BLINK_RE = /^(blink|eyeblink|eyesclosed|eyes_closed)$/i;
+  const setMorph = (c, test, v) => { for (const m of c.morphAll) for (const [k, i] of Object.entries(m.morphTargetDictionary)) if (test(k)) m.morphTargetInfluences[i] = v; };
+  const blinkAt = (times, dur, gt) => { for (const t of times) { if (gt < t) break; const x = (gt - t) / dur; if (x <= 1) return 1 - Math.abs(2 * x - 1); } return 0; };
+  // expression weights at film time gt: { name: 0..1 }; the base expression until the first change, each change ramps in over EXPR_LEAD_S
+  function exprWeights(base, list, gt) {
+    const seq = [{ t: -Infinity, name: base || null }, ...(list || []).map((x) => ({ t: x.t_s, name: x.name }))];
+    let i = 0;
+    seq.forEach((x, k) => { if (gt >= x.t) i = k; });
+    const w = {}, ramp = i === 0 ? 1 : Math.min(1, Math.max(0, (gt - seq[i].t) / LIP.EXPR_LEAD_S));
+    if (seq[i].name) w[seq[i].name] = ramp;
+    if (i > 0 && seq[i - 1].name && ramp < 1) w[seq[i - 1].name] = (w[seq[i - 1].name] || 0) + 1 - ramp;
+    return w;
+  }
   const lipAt = (id, gt) => {
     const L = lipsync[id];
+    if (L?.mouth?.length) {               // mouth shapes held for whole frames
+      const f = Math.floor((gt - L.start_s) * SAMPLE + 1e-6);
+      if (f < 0) return 0;
+      let v = 0;
+      for (const [rf, lv] of L.mouth) { if (rf > f) break; v = lv; }
+      return v;
+    }
     if (!L || !L.env?.length) return 0;
     const x = (gt - L.start_s) * SAMPLE, k = Math.floor(x);
     if (x < 0 || k >= L.env.length) return 0;
@@ -454,6 +481,15 @@ async function main() {
       const open = entry.line ? lipAt(entry.line, gt) : 0;
       p.open = open;
       for (const mesh of c.morphs) mesh.morphTargetInfluences[mesh.morphTargetDictionary.mouthOpen] = open;
+      if (c.morphAll.length) {
+        const bl = lipBlinks[entry.name];
+        setMorph(c, (k) => BLINK_RE.test(k), bl?.times?.length ? blinkAt(bl.times, bl.dur_s || 0.12, gt) : 0);
+        const L = entry.line ? lipsync[entry.line] : null, names = new Set([entry.expression, ...(L?.expressions || []).map((x) => x.name)].filter(Boolean));
+        if (names.size) {
+          const w = exprWeights(entry.expression, L?.expressions, gt);
+          for (const n of names) setMorph(c, (k) => k === `expr_${n}` || k === n, w[n] || 0);
+        }
+      }
     }
     for (const p of list) {               // heads turn after everybody stands where they should
       const { c, entry } = p;
@@ -464,16 +500,28 @@ async function main() {
         const drop = hq0.clone().multiply(_q.setFromAxisAngle(_v.set(1, 0, 0), p.open * 0.35)).multiply(_q2.copy(hq0).invert());
         c.jaw.quaternion.copy(c.jaw.parent.getWorldQuaternion(new THREE.Quaternion()).invert().multiply(drop.multiply(c.jaw.getWorldQuaternion(new THREE.Quaternion()))));
       }
-      if (!entry.look_at || !c.head) continue;
-      const headPos = c.head.getWorldPosition(new THREE.Vector3());
-      let target = null;
-      if (entry.look_at === 'camera') target = cam.getWorldPosition(new THREE.Vector3());
-      else if (/^MARK_/.test(entry.look_at)) { target = markPose(set, shot, entry.look_at).pos; target.y = headPos.y; }
-      else {
-        const o = list.find((x) => x.entry.name === entry.look_at);
-        const node = o ? null : set.scene.getObjectByName(`CHR_${String(entry.look_at).replace(/[^A-Za-z0-9]+/g, '_').replace(/^_+|_+$/g, '').toUpperCase()}`);
-        if (o) target = o.c.holder.position.clone(); else if (node) target = node.getWorldPosition(new THREE.Vector3());
-        if (target) target.y += 1.5;
+      const L = entry.line ? lipsync[entry.line] : null, headPos = c.head ? c.head.getWorldPosition(new THREE.Vector3()) : null;
+      if (!c.head || !(entry.look_at || L?.looks?.length)) continue;
+      const lookPos = (name) => {
+        let target = null;
+        if (name === 'camera') target = cam.getWorldPosition(new THREE.Vector3());
+        else if (/^MARK_/.test(name)) { target = markPose(set, shot, name).pos; target.y = headPos.y; }
+        else {
+          const o = list.find((x) => x.entry.name === name);
+          const node = o ? null : set.scene.getObjectByName(`CHR_${String(name).replace(/[^A-Za-z0-9]+/g, '_').replace(/^_+|_+$/g, '').toUpperCase()}`);
+          if (o) target = o.c.holder.position.clone(); else if (node) target = node.getWorldPosition(new THREE.Vector3());
+          if (target) target.y += 1.5;
+        }
+        return target;
+      };
+      // look targets over time: the entry's look_at, then the line's `looks` (changes start 0.1 s before their word, eased over LOOK_EASE_S)
+      const seq = [{ t: -Infinity, target: entry.look_at || null }, ...(L?.looks || []).map((x) => ({ t: x.t_s, target: x.target }))];
+      let li = 0;
+      seq.forEach((x, k) => { if (gt >= x.t) li = k; });
+      let target = seq[li].target ? lookPos(seq[li].target) : null;
+      if (li > 0 && seq[li - 1].target) {
+        const wl = Math.min(1, Math.max(0, (gt - seq[li].t) / LIP.LOOK_EASE_S)), before = lookPos(seq[li - 1].target);
+        if (before && target && wl < 1) target = before.lerp(target, wl); else if (!target) target = before;
       }
       if (!target) continue;
       const hq = c.holder.getWorldQuaternion(new THREE.Quaternion());

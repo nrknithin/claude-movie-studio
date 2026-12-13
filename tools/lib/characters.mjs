@@ -7,13 +7,16 @@
 //     "action": "idle"                       one motion clip for the whole shot, or a sequence:
 //            or [ { "clip": "walk", "start": 96, "to": "MARK_gate", "end": 130 }, { "clip": "idle", "start": 130 } ],
 //     "look_at": "MARK_gate" | "camera" | "<other character name>",      optional: turns the head
-//     "line": "S03_01" }                     optional: the dialogue line this character speaks (drives the jaw)
+//     "line": "S03_01",                     optional: the dialogue line this character speaks (drives the jaw)
+//     "expression": "calm",                  optional word-timed lip sync (tools/lib/lipsync.mjs): the expression from the start,
+//     "expressions": [{ "word": 3, "name": "afraid" }],   changes at a 1-based word of the line (started 0.1 s before it),
+//     "looks": [{ "word": 5, "target": "camera" }] }      and look targets (MARK_ node, "camera" or another character)
 //   Action items: `start`/`end` are global frames inside the shot (like dialogue); `start` defaults to the shot start (first
 //   item) and must rise; an item runs until the next one starts. `to` walks the character in a straight line to that mark
 //   between `start` and `end` (default: until the next item or the shot end). Clips cross-fade over BLEND_S seconds.
 //   Line ids: "<shot id>_<nn>", nn = 1-based index in the shot's dialogue[], two digits (the prefix of the line's WAV name).
 import { createHash } from 'node:crypto';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readFileSync, statSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -45,7 +48,7 @@ export function actionItems(entry, shot) {
   });
   return items;
 }
-export const marksOf = (entry, shot) => [...new Set([entry.at, ...actionItems(entry, shot).map((i) => i.to), MARK_RE.test(entry.look_at || '') ? entry.look_at : null].filter(Boolean))];
+export const marksOf = (entry, shot) => [...new Set([entry.at, ...actionItems(entry, shot).map((i) => i.to), MARK_RE.test(entry.look_at || '') ? entry.look_at : null, ...(Array.isArray(entry.looks) ? entry.looks.map((l) => (MARK_RE.test(l?.target || '') ? l.target : null)) : [])].filter(Boolean))];
 
 // motion clip lookup: assets/library/motions/<clip>.glb, then .../local/<clip>.glb (git-ignored: no-redistribution licences)
 export function findClip(clip) {
@@ -76,15 +79,31 @@ const hashFile = (f) => (existsSync(f) ? sha(readFileSync(f)) : 'none');
 export function loadLipsync(filmDir) {
   try { return JSON.parse(readFileSync(join(filmDir, 'direction', 'lipsync.json'), 'utf8')).lines || {}; } catch { return {}; }
 }
+// Seeded blinks of direction/lipsync.json ({ <character>: { times: [film seconds], dur_s } }); {} for a file written before them.
+// Cached per file and modification time: the manifest sync asks once per shot.
+const blinkCache = new Map();
+export function loadBlinks(filmDir) {
+  const f = join(filmDir, 'direction', 'lipsync.json');
+  try {
+    const t = statSync(f).mtimeMs, hit = blinkCache.get(f);
+    if (hit && hit.t === t) return hit.v;
+    const v = JSON.parse(readFileSync(f, 'utf8')).blinks || {};
+    blinkCache.set(f, { t, v }); return v;
+  } catch { return {}; }
+}
 // What a shot's character models add to its inputs hash (design decision 5): the character glbs, the motion clip files
 // and the lip-sync envelopes of the lines its characters speak. null when the shot has no character model entries, so
 // shots without them keep the hash they had before the character pipeline existed.
-export function charInputs(filmDir, shot, lipsync = loadLipsync(filmDir)) {
+// the blinks that fall inside a shot's frames (film seconds), or null when there is none
+const blinkWindow = (b, shot) => { const fps = b.film_fps || 24, hit = (b.times || []).filter((t) => t + (b.dur_s || 0) >= shot.start / fps && t < shot.end / fps); return hit.length ? sha(JSON.stringify(hit)) : null; };
+export function charInputs(filmDir, shot, lipsync = loadLipsync(filmDir), blinks = loadBlinks(filmDir)) {
   const entries = charEntries(shot);
   if (!entries.length) return null;
   return entries.map((e) => ({
     name: e.name, glb: hashFile(join(filmDir, charGlbRel(e.name))),
     clips: Object.fromEntries([...new Set(actionItems(e, shot).map((i) => i.clip).filter(Boolean))].sort().map((c) => [c, hashFile(findClip(c)?.file || '')])),
     lip: e.line && lipsync[e.line] ? sha(JSON.stringify(lipsync[e.line])) : null,
+    // the blinks inside this shot's time window; the key is absent when there is none, so hashes stay as they were
+    ...(blinks[e.name] && blinkWindow(blinks[e.name], shot) ? { blink: blinkWindow(blinks[e.name], shot) } : {}),
   }));
 }

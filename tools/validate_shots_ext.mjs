@@ -6,11 +6,12 @@
 //                                     [--manifest films/<title>/production-manifest.json] [--cuts films/<title>/direction/cuts.json]
 //
 // Per shot:   scene {number, slugline}, set (slug), camera_object "CAM_<id>", characters[], props[],
-//             characters[] entries are a name, or a character model {name, at, action, look_at, line} (tools/lib/characters.mjs):
+//             characters[] entries are a name, or a character model {name, at, action, look_at, line, expression, expressions, looks} (tools/lib/characters.mjs):
 //             `at` and every `to` are MARK_<name> nodes of the set, each action clip is in assets/library/motions/ (or is
 //             one of the model's own animations: a warning), action starts rise inside the shot, `line` is the id
 //             "<shot>_<nn>" of one of the shot's dialogue lines spoken by that character, `look_at` is a mark, "camera"
-//             or another character of the shot;
+//             or another character of the shot; `expression` is a name, `expressions` [{word, name}] and `looks` [{word, target}]
+//             switch at a 1-based word of the line (tools/lib/lipsync.mjs; the line's own entry only);
 //             dialogue[{cue, line, start, end}]  (start/end = global frames inside the shot; any other key is an error:
 //             delivery direction lives in the manifest audio.dialogue, not in shots.json)
 //             optional camera.position/target [x,y,z] (+ lens_mm, ease, keys[{frame, position, target, lens_mm}] at absolute
@@ -34,6 +35,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { builderOf, hasPlanCamera, planCameraFindings, setExtrasFindings } from './lib/sets_lib.mjs';
 import { CLIP_RE, MARK_RE, actionItems, charEntries, charNames, findClip, shotLines } from './lib/characters.mjs';
+import { wordsOf } from './lib/lipsync.mjs';
 import { CUT_IDS, inCut, objKey, reelOnly } from './lib/cuts.mjs';
 
 const argv = process.argv.slice(2);
@@ -75,15 +77,15 @@ for (const s of shots) {
   for (const msg of planCameraFindings(s)) err(msg);
   const chars = s.characters ?? [];
   if (!Array.isArray(chars) || !chars.every((c) => (typeof c === 'string' && c.trim()) || (c && typeof c === 'object' && !Array.isArray(c) && typeof c.name === 'string' && c.name.trim())))
-    err(`${id}: 'characters' must be a list of names or of {name, at, action, look_at, line} objects`);
+    err(`${id}: 'characters' must be a list of names or of {name, at, action, look_at, line, expression, expressions, looks} objects`);
   else if (s.characters === undefined) err(`${id}: missing 'characters' (use [] for none)`);
   else {
     const names = charNames(s), lines = shotLines(s);
     if (new Set(names.map((n) => n.toLowerCase())).size !== names.length) err(`${id}: a character is listed twice in 'characters'`);
     for (const e of charEntries(s)) {
       const w = `${id} character ${e.name}`;
-      const extra = Object.keys(e).filter((k) => !['name', 'at', 'action', 'look_at', 'line'].includes(k));
-      if (extra.length) err(`${w}: key(s) ${extra.map((k) => `'${k}'`).join(', ')} not allowed (only name, at, action, look_at, line)`);
+      const extra = Object.keys(e).filter((k) => !['name', 'at', 'action', 'look_at', 'line', 'expression', 'expressions', 'looks'].includes(k));
+      if (extra.length) err(`${w}: key(s) ${extra.map((k) => `'${k}'`).join(', ')} not allowed (only name, at, action, look_at, line, expression, expressions, looks)`);
       if (typeof e.at !== 'string' || !MARK_RE.test(e.at)) err(`${w}: 'at' must name a set mark node "MARK_<name>", got ${JSON.stringify(e.at)}`);
       const a = e.action;
       if (a !== undefined && typeof a !== 'string' && !(Array.isArray(a) && a.length && a.every((x) => x && typeof x === 'object'))) { err(`${w}: 'action' must be a clip name or a list of {clip, start, to, end}`); continue; }
@@ -102,6 +104,25 @@ for (const s of shots) {
       }
       if (e.look_at != null && !(MARK_RE.test(String(e.look_at)) || e.look_at === 'camera' || names.some((n) => n === e.look_at && n !== e.name)))
         err(`${w}: 'look_at' must be a MARK_ node, "camera" or another character of this shot, got ${JSON.stringify(e.look_at)}`);
+      // word-timed lip sync (add-word-timed-lipsync): expression, expressions [{word, name}], looks [{word, target}]
+      const NAME_RE = /^[A-Za-z][A-Za-z0-9_-]*$/, lineWords = e.line != null ? wordsOf(lines.find((l) => l.id === e.line)?.line).length : 0;
+      if (e.expression != null && !(typeof e.expression === 'string' && NAME_RE.test(e.expression))) err(`${w}: 'expression' must be a name (letters, digits, - and _), got ${JSON.stringify(e.expression)}`);
+      for (const [key, field, ok] of [['expressions', 'name', (v) => typeof v === 'string' && NAME_RE.test(v)],
+        ['looks', 'target', (v) => MARK_RE.test(String(v)) || v === 'camera' || names.some((n) => n === v && n !== e.name)]]) {
+        if (e[key] == null) continue;
+        if (!Array.isArray(e[key]) || !e[key].every((x) => x && typeof x === 'object' && !Array.isArray(x))) { err(`${w}: '${key}' must be a list of {word, ${field}}`); continue; }
+        if (!e.line) err(`${w}: '${key}' is anchored to words of the line, so the entry needs a 'line'`);
+        let prevWord = 0;
+        e[key].forEach((x, i) => {
+          const wi = `${w} ${key}[${i}]`;
+          const extraK = Object.keys(x).filter((k) => !['word', field].includes(k));
+          if (extraK.length) err(`${wi}: key(s) ${extraK.map((k) => `'${k}'`).join(', ')} not allowed (only word, ${field})`);
+          if (!Number.isInteger(x.word) || x.word < 1 || (e.line && x.word > lineWords)) err(`${wi}: 'word' must be a whole number from 1 to ${lineWords || 'the number of words of the line'} (1-based word of the line text), got ${JSON.stringify(x.word)}`);
+          else if (x.word <= prevWord) err(`${wi}: 'word' ${x.word} must come after the previous one (${prevWord})`);
+          else prevWord = x.word;
+          if (!ok(x[field])) err(`${wi}: '${field}' must be ${key === 'looks' ? 'a MARK_ node, "camera" or another character of this shot' : 'a name (letters, digits, - and _)'}, got ${JSON.stringify(x[field])}`);
+        });
+      }
       if (e.line != null) {
         const d = lines.find((l) => l.id === e.line);
         if (!d) err(`${w}: line "${e.line}" is not a dialogue line of this shot (ids: ${lines.map((l) => l.id).join(', ') || 'none'})`);

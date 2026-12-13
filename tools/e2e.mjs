@@ -231,7 +231,7 @@ async function main() {
   node('shots', 'scene_continuity', 'tools/scene_continuity.mjs', [FILM]);
   // character build: model (fixture builder, Mixamo-style bone names) -> rig (manual backend renames the bones) -> rig check
   const chr = (f) => join(FILM, 'export', 'characters', f);
-  node('shots', 'character model (fixture builder)', 'tools/fixtures/make_character_glb.mjs', [chr('src/mara.glb'), '--prefix', 'mixamorig:']);
+  node('shots', 'character model (fixture builder)', 'tools/fixtures/make_character_glb.mjs', [chr('src/mara.glb'), '--prefix', 'mixamorig:', '--morphs']);
   node('shots', 'glb_inspect --rig (unrigged names)', 'tools/glb_inspect.mjs', [chr('src/mara.glb'), '--rig'], { expect: 1 });
   node('shots', 'rig --backend manual', 'tools/rig.mjs', [chr('src/mara.glb'), chr('mara.glb'), '--backend', 'manual']);
   node('shots', 'glb_inspect --rig', 'tools/glb_inspect.mjs', [chr('mara.glb'), '--rig']);
@@ -356,6 +356,51 @@ async function main() {
   node('voices', 'characters lipsync', 'tools/characters.mjs', ['lipsync', FILM]);
   const lip = JSON.parse(readFileSync(join(DIR, 'direction', 'lipsync.json'), 'utf8')).lines?.S01_01;
   if (!lip || !lip.env.some((v) => v > 0.5)) fail('voices/lipsync', 'direction/lipsync.json has no open-mouth envelope for S01_01');
+  {   // ---- add-word-timed-lipsync steps: word times, mouth shapes held 2+ frames, seeded blinks, expression/look lead, old files render
+    const { LIP } = await import('./lib/lipsync.mjs');
+    const lf = join(DIR, 'direction', 'lipsync.json'), text0 = readFileSync(lf, 'utf8'), J = JSON.parse(text0), L = J.lines.S01_01, bad = (m) => fail('voices/word-lipsync', m);
+    if (J.version !== 2 || L.timing !== 'syllable-split' || J.timing?.lines?.['syllable-split'] !== 1) bad(`lipsync.json: version ${J.version}, timing ${L.timing} (mock voices must use the syllable split)`);
+    if (L.words.length !== 3 || L.words.some((w, i) => !(w.end > w.start) || w.start < L.span[0] - 1e-3 || w.end > L.span[1] + 1e-3 || (i && w.start < L.words[i - 1].end - 1e-3))) bad(`word times are not three ordered words inside the speech span: ${JSON.stringify(L.words)} span ${L.span}`);
+    const runs = L.mouth, lens = runs.map((r, i) => (i + 1 < runs.length ? runs[i + 1][0] : L.env.length) - r[0]);
+    if (!runs.length || runs[0][0] !== 0 || lens.some((n) => n < LIP.MIN_HOLD_FRAMES) || runs.some((r, i) => i && r[1] === runs[i - 1][1])) bad(`mouth shapes are not held ${LIP.MIN_HOLD_FRAMES}+ frames: ${JSON.stringify(runs)}`);
+    const near = (a, b) => Math.abs(a - b) < 0.002;
+    if (!near(L.expressions?.[0]?.t_s, L.start_s + L.words[1].start - LIP.EXPR_LEAD_S) || !near(L.looks?.[0]?.t_s, L.start_s + L.words[2].start - LIP.LOOK_LEAD_S) || L.looks[0].target !== 'camera') bad(`expression/look changes are not ${LIP.EXPR_LEAD_S} s before their words: ${JSON.stringify([L.expressions, L.looks])}`);
+    const bl = J.blinks?.Mara, spoken = L.words.map((w) => [L.start_s + w.start, L.start_s + w.end]);
+    if (!bl?.times?.length || bl.times.some((t, i) => !i ? t < LIP.BLINK_MIN_S - 0.04 : bl.late === 0 && (t - bl.times[i - 1] < LIP.BLINK_MIN_S - 0.04 || t - bl.times[i - 1] > LIP.BLINK_MAX_S + 0.04))
+      || bl.times.some((t) => spoken.some(([a, z]) => t + LIP.BLINK_DUR_S > a && t < z))) bad(`blinks are not seeded 2.4-4.2 s apart outside words: ${JSON.stringify(bl)}`);
+    node('voices', 'characters lipsync (again, same seed)', 'tools/characters.mjs', ['lipsync', FILM], { quiet: true });
+    if (readFileSync(lf, 'utf8') !== text0) bad('a second lipsync run wrote a different lipsync.json (not deterministic)');
+    // the picture: each variant of lipsync.json is drawn at one frame; frames must differ where the new data acts and the envelope-only file must still open the mouth
+    const frames = join(DIR, 'render', 'tmp', 'wordlip'), flags = env.CAPTURE_FLAGS?.trim() ? ['--flags', env.CAPTURE_FLAGS.trim()] : [];
+    const draw = (name, frame, mutate) => {
+      const j = JSON.parse(text0); mutate(j.lines.S01_01, j); writeFileSync(lf, JSON.stringify(j) + '\n');
+      const r = spawnSync(process.execPath, [join(ROOT, 'vendor', 'cinecode', 'capture.mjs'), '--url', join(ROOT, 'render', 'player.html'), '--params', `film=../${FILM.split('\\').join('/')}&w=640&h=360`,
+        '--out', join(frames, name), '--start', String(frame), '--end', String(frame), '--fresh', ...flags], { cwd: ROOT, env, encoding: 'utf8' });
+      if (r.status !== 0) { writeFileSync(lf, text0); bad(`capture ${name} failed: ${(r.stderr || '').trim().split('\n').pop()}`); }
+      return sha(join(frames, name, `${String(frame).padStart(6, '0')}.png`));
+    };
+    let pics;
+    try {
+      pics = { full28: draw('full28', 28, () => {}), full20: draw('full20', 20, () => {}), full30: draw('full30', 30, () => {}),
+        old28: draw('old28', 28, (l, j) => { for (const k of ['timing', 'span', 'words', 'mouth', 'expressions', 'looks']) delete l[k]; j.blinks = {}; }),
+        silent28: draw('silent28', 28, (l, j) => { j.lines = {}; j.blinks = {}; }),
+        noexpr20: draw('noexpr20', 20, (l) => { delete l.expressions; }), nolook30: draw('nolook30', 30, (l) => { delete l.looks; }),
+        blink109: draw('blink109', 109, (l, j) => { j.blinks.Mara.times = [4.5]; }), noblink109: draw('noblink109', 109, (l, j) => { j.blinks.Mara.times = []; }) };
+    } finally { writeFileSync(lf, text0); }
+    const diff = (a, b, what) => { if (pics[a] === pics[b]) bad(`${what}: frame ${a} equals frame ${b}`); };
+    diff('full28', 'silent28', 'the word-timed mouth does not open'); diff('old28', 'silent28', 'a lipsync.json with only the envelope no longer opens the mouth');
+    diff('full20', 'noexpr20', 'the expression morph target is not drawn'); diff('full30', 'nolook30', 'the look change is not drawn'); diff('blink109', 'noblink109', 'the blink is not drawn');
+    rmSync(frames, { recursive: true, force: true });
+    // validate_shots_ext: a look anchored to a word the line does not have is refused naming the entry
+    const vs = JSON.parse(readFileSync(join(DIR, 'direction', 'shots.json'), 'utf8'));
+    vs.shots[0].characters[0].looks = [{ word: 9, target: 'camera' }];
+    const vf = join(DIR, 'direction', 'shots.badlook.json'); writeFileSync(vf, JSON.stringify(vs));
+    const vout = node('voices', 'validate_shots_ext (look on word 9)', 'tools/validate_shots_ext.mjs', [vf, '--sets', join(FILM, 'direction', 'sets.json')], { expect: 1, quiet: true });
+    rmSync(vf, { force: true });
+    if (!/S01 character Mara looks\[0\]: 'word' must be a whole number from 1 to 3/.test(vout)) bad(`validate_shots_ext did not name the entry and the range:\n${vout}`);
+    okLine('voices', 'word-timed lip sync', `${L.words.length} words by ${L.timing}, ${runs.length} mouth shapes (min ${Math.min(...lens)} frames), ${bl.times.length} blink(s), old file renders`);
+  }
+  // ---- add-word-timed-lipsync steps ----
   const staleNow = manifest().shots.filter((s) => s.clips?.draft?.status === 'stale').map((s) => s.id);
   if (staleNow.join(',') !== 'S01') fail('voices/lipsync', `expected only the speaking shot S01 to turn stale, got [${staleNow}]`);
   const relip = node('voices', 'render --draft (lip sync)', 'tools/render.mjs', [FILM, '--draft', '--workers', '1']);
