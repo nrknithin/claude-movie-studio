@@ -2,6 +2,7 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { readAssetRows } from './assets_lib.mjs';
+import { castFor, languagesOf } from './lang.mjs';
 
 export function loadSidecars(filmDir) {
   const d = join(filmDir, 'audio', 'library');
@@ -40,10 +41,14 @@ export function buildCredits(m, filmDir) {
   if (crew.length) for (const c of crew) L.push(c.role ? `${c.role}: ${c.name}` : c.name);
   else L.push('A Claude Movie Studio production');
   L.push('');
-  const cast = Object.entries(m.cast_voices || {});
+  // several languages (tools/lib/lang.mjs): one line per character with the voice of every language, so the roll is the
+  // same in every language version (same picture); a single-language film lists the one voice as before
+  const langs = languagesOf(m), cast = Object.entries(castFor(m, null));
   if (cast.length) {
     L.push('CAST', '');
-    for (const [name, v] of cast) L.push(`${name.toUpperCase()} — voice: ${v.voice || 'n/a'} (Gemini TTS)`);
+    for (const [name, v] of cast) L.push(langs.length > 1
+      ? `${name.toUpperCase()} — voice: ${langs.map((c, i) => `${(i ? castFor(m, { code: c, primary: false })[name]?.voice : v.voice) || 'n/a'} (${c})`).join(', ')} (Gemini TTS)`
+      : `${name.toUpperCase()} — voice: ${v.voice || 'n/a'} (Gemini TTS)`);
     L.push('');
   }
   const section = (title, items) => {
