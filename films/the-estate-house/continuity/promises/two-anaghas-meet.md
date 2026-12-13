@@ -24,7 +24,8 @@ S13, from new Anagha's side. "Now Anagha sees her own face coming at her, blood 
 
 MOMENT SEEN TWICE (M3). Both sides must match exactly.
 
-- Positions: old Anagha in front of Riya (deeper in the work area, towards the kitchen), Anagha behind Riya (at the hall side). Riya between them, falling between the work area and the kitchen.
+- Positions. The text fixes only: "Riya turns. Two Anaghas, one behind her and one in front", and that she falls between the work area and the kitchen. Reading used here (Anagha comes from the hall, the fight moved in from the hall): before the turn Riya faces old Anagha, who is deeper in the work area towards the kitchen, with her back to the hall; "Riya?" comes from behind her, at the hall side. She turns to the voice, so at the moment of the line Anagha is in front of her and old Anagha behind her. Riya is between them in both scenes. Confirm at the shot plan.
+- The scene plan asks for both sides to be shot on the same day so they match exactly.
 - Costume: Anagha in state A, old Anagha in state C; the broken party bottle in old Anagha's fist, the same hand in both scenes.
 - One actor or one character model for both; a double from behind or over the shoulder, or each side shot separately (scene plan).
 - Violence is implied: the bottle catching Riya is not shown; cut on the turn, the sound, and Anagha's face.

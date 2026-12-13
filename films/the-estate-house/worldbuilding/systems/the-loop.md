@@ -17,10 +17,9 @@ From the scene plan (fixed):
 1. **Only the surviving Anagha goes back.**
 2. **The trigger is the dining room's north door.** The moment she walks through it from the kitchen into the dining room, the light flickers and she is in the earlier night, before the others arrive.
 3. **The bodies stay behind in the later night.** The earlier night's house is empty, the power is off, and nobody ever finds a body.
-4. **What she carries goes with her**: her clothes, the blood on her hands, the broken party bottle in her fist, her phone.
+What follows from the rules (for continuity; derived, not stated in the scene plan):
 
-What follows from the rules (for continuity):
-
+- What she carries goes with her: her clothes, the blood on her hands, the broken party bottle in her fist (bottle loop: she "carries it into the dining room"), her phone (S14: "She tries her phone").
 - At the moment she arrives (S14) the four friends are arriving outside: the headlights crossing the window are theirs, and her two torch flashes are the flashes of S1. About two minutes later Riya opens the east door (S15, which is S2).
 - She then lies unconscious behind the almirah through the party (S3 to S5) and wakes when the light and the laughter reach her (S6). From then on she is "old Anagha".
 - So in S6 and S7 two copies of the same bottle are in the house: the whole party bottle on the hall table, and the broken one in old Anagha's fist, which is that bottle after last night (bottle loop, `worldbuilding/artifacts/`).

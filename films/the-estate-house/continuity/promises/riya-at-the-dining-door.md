@@ -22,7 +22,7 @@ S15, from the gap. "We are in the gap with her as her eyes close. The camera pul
 
 ## Tracking Notes
 
-MOMENT SEEN TWICE (M2). Both sides must match exactly.
+MOMENT SEEN TWICE (M2). Both sides must match exactly; the scene plan shoots them the same day.
 
 - The same line, the same delivery, the same timing of open, look, line, close.
 - Riya in her clean costume, exactly as in S2 (S15 is the earlier night).

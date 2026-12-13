@@ -13,15 +13,15 @@ Dialogue is timed at about 2.5 words a second on the English reference lines (th
 
 | Scene | What is timed | Dialogue words | Dialogue s | Action s | Total s | Running total s |
 |---|---|---|---|---|---|---|
-| S1 | road 3, turn and two flashes 5, three lines, Riya's look 3.5 | 25 | 10.5 | 11.5 | 22 | 22 |
+| S1 | road 3, turn and two flashes 5, three lines (9 s) with 1.5 s between the three speakers, Riya's look 3.5 | 23 | 10.5 | 11.5 | 22 | 22 |
 | S2 | dark entry 2, mains and tube lights 5, phone plugged in 3, Riya opens the door and looks 4, line, door pulled to 1 | 5 | 2 | 15 | 17 | 39 |
-| S3 | sofa, speaker, bottle on the table 5, party 4, torch under the chin and the line, silence then too-loud laughter 3 | 17 | 8 | 12 | 20 | 59 |
+| S3 | sofa, speaker, bottle on the table 5, party 4, torch under the chin and the line (7 s) with a 1 s pause before "Even kill you.", silence then too-loud laughter 3 (narration document) | 18 | 8 | 12 | 20 | 59 |
 | S4 | unplugs the phone 2, four lines | 40 | 16 | 2 | 18 | 77 |
 | S5 | through the south door 4, Riya waits 3, one flicker 3 | 0 | 0 | 10 | 10 | 87 |
 | S6 | light round the door 3, the figure in the gap 5, she comes round 4, gets up and walks to the light 4 | 0 | 0 | 16 | 16 | 103 |
 | S7 | Fathima alive, old Anagha stops 4, first attack as a cut-away 4, Sreelakshmi screams and runs 2, the bottle off the table and the blow as a cut-away 3, Sreelakshmi down at the work area entrance 3 | 0 | 0 | 16 | 16 | 119 |
 | S8 | Riya hears the screaming and runs 4, "Riya?" from inside 2 | 1 | 1 | 5 | 6 | 125 |
-| S9 | Riya sees "Anagha" over the others 3, looks back towards the bathroom 3, attacks, into the work area 6 | 0 | 0 | 12 | 12 | 137 |
+| S9 | Riya sees "Anagha" over the others 3, a beat on her face as she works it out ("But Anagha is in the bathroom") 3, attacks, into the work area 6 | 0 | 0 | 12 | 12 | 137 |
 | S10 | "Riya!" 2, finishes, flushes, comes out 7 | 1 | 1 | 8 | 9 | 146 |
 | S11 | runs to Fathima 3, sees the blood 3, Sreelakshmi crawls away from her 5, Anagha's face 2 | 0 | 0 | 13 | 13 | 159 |
 | S12 | "Riya?" 2, Riya turns: two Anaghas 4, cut-away and Riya falls 4 | 1 | 1 | 9 | 10 | 169 |
