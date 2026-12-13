@@ -6,10 +6,13 @@
 //
 // Reads direction/shots.json, direction/sets.json, production-manifest.json (scenes[]) and, if present,
 // export/<set>.glb (GLB header + JSON chunk only). Exit 0 clean / 1 findings / 2 usage.
+// glb checks: CAM_<id> per shot (not needed when the shot has camera.position + camera.target: the player builds that
+// camera from shots.json), CHR_/PROP_ nodes, lights (the glb's or sets.json lights[]), sets.json animations[] nodes.
 // Optional shot fields (see .claude/skills/cine-direction/references/shots-schema.md "Scene continuity fields"):
 //   camera.side "A"|"B", screen_direction, crosses_line, continuity_break "<reason>", blocking{char:{mark,facing}}, wardrobe{char:label}
 import { existsSync, readFileSync, openSync, readSync, closeSync } from 'node:fs';
 import { join, resolve } from 'node:path';
+import { hasPlanCamera } from './lib/sets_lib.mjs';
 import { charEntries, charNames, marksOf } from './lib/characters.mjs';
 
 const argv = process.argv.slice(2);
@@ -140,15 +143,19 @@ for (const [name, g] of Object.entries(glbs)) {
   glbReport[name] = { nodes: g.nodes.length, cameras: g.cameras, lights: g.lights };
   for (const s of used) {
     // a reel-only shot may borrow another shot's camera (camera_from, tools/lib/cuts.mjs): then that camera must be in the glb
-    if (s.camera_from !== undefined && !g.nodes.includes(s.camera_object)) { if (!g.nodes.includes(`CAM_${s.camera_from}`)) add('error', 'CAMERA_MISSING', s.scene?.number ?? null, s.id, `CAM_${s.camera_from} (camera_from) not found in export/${name}.glb`); continue; }
-    if (s.camera_object && !g.nodes.includes(s.camera_object)) add('error', 'CAMERA_MISSING', s.scene?.number ?? null, s.id, `${s.camera_object} not found in export/${name}.glb`);
+    if (s.camera_from !== undefined && !g.nodes.includes(s.camera_object)) { if (!g.nodes.includes(`CAM_${s.camera_from}`) && !hasPlanCamera(s)) add('error', 'CAMERA_MISSING', s.scene?.number ?? null, s.id, `CAM_${s.camera_from} (camera_from) not found in export/${name}.glb`); continue; }
+    if (s.camera_object && !g.nodes.includes(s.camera_object)) { if (!hasPlanCamera(s)) add('error', 'CAMERA_MISSING', s.scene?.number ?? null, s.id, `${s.camera_object} not found in export/${name}.glb and the shot has no camera.position/target`); }
     else if (s.camera_object && !g.cameras.includes(s.camera_object)) add('warn', 'CAMERA_NOT_CAMERA', s.scene?.number ?? null, s.id, `${s.camera_object} exists in ${name}.glb but is not a camera node`);
   }
   // character models (characters[] objects) stand on MARK_ nodes of the set; only named characters need a CHR_ node
   for (const s of used) for (const e of charEntries(s)) for (const mk of marksOf(e, s)) if (!g.nodes.includes(mk)) add('error', 'GLB_MARK_MISSING', s.scene?.number ?? null, s.id, `export/${name}.glb has no node ${mk} (mark of ${e.name})`);
   for (const c of new Set(used.flatMap((s) => (s.characters ?? []).filter((x) => typeof x === 'string')))) if (!hasName(g, 'chr_', c)) add('error', 'GLB_CHAR_MISSING', null, null, `export/${name}.glb has no node for character "${c}" (expected CHR_${c.replace(/\s+/g, '_')})`);
   for (const p of new Set(used.flatMap((s) => s.props ?? []))) if (!hasName(g, 'prop_', p)) add('error', 'GLB_PROP_MISSING', null, null, `export/${name}.glb has no node for prop "${p}" (expected PROP_${p.replace(/\s+/g, '_')})`);
-  if (!g.lights.length) add('warn', 'GLB_NO_LIGHTS', null, null, `export/${name}.glb has no lights (player adds a key from look_params)`);
+  const planLights = (sets[name]?.lights ?? []).map((l) => l.name);
+  glbReport[name].plan_cameras = used.filter((s) => !g.cameras.includes(s.camera_object) && hasPlanCamera(s)).map((s) => s.id);
+  glbReport[name].plan_lights = planLights;
+  if (!g.lights.length && !planLights.length) add('warn', 'GLB_NO_LIGHTS', null, null, `export/${name}.glb has no lights and sets.json "${name}" lists none (player adds a key from look_params)`);
+  for (const a of sets[name]?.animations ?? []) if (a?.path !== 'intensity' && !g.nodes.includes(a?.node)) add('error', 'ANIM_NODE_MISSING', null, null, `sets.json "${name}" animates "${a?.node}" but export/${name}.glb has no such node`);
 }
 
 const result = { film: film.title ?? root, scenes: ordered.length, shots: shots.length, glb: glbReport, glb_present: Object.keys(glbs), findings };

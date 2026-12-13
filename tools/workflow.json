@@ -138,6 +138,7 @@
         "tools/validate_shots_ext.mjs",
         "tools/dialogue_coverage.mjs",
         "tools/scene_continuity.mjs",
+        "tools/sculta_build.mjs",
         "tools/glb_lights.mjs",
         "tools/render.mjs",
         "tools/rig.mjs",
@@ -149,6 +150,7 @@
         "direction/director-card.md",
         "direction/sets.json",
         "direction/shots.json",
+        "direction/sets/*.sculta",
         "direction/look.json",
         "assets/library/polyhaven/*",
         "manifest:scenes",
@@ -174,6 +176,10 @@
       "writes": [
         "direction/shots.json",
         "direction/sets.json",
+        {
+          "path": "direction/sets/*.sculta",
+          "when": "builder:sculta"
+        },
         "export/*.glb",
         "manifest:shots",
         "manifest:reviews.director",
@@ -500,7 +506,7 @@
     "fixture": "tools/fixtures/e2e",
     "stand_ins": {
       "tools/tts_mock.mjs": "voices (Gemini TTS)",
-      "tools/fixtures/make_fixture_glb.mjs": "shots (blender-build)",
+      "tools/fixtures/make_fixture_glb.mjs": "shots (blender-build); sets with builder sculta are built by the stage tool tools/sculta_build.mjs (live with SCULTA_CLI, else the recorded build in tools/fixtures/e2e/sculta)",
       "tools/fixtures/make_character_glb.mjs": "shots (character-build: a supplied or generated model; also builds the procedural motion clips)"
     }
   },

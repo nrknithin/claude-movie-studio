@@ -25,6 +25,7 @@ All shots of one scene share one `set`, one slugline/time of day and one lightin
 - `wardrobe`: `{ "<character>": "<label>" }`, must not change inside a scene.
 - Per-shot `look_params` that change `key`, `ambient`, `background`, `exposure`, `fog`, `tone_mapping`, `gamma`, `lift`, `gain`, `contrast`, `saturation` inside a scene need `continuity_break`.
 - Shots of consecutive same `camera.size` + `camera.angle` in one scene are a jump-cut warning: change size by two steps or angle by about 30 degrees.
+- `camera.position` + `camera.target` (`[x, y, z]`, glTF axes, metres; optional `ease`, `keys[{frame, position, target, lens_mm}]` at absolute film frames): the camera the player builds when the glb has no `CAM_<shotid>`; then that node is not required in the glb.
 - Set .glb nodes: cameras `CAM_<shotid>`, characters `CHR_<Name>`, props `PROP_<Name>` (spaces become `_`, case-insensitive; Blender `.001` suffixes allowed).
 
 Run `node tools/scene_continuity.mjs films/<title>` after shots.json and after each set export; exit 1 blocks `--auto`.

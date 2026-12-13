@@ -6,11 +6,11 @@
 
 ## 2. Builder choice (only after PASS)
 
-- [ ] 2.1 `sets.json` `builder`, `lights[]`, `animations[]`; preproduction_check validates them.
-- [ ] 2.2 Player: cameras from `shots.json` when the glb has none; lights and animations from `sets.json`.
-- [ ] 2.3 Set-build skill: Sculta path with the object-naming contract; `.mcp.json` optional entry; NOTICE.md.
+- [x] 2.1 `sets.json` `builder`, `lights[]`, `animations[]`; preproduction_check validates them.
+- [x] 2.2 Player: cameras from `shots.json` when the glb has none; lights and animations from `sets.json`.
+- [ ] 2.3 Set-build skill: Sculta path with the object-naming contract; `.mcp.json` optional entry; NOTICE.md. (Skill path, `tools/sculta_build.mjs` and NOTICE.md are done. Open: the `.mcp.json` entry is not added, it is an opt-in snippet in blender-build `references/sculta.md`; needs the maintainer's decision: accept the snippet, or add the entry to `.mcp.json`.)
 
 ## 3. Verify
 
-- [ ] 3.1 The same set built with Blender and with Sculta renders the same shot with the same framing (camera from shots.json in both).
-- [ ] 3.2 `workflow_check` and `npm run e2e` exit 0 with the e2e set built by Sculta.
+- [x] 3.1 The same set built with Blender and with Sculta renders the same shot with the same framing (camera from shots.json in both). (Blender build = headless `bpy` 5.3.0 through the shim, cloud exception; see `verification.md`.)
+- [x] 3.2 `workflow_check` and `npm run e2e` exit 0 with the e2e set built by Sculta.

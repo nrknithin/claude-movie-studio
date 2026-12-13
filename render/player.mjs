@@ -7,7 +7,8 @@
 //                 (D:/claude-movie-studio/films/x). Reads <film>/direction/shots.json and <film>/export/<set>.glb
 //   w, h          output size (default: shots.json width/height). Draft = half size.
 //   seed          grain seed (default: shots.json seed or 7)
-//   debug=1       burn in shot id, frame, timecode, camera source, current lens (mm) and the current dialogue line
+//   debug=1       burn in shot id, frame, timecode, camera source (glb, glb+clip, shots.json, derived), current lens (mm)
+//                 and the current dialogue line
 //   fallback=1    fill only what is missing: a set without export/<set>.glb gets the placeholder set, a shot without its
 //                 CAM_<id> node gets the derived camera, a character/prop without its CHR_/PROP_ node gets a labelled
 //                 placeholder inside the glb set. An existing glb is always used.
@@ -30,6 +31,14 @@
 // "missing export/<set>.glb", and one whose glb lacks the camera throws "missing node CAM_<id> in export/<set>.glb", so
 // tools/render.mjs fails that shot instead of recording a placeholder clip. With fallback=1: placeholder set (ground,
 // labelled capsules for characters, boxes for props) and a camera derived from shots.json camera{size, angle, lens_mm, move.line}.
+// CAMERA FROM THE SHOT PLAN: when the glb has no CAM_<id> node (a Sculta-built set carries no cameras) and the shot's
+// shots.json camera block has position + target ([x, y, z], glTF axes: Y up, metres), the camera is built here: lens_mm on a
+// 36 mm sensor, optional keys [{frame, position, target, lens_mm}] at ABSOLUTE film frames (held before the first and after
+// the last key, camera.ease between keys, default linear). Source "shots.json". A camera in the glb always takes precedence.
+// SET RIG from <film>/direction/sets.json (optional file): lights[] of the set are added to its scene (then the automatic
+// key + ambient is not), animations[] move glb nodes (translate, rotate_deg about a pivot, relative to the exported pose)
+// or set a listed light's intensity, keyed at absolute film frames. An animation whose node is not in the glb throws
+// "sets.json animation node <name> is not in export/<set>.glb" for the shots of that set.
 // CHARACTER MODELS (shots.json characters[] objects {name, at, action, look_at, line}; rules in tools/lib/characters.mjs):
 //   model   <film>/export/characters/<slug>.glb, loaded once per character. Missing -> a labelled capsule stands in.
 //           A failed rig -> the model is shown in its rest pose (static) and READY reports a `qc` line (capture.mjs logs
@@ -546,6 +555,8 @@ async function main() {
         }
         let hasLight = false;
         gltf.scene.traverse((o) => { if (o.isLight) hasLight = true; if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+        if (addPlanLights(entry, setsJson[name])) hasLight = true;
+        bindPlanAnimations(entry, setsJson[name]);
         entry.scene.userData.needsLights = !hasLight;
         entry.hdri = setsJson[name]?.hdri || null;
         buildEnv(entry);
@@ -629,6 +640,87 @@ async function main() {
     if (!(e.hdri ?? setsJson[e.name]?.hdri)) { e.hemi = new THREE.HemisphereLight(0xffffff, 0x303038, 1); e.scene.add(e.hemi); }   // an hdri is the ambient
     e.key.castShadow = true; e.key.shadow.mapSize.set(2048, 2048);
     Object.assign(e.key.shadow.camera, { left: -10, right: 10, top: 10, bottom: -10, near: 0.1, far: 60 });
+  }
+
+  // ---- set rig from sets.json: lights[] and animations[] (shapes checked by tools/lib/sets_lib.mjs)
+  function addPlanLights(e, cfg) {
+    e.planLights = new Map();
+    for (const L of cfg?.lights || []) {
+      const col = new THREE.Color(L.color || '#ffffff');
+      let o;
+      if (L.type === 'ambient') o = new THREE.AmbientLight(col, L.intensity);
+      else if (L.type === 'point') o = new THREE.PointLight(col, L.intensity, L.distance ?? 0, L.decay ?? 2);
+      else if (L.type === 'spot') o = new THREE.SpotLight(col, L.intensity, L.distance ?? 0, THREE.MathUtils.degToRad(L.angle_deg ?? 30), L.penumbra ?? 0.2, L.decay ?? 2);
+      else if (L.type === 'directional') o = new THREE.DirectionalLight(col, L.intensity);
+      else throw new Error(`sets.json "${e.name}": light type ${L.type}`);
+      o.name = L.name;
+      if (L.position) o.position.fromArray(L.position);
+      if (o.target) { o.target.position.fromArray(L.target || [0, 0, 0]); e.scene.add(o.target); }
+      if (L.cast_shadow && o.shadow) {
+        o.castShadow = true; o.shadow.mapSize.set(1024, 1024); o.shadow.bias = -0.0005;
+        if (o.isDirectionalLight) Object.assign(o.shadow.camera, { left: -10, right: 10, top: 10, bottom: -10, near: 0.1, far: 60 });
+      }
+      e.scene.add(o); e.planLights.set(L.name, o);
+    }
+    return e.planLights.size > 0;
+  }
+  function bindPlanAnimations(e, cfg) {
+    e.planAnims = []; e.planMissing = null;
+    const byNode = new Map();
+    for (const a of cfg?.animations || []) {
+      if (a.path === 'intensity') { const light = e.planLights.get(a.node); if (light) e.planAnims.push({ light, a }); else e.planMissing ||= a.node; continue; }
+      const obj = e.scene.getObjectByName(a.node);
+      if (!obj) { e.planMissing ||= a.node; continue; }
+      if (!byNode.has(obj)) { obj.updateMatrix(); const rec = { obj, base: obj.matrix.clone(), origin: obj.position.clone(), parts: [] }; byNode.set(obj, rec); e.planAnims.push(rec); }
+      byNode.get(obj).parts.push(a);
+    }
+    if (e.planMissing) console.warn(`set "${e.name}": sets.json animation node ${e.planMissing} is not in export/${e.name}.glb`);
+  }
+  // value of a keyed track at film frame f: held before the first and after the last key
+  function keyAt(keys, f, kind) {
+    if (f <= keys[0].frame) return [keys[0], keys[0], 0];
+    const last = keys[keys.length - 1];
+    if (f >= last.frame) return [last, last, 0];
+    let i = 0; while (keys[i + 1].frame <= f) i++;
+    return [keys[i], keys[i + 1], ease(kind || 'linear', (f - keys[i].frame) / (keys[i + 1].frame - keys[i].frame))];
+  }
+  const mixV = (a, b, p) => [lerp(a[0], b[0], p), lerp(a[1], b[1], p), lerp(a[2], b[2], p)];
+  const _m = new THREE.Matrix4(), _t = new THREE.Matrix4(), _e = new THREE.Euler();
+  function applyPlanAnimations(e, f) {
+    for (const r of e.planAnims || []) {
+      if (r.light) { const [a, b, p] = keyAt(r.a.keys, f, r.a.ease); r.light.intensity = lerp(a.value, b.value, p); continue; }
+      _m.identity();
+      for (const part of r.parts) {
+        const [a, b, p] = keyAt(part.keys, f, part.ease), v = mixV(a.value, b.value, p);
+        if (part.path === 'translate') _m.multiply(_t.makeTranslation(v[0], v[1], v[2]));
+        else {
+          const pv = part.pivot || r.origin.toArray();
+          _m.multiply(_t.makeTranslation(pv[0], pv[1], pv[2]));
+          _m.multiply(_t.makeRotationFromEuler(_e.set(THREE.MathUtils.degToRad(v[0]), THREE.MathUtils.degToRad(v[1]), THREE.MathUtils.degToRad(v[2]), 'XYZ')));
+          _m.multiply(_t.makeTranslation(-pv[0], -pv[1], -pv[2]));
+        }
+      }
+      r.obj.matrixAutoUpdate = false; r.obj.matrix.copy(_m).multiply(r.base); r.obj.matrixWorldNeedsUpdate = true;
+    }
+  }
+
+  // ---- camera from the shot plan (shots.json camera block)
+  const isV3 = (v) => Array.isArray(v) && v.length === 3 && v.every((n) => typeof n === 'number' && Number.isFinite(n));
+  const hasPlanCamera = (shot) => isV3(shot.camera?.position) && isV3(shot.camera?.target);
+  const planCam = new THREE.PerspectiveCamera(40, 1, 0.05, 300);
+  const planLogged = new Set();
+  function planCamera(shot, f) {
+    const c = shot.camera;
+    let pos = c.position, tgt = c.target, lens = +c.lens_mm || 35;
+    if (Array.isArray(c.keys) && c.keys.length) {
+      const [a, b, p] = keyAt(c.keys, f, c.ease);
+      pos = mixV(a.position, b.position, p); tgt = mixV(a.target, b.target, p);
+      lens = lerp(+a.lens_mm || lens, +b.lens_mm || lens, p);
+    }
+    planCam.position.fromArray(pos); planCam.up.set(0, 1, 0); planCam.lookAt(tgt[0], tgt[1], tgt[2]);
+    planCam.aspect = W / H; planCam.fov = THREE.MathUtils.radToDeg(vfovOf(lens, W / H)); planCam.updateProjectionMatrix();
+    if (!planLogged.has(shot.id)) { planLogged.add(shot.id); console.log(`${shot.id} camera: shots.json`); }
+    return planCam;
   }
 
   function buildPlaceholder(name, used) {
@@ -783,6 +875,8 @@ async function main() {
       // so every frame after the first one past the clip end would show the clip's FIRST pose. Reset before seeking.
       for (const a of set.worldActions) a.reset();
       set.mixerWorld.setTime(gt);
+      if (set.planMissing) throw new Error(`${shot.id}: sets.json animation node ${set.planMissing} is not in export/${shot.set}.glb`);
+      applyPlanAnimations(set, f);
       const camName = shot.camera_object || `CAM_${shot.id}`;
       const obj = scene.getObjectByName(camName);
       if (obj && obj.isCamera) {
@@ -799,7 +893,8 @@ async function main() {
           obj.updateProjectionMatrix();
         }
         cam = obj; source = ci.clip ? `glb+clip:${ci.base}${ci.lens ? '+lens' : ''}` : 'glb';
-      } else if (!FALLBACK) throw new Error(`${shot.id}: missing node ${camName} in export/${shot.set}.glb`);
+      } else if (hasPlanCamera(shot)) { scene.updateMatrixWorld(true); cam = planCamera(shot, f); source = 'shots.json'; }
+      else if (!FALLBACK) throw new Error(`${shot.id}: missing node ${camName} in export/${shot.set}.glb`);
       else scene.updateMatrixWorld(true);
       for (const [n, g] of set.chars || []) g.visible = namedChars(shot).includes(n);
       for (const [n, g] of set.props || []) g.visible = (shot.props || []).includes(n);
@@ -807,6 +902,7 @@ async function main() {
       for (const [n, g] of set.chars) g.visible = namedChars(shot).includes(n);
       for (const [n, g] of set.props) g.visible = (shot.props || []).includes(n);
     }
+    if (!cam && hasPlanCamera(shot)) { cam = planCamera(shot, f); source = 'shots.json'; }
     if (!cam) cam = deriveCamera(shot, set, t, fallbackCam);
     const cast = updateCharacters(shot, set, f, gt, cam);
 

@@ -23,7 +23,9 @@
 //   A shot is skipped when manifest clip hash == H(shot.inputs_hash, mode, size) and the clip file exists.
 //   Partial frames of an interrupted shot stay in render/frames/<mode>/<shot>/ and capture resumes them.
 //   Missing items: without --fallback a shot whose export/<set>.glb or CAM_<id> node is missing is marked failed with that
-//   error, the run continues with the next shot and exits 1 at the end. --fallback fills only what is missing (placeholder
+//   error, the run continues with the next shot and exits 1 at the end. A shot whose glb has no CAM_<id> but whose shots.json
+//   camera block has position + target is rendered with that camera; the log says `[<shot>] camera: shots.json` (else `camera: glb`).
+//   Lights and animated pieces listed for the set in direction/sets.json (lights[], animations[]) are added by the player. --fallback fills only what is missing (placeholder
 //   set, derived camera, labelled CHR_/PROP_ placeholders) and keeps every glb that exists; its clips carry variant "fallback".
 //   renderer=blender shots are not rendered here: a complete PNG frame set in render/hero/<shot>/ named by absolute frame
 //   number (4-6 digits, e.g. 0096.png or 000096.png, frames start..end-1) is encoded to render/clips/<mode>/<shot>.mp4;
@@ -49,6 +51,7 @@ import { cutClipHash, cutClipRel, cutShotIds, cutSize, getCut, inCut, usesCuts }
 import { reframeGlb } from './lib/reframe.mjs';
 import { CLIP_LEVEL, CLIP_LIMIT } from './lib/look.mjs';
 import { actionItems, charEntries, charGlbRel } from './lib/characters.mjs';
+import { cameraSource } from './lib/sets_lib.mjs';
 
 const argv = process.argv.slice(2);
 const flag = (n) => argv.includes(`--${n}`);
@@ -208,7 +211,7 @@ const runCapture = (args) => {
   log(`> node ${args.join(' ')}`);
   const r = spawnSync('node', args, { stdio: ['ignore', 'inherit', 'pipe'], encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
   if (r.stderr) process.stderr.write(r.stderr);
-  const miss = /missing (?:export\/\S+\.glb|node (?:CAM|MARK)_\S+ in export\/\S+\.glb|hdri \S+|lut \S+)|missing motion clip \"[^\"]+\"|CAM_\S+ keyed from 0, expected frame_start \d+ \(re-export with slide_to_zero off\)/.exec(r.stderr || '');
+  const miss = /missing (?:export\/\S+\.glb|node (?:CAM|MARK)_\S+ in export\/\S+\.glb|hdri \S+|lut \S+)|missing motion clip \"[^\"]+\"|CAM_\S+ keyed from 0, expected frame_start \d+ \(re-export with slide_to_zero off\)|sets\.json animation node \S+ is not in export\/\S+\.glb/.exec(r.stderr || '');
   return { status: r.status, error: miss ? miss[0] : null };
 };
 
@@ -268,6 +271,9 @@ for (const shot of m.shots) {
   log(`[${shot.id}] render ${mode} frames ${shot.start}-${shot.end - 1} (${n} frames, ${have} already on disk)`);
   // character models of this shot: where each stands, which clips it plays, whether its model is there
   const src = filmShots.find((s) => s.id === shot.id);
+  // where the camera comes from: the glb (CAM_<id>, in a cut the re-aimed copy in the view) or, for a set without cameras (Sculta), the shots.json camera block
+  const camSrc = src ? cameraSource(src, join(viewDir, 'export', `${shot.set}.glb`)) : 'glb';
+  log(`[${shot.id}] camera: ${camSrc === 'missing' ? (flag('fallback') ? 'derived (fallback)' : 'missing') : camSrc}`);
   for (const e of charEntries(src || {})) log(`[${shot.id}] character ${e.name} at ${e.at}: ${actionItems(e, src).map((i) => `clip ${i.clip}${i.to ? ` to ${i.to}` : ''} from frame ${i.start}`).join(', ') || 'no clip (rest pose)'}`
     + `${e.line ? `, speaks ${e.line}` : ''}${existsSync(join(filmDir, charGlbRel(e.name))) ? '' : ` (no ${charGlbRel(e.name)}: placeholder)`}`);
   const args = [capture, '--url', player, '--params', params.toString(), '--out', dir, '--start', String(shot.start), '--end', String(shot.end - 1), '--workers', val('workers') ?? '1', ...captureFlags];

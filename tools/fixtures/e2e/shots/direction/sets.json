@@ -12,6 +12,91 @@
         "Mara",
         "Odd"
       ],
+      "builder": "sculta",
+      "lights": [
+        {
+          "name": "LIGHT_PRACTICAL",
+          "type": "point",
+          "color": "#8fa8ff",
+          "intensity": 14,
+          "position": [
+            0,
+            1.8,
+            0
+          ],
+          "decay": 2
+        },
+        {
+          "name": "LIGHT_WINDOW",
+          "type": "directional",
+          "color": "#9db8ff",
+          "intensity": 0.5,
+          "position": [
+            1.0,
+            1.8,
+            -4.0
+          ],
+          "target": [
+            0,
+            0.8,
+            0.5
+          ]
+        },
+        {
+          "name": "LIGHT_FILL",
+          "type": "ambient",
+          "color": "#5a74c8",
+          "intensity": 0.6
+        }
+      ],
+      "animations": [
+        {
+          "node": "PROP_DOOR",
+          "path": "rotate_deg",
+          "pivot": [
+            -1.64,
+            0,
+            -1.72
+          ],
+          "ease": "ease-in-out",
+          "keys": [
+            {
+              "frame": 12,
+              "value": [
+                0,
+                0,
+                0
+              ]
+            },
+            {
+              "frame": 40,
+              "value": [
+                0,
+                -70,
+                0
+              ]
+            }
+          ]
+        },
+        {
+          "node": "LIGHT_PRACTICAL",
+          "path": "intensity",
+          "keys": [
+            {
+              "frame": 0,
+              "value": 14
+            },
+            {
+              "frame": 10,
+              "value": 11
+            },
+            {
+              "frame": 20,
+              "value": 14
+            }
+          ]
+        }
+      ],
       "shots": [
         "S01",
         "S02"

@@ -71,6 +71,7 @@ Screenplay in, direction out. Method and vocabulary come from the vendored cinec
 "props":         ["Kettle"]           // props the shot uses or shows; [] if none
 "dialogue":      [{"cue":"Mara","line":"You are late.","start":12,"end":36}]   // global frames inside the shot; [] if none
 ```
+Optional in `camera`: `position` and `target` (`[x, y, z]`, glTF axes: Y up, metres), `ease`, and `keys` (`[{frame, position, target, lens_mm}]` at absolute film frames inside the shot). The player builds the camera from them when the set glb has no `CAM_<id>` (required for every shot of a `builder: sculta` set; a camera in the glb wins).
 Shot ids: `S01`, `S02` ... (letters/digits/underscore only; the id becomes the Blender camera name). Top level adds optional `look_params` (see `references/shots-schema.md`). Keep cinecode's `location` as the human place name.
 
 ## Cuts (only with `/film --cuts full,reels`)
@@ -99,6 +100,7 @@ One entry per unique scene `set` (manifest `scenes[]`), in order of first appear
                       "shots": ["S01","S02"]}}}     // "shots" is added in the shots stage
 ```
 Preproduction writes `location, description, time_of_day, lighting, props, characters` (`props`/`characters` = union over the set's scenes); `preproduction_check.mjs` checks them. The shots stage adds `shots` (every shot using the set); `validate_shots_ext.mjs` then requires all seven fields, checks `shots` equality and fails on a set no shot uses. This is the build list for the Blender stage: Blender builds each set, keys `CAM_<id>` per shot, exports `films/<title>/export/<set>.glb`.
+Optional per set: `builder` (`blender` default, or `sculta`: built by `tools/sculta_build.mjs` without Blender, allowed only while MEMORY.md has `sculta-spike: PASS`), `lights[]` and `animations[]` (added by the player; required in practice for a sculta set, whose glb has neither). Shapes and axes: blender-build `references/sculta.md`; checked by `preproduction_check.mjs` and `validate_shots_ext.mjs`.
 
 ## Notes
 - `vendor/cinecode/direction.py measure|compare` can measure reference stills into the look (stdlib + ffmpeg); its `board` subcommand is not available (needs a dropped file).

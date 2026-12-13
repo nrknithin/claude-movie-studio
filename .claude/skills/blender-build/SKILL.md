@@ -1,9 +1,14 @@
 ---
 name: blender-build
-description: This skill should be used when the film pipeline reaches the Blender-build step of the shots stage ("build the sets", "blender build", "make the .glb", "block the shots in Blender", "export the set", "hero shot in EEVEE"), i.e. after direction/shots.json and direction/sets.json exist. It builds one Blender scene per set in the user's LIVE Blender through the Blender MCP, keys one camera CAM_<shotid> per shot, reviews stills, bakes materials and exports films/<title>/export/<set>.glb for the three.js player. NOT for writing the screenplay or shot list (cine-direction) or for rendering the MP4 (player stage).
+description: This skill should be used when the film pipeline reaches the Blender-build step of the shots stage ("build the sets", "blender build", "make the .glb", "block the shots in Blender", "export the set", "hero shot in EEVEE"), i.e. after direction/shots.json and direction/sets.json exist. It builds one Blender scene per set in the user's LIVE Blender through the Blender MCP, keys one camera CAM_<shotid> per shot, reviews stills, bakes materials and exports films/<title>/export/<set>.glb for the three.js player. A set that names builder sculta in sets.json is built without Blender by the Sculta path (references/sculta.md, tools/sculta_build.mjs). NOT for writing the screenplay or shot list (cine-direction) or for rendering the MP4 (player stage).
 ---
 
-# Blender build (shots stage)
+# Set build: Blender build (shots stage)
+
+**Builder per set** (`direction/sets.json` `builder`): `blender` (default) → everything below. `sculta` → no Blender:
+follow `references/sculta.md` (write `direction/sets/<set>.sculta`, run `node tools/sculta_build.mjs films/<title>`;
+cameras from shots.json, lights and animated pieces from sets.json). Both write `export/<set>.glb` with the same
+`CHR_<NAME>` / `PROP_<NAME>` naming contract. The rules below about Blender stay as they are for both.
 
 Input: `films/<title>/direction/shots.json`, `films/<title>/direction/sets.json`, `films/<title>/direction/director-card.md`.
 Output per set: `films/<title>/blender/<set>.blend`, `films/<title>/export/<set>.glb`, notes in
@@ -148,4 +153,5 @@ raytracing look right here, not in the .glb.
 - `references/camera-heuristics.md` – size → distance, angle → height/tilt, move → keys.
 - `references/director-review.md` – builder-agent + director-review loop and exposure criteria.
 - `references/live-test.md` – deferred smoke test of the shim (run once after the addon update).
+- `references/sculta.md` – the optional Sculta builder: rules (GPL, outside the repo), axes, workflow, sets.json `lights[]` / `animations[]` and shots.json camera shapes.
 - `vendor/escapement/CATALOGUE.md` – all builder signatures; `vendor/escapement/UPSTREAM.md` – provenance, 5.2 API risks.
