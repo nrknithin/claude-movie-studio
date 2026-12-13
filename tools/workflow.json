@@ -149,7 +149,8 @@
       ],
       "tools": [
         "tools/dialogue_lines.mjs",
-        "tools/voice_post.mjs"
+        "tools/voice_post.mjs",
+        "tools/voice_qa.mjs"
       ],
       "reads": [
         "direction/shots.json",
@@ -160,10 +161,12 @@
         "manifest:cast_voices",
         "audio/cast-voices.md",
         "audio/dialogue/*.wav",
-        "manifest:audio.dialogue"
+        "manifest:audio.dialogue",
+        "audio/qa/*.json"
       ],
       "deliverable": [
-        "audio/cast-voices.md"
+        "audio/cast-voices.md",
+        "audio/qa/*.json"
       ]
     },
     {
@@ -269,6 +272,7 @@
     "tools/glb_inspect.mjs": "debugging set exports (blender-build skill)",
     "tools/env_keys_check.mjs": "repo hygiene: .env key names vs .env.example",
     "tools/workflow_check.mjs": "this contract",
+    "tools/py/voice_qa.py": "Python helper of tools/voice_qa.mjs (voices stage), run in the venv that tool manages from tools/py/requirements.txt",
     "tools/dashboard.mjs": "project dashboard (all films, read-only): run by the studio at the end of every run; checked by e2e"
   }
 }
