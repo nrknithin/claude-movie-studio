@@ -1,0 +1,3 @@
+schema: spec-driven
+created: 2026-12-13
+goal: Word-timed lip sync for character models: mouth shapes held two frames or more, seeded blinks never inside a word, look targets, expressions switched before the word

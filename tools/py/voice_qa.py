@@ -168,7 +168,10 @@ class Whisper:
         lang = line.get("lang")
         if lang not in self.m.supported_languages:       # e.g. Odia ("or") or a language name instead of a code
             return None                                  # (auto-detection is unreliable on a short line)
-        segs, _ = self.m.transcribe(y16k, language=lang, beam_size=5, condition_on_previous_text=False)
+        segs, _ = self.m.transcribe(y16k, language=lang, beam_size=5, condition_on_previous_text=False, word_timestamps=True)
+        segs = list(segs)
+        # word timestamps for tools/characters.mjs lipsync: [[word, start_s, end_s], ...] (the transcript's own words)
+        self.words = [[w.word.strip(), round(float(w.start), 3), round(float(w.end), 3)] for s in segs for w in (s.words or []) if w.word.strip()]
         return " ".join(s.text.strip() for s in segs).strip()
 
 
@@ -209,6 +212,8 @@ def check_line(line, rec, rec_name, baselines):
     elif transcript is not None:
         kind = "indic" if indic_block(line["text"]) is not None else "other"
         c = cer(line["text"], transcript)
+        if getattr(rec, "words", None):
+            metrics["word_times"] = rec.words
         metrics.update(transcript=transcript, expected_latin=norm(line["text"]), transcript_latin=norm(transcript), cer=round(c, 3))
         share, hit = leak_share(line.get("direction") or "", transcript, line["text"])
         metrics["direction_share"] = round(share, 2)

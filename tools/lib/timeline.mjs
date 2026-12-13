@@ -49,7 +49,7 @@ export function sceneSpan(tl, m, sceneNo) {
 // ---- mix_hash: is audio/mix.wav up to date? -----------------------------------------------------------------------------
 // RECIPE  mix_hash = H({ fps,
 //   dialogue : [{shot, start, volume, file, f}]            (text/voice/status are NOT included: only what the mixer reads)
-//   ambience / sfx / music : [{file, f, start, dur, shot, scene, volume}]
+//   ambience / sfx / music : [{file, f, start, dur, shot, scene, volume}]   (an sfx with `event` adds {event, align, off: offset_frames, ev: event frame})
 //   timeline : composed segment structure [{kind, id, start, frames, in, trans:{type,frames}, title:{text,dur}}] (titles, transitions, trims)
 //   credits  : end-credits duration in seconds (0 when disabled)
 // })   where f = [size, round(mtimeMs)] of the file on disk (null when missing). compose.mjs re-runs mix.mjs when this differs
@@ -57,6 +57,7 @@ export function sceneSpan(tl, m, sceneNo) {
 import { existsSync as _exists, statSync as _stat } from 'node:fs';
 import { join as _join } from 'node:path';
 import { hashOf } from './manifest_lib.mjs';
+import { eventFrame } from './sfx_sync.mjs';
 export function mixHash(m, filmDir, tl, creditsDur = 0) {
   const fstat = (f) => { if (!f) return null; const p = _join(filmDir, f); if (!_exists(p)) return null; const s = _stat(p); return [s.size, Math.round(s.mtimeMs)]; };
   const au = m.audio || {};
@@ -64,7 +65,8 @@ export function mixHash(m, filmDir, tl, creditsDur = 0) {
   return hashOf({
     fps: m.fps,
     dialogue: (au.dialogue || []).map((d) => ({ shot: d.shot, start: d.start ?? null, volume: d.volume ?? null, file: d.file || null, f: fstat(d.file), ...(d.qa === 'fail' ? { qa: 'fail' } : {}) })),
-    ambience: (au.ambience || []).map(item), sfx: (au.sfx || []).map(item), music: (au.music || []).map(item),
+    ambience: (au.ambience || []).map(item), sfx: (au.sfx || []).map((e) => (e.event ? { ...item(e), event: e.event, align: e.align ?? null, off: e.offset_frames ?? null, ev: eventFrame(m, e) } : item(e))),   // event keys only when set: films without them hash as before
+     music: (au.music || []).map(item),
     timeline: tl.seg.filter((s) => s.kind !== 'credits').map((s) => ({ kind: s.kind, id: s.id, start: s.start, frames: s.frames, in: s.in ?? null, trans: s.trans,
       title: s.title ? { text: s.title.text, dur: s.title.dur } : null })),
     credits: +creditsDur.toFixed(3),

@@ -28,6 +28,14 @@ export const CUT_DEFAULTS = { full: { aspect: '16:9' }, reels: { aspect: '9:16',
 export const STEPS = [['stakes', /^stakes$/i], ['big_question', /^(?:big )?question$/i], ['head_fake', /^head[ -]?fake$/i], ['rehook', /^re-?hook$/i]];
 export const STEP_LABEL = { stakes: 'stakes', big_question: 'big question', head_fake: 'head fake', rehook: 'rehook' };
 export const REEL_MIN_S = 30, REEL_MAX_S = 60;
+// Opening-hook rules (add-opening-hook-rules; story-loops skill "Opening a part"). Each is a named option, see that change's design.md.
+export const OPENING_LINE_MAX_S = 3;      // the first spoken or captioned line of a part takes 3 s or less
+export const OPENING_WPS = 2.5;           // seconds estimate for an opening line without "(~N s)": words / this (the story-loops dialogue rate)
+export const OPENING_VARIANTS_MIN = 2, OPENING_VARIANTS_MAX = 3;   // optional opening shots per part: 2 or 3 of them
+export const OPENING_ID_LETTERS = 'abc';
+// words that show a "muted" line leans on sound; the muted test must be readable with the sound off
+export const MUTED_SOUND_WORDS = /\b(?:hear[sd]?|hearing|voice[sd]?|voice-?over|v\.?o\.?|narrat\w*|says?|said|asks?|whispers?|shouts?|screams?|sound[sd]?|music|score|audio|dialogue|offscreen|off-screen)\b/i;
+const LEAD_IN = /\b(?:part|episode|ep\.?|chapter)\s*(?:\d+|[ivxlc]+|one|two|three|four|five|six|seven|eight|nine|ten)\b|^\W*(?:previously|last time|welcome back|recap|in the last (?:part|episode)|in part)\b/i;
 
 export const shotCuts = (shot) => {
   const c = shot?.cuts;
@@ -61,7 +69,8 @@ export function parseReelSplit(text) {
     const h = /^#{2,4}\s*Part\s+(\d+)\b(.*)$/i.exec(raw.trim());
     if (h) {
       const est = [...h[2].matchAll(/~?\s*(\d+(?:\.\d+)?)\s*s\b/gi)].pop();
-      cur = { part: +h[1], title: h[2].replace(/^[\s·:.\-–—]+/, '').trim(), estimate_s: est ? +est[1] : null, steps: {}, cut_point: '', shots_line: null };
+      cur = { part: +h[1], title: h[2].replace(/^[\s·:.\-–—]+/, '').trim(), estimate_s: est ? +est[1] : null, steps: {}, cut_point: '', shots_line: null,
+        muted: '', opening_line: '', opening_line_s: null, opening_shots_line: null, opening_pick: null };
       parts.push(cur); continue;
     }
     if (/^#{1,4}\s/.test(raw.trim())) { cur = null; continue; }
@@ -73,20 +82,55 @@ export function parseReelSplit(text) {
     if (step) cur.steps[step[0]] = EMPTY.test(val) ? '' : val;
     else if (/^cut ?point$/i.test(key)) cur.cut_point = val;
     else if (/^shots$/i.test(key)) cur.shots_line = val;
+    else if (/^muted(?: test)?$/i.test(key)) cur.muted = EMPTY.test(val) ? '' : val;
+    else if (/^opening ?line$/i.test(key)) {
+      const est = /\(?\s*~\s*(\d+(?:\.\d+)?)\s*s\s*\)?\s*$/i.exec(val);
+      cur.opening_line_s = est ? +est[1] : null;
+      cur.opening_line = EMPTY.test(val) ? '' : val.replace(/\(?\s*~\s*\d+(?:\.\d+)?\s*s\s*\)?\s*$/i, '').trim();
+    } else if (/^opening ?shots$/i.test(key)) cur.opening_shots_line = EMPTY.test(val) ? null : val;
+    else if (/^opening ?pick$/i.test(key)) cur.opening_pick = EMPTY.test(val) ? null : val;
   }
   return parts;
 }
-// findings [{part, message}] for plot_lint: numbering, four steps, 30-60 s estimate
+// findings [{part, message, severity}] for plot_lint. severity 'error' = the structural findings that fail plot_lint (numbering, the four
+// steps, 30-60 s); 'warning' and 'note' are the opening-hook rules: printed, counted, never a failure (story-loops: loop findings are
+// never blockers). Rules: the big question is ONE sentence ending in "?"; the opening line takes OPENING_LINE_MAX_S or less and has no
+// "part 3" lead-in; the muted test line exists (note) and does not lean on sound (warning).
 export function lintReelSplit(parts) {
   const out = [];
-  if (!parts.length) return [{ part: null, message: 'no "## Part N · ... · ~NN s" block found' }];
+  if (!parts.length) return [{ part: null, severity: 'error', message: 'no "## Part N · ... · ~NN s" block found' }];
+  const E = (part, message) => out.push({ part, severity: 'error', message }), W = (part, message) => out.push({ part, severity: 'warning', message }), N = (part, message) => out.push({ part, severity: 'note', message });
   parts.forEach((p, i) => {
-    if (p.part !== i + 1) out.push({ part: p.part, message: `part ${p.part}: parts must be numbered from 1 without gaps (expected part ${i + 1})` });
-    for (const [k] of STEPS) if (!p.steps[k]) out.push({ part: p.part, message: `part ${p.part}: missing ${STEP_LABEL[k]}` });
-    if (p.estimate_s == null) out.push({ part: p.part, message: `part ${p.part}: no "~NN s" estimate in its heading` });
-    else if (p.estimate_s < REEL_MIN_S || p.estimate_s > REEL_MAX_S) out.push({ part: p.part, message: `part ${p.part}: estimate ${p.estimate_s} s is outside ${REEL_MIN_S}-${REEL_MAX_S} s` });
+    if (p.part !== i + 1) E(p.part, `part ${p.part}: parts must be numbered from 1 without gaps (expected part ${i + 1})`);
+    for (const [k] of STEPS) if (!p.steps[k]) E(p.part, `part ${p.part}: missing ${STEP_LABEL[k]}`);
+    if (p.estimate_s == null) E(p.part, `part ${p.part}: no "~NN s" estimate in its heading`);
+    else if (p.estimate_s < REEL_MIN_S || p.estimate_s > REEL_MAX_S) E(p.part, `part ${p.part}: estimate ${p.estimate_s} s is outside ${REEL_MIN_S}-${REEL_MAX_S} s`);
+    const bq = (p.steps.big_question || '').replace(/[\s"'”’)\]*_`]+$/, '');
+    if (bq) {
+      const ends = (bq.match(/[.!?…]+(?=\s+\S)/g) || []).length;
+      if (!/\?$/.test(bq)) W(p.part, `part ${p.part}: the big question must end in "?": "${bq}"`);
+      else if (ends > 0) W(p.part, `part ${p.part}: the big question is more than one sentence; write it as one sentence ending in "?": "${bq}"`);
+    }
+    if (p.opening_line) {
+      const secs = p.opening_line_s ?? +(p.opening_line.replace(/[^\p{L}\p{N}'’\s-]/gu, ' ').split(/\s+/).filter(Boolean).length / OPENING_WPS).toFixed(1);
+      if (secs > OPENING_LINE_MAX_S) W(p.part, `part ${p.part}: the opening line takes ${secs} s${p.opening_line_s == null ? ` (estimated at ${OPENING_WPS} words a second)` : ''}; keep it to ${OPENING_LINE_MAX_S} s or less`);
+      if (LEAD_IN.test(p.opening_line)) W(p.part, `part ${p.part}: the opening line leads in with the part or a recap ("${p.opening_line.slice(0, 40)}"); every part opens on its own stakes`);
+    } else N(p.part, `part ${p.part}: no "Opening line:" (optional; the first spoken or captioned line, 3 s or less, no "part 3" lead-in)`);
+    if (!p.muted) N(p.part, `part ${p.part}: no "Muted:" line; the muted test (stakes and big question read with the sound off) is not recorded`);
+    else if (MUTED_SOUND_WORDS.test(p.muted)) W(p.part, `part ${p.part}: the muted test leans on sound ("${(MUTED_SOUND_WORDS.exec(p.muted) || [''])[0]}"); stakes and big question must read from picture and captions alone`);
+    if (p.opening_shots_line) {
+      const n = p.opening_shots_line.split('|').map((x) => x.trim()).filter(Boolean).length;
+      if (n < OPENING_VARIANTS_MIN || n > OPENING_VARIANTS_MAX) E(p.part, `part ${p.part}: "Opening shots:" lists ${n} variant(s); give ${OPENING_VARIANTS_MIN} or ${OPENING_VARIANTS_MAX}, separated by |`);
+    }
   });
   return out;
+}
+// Each rehook beside the next part's big question (the last part's rehook beside part 1's: it reframes it).
+export function reelLinks(parts) {
+  return parts.map((p, i) => {
+    const last = i === parts.length - 1, to = last ? parts[0] : parts[i + 1];
+    return { from: p.part, rehook: p.steps.rehook || '', to: to?.part ?? null, big_question: to?.steps.big_question || '', reframes: last };
+  });
 }
 // "S01, S02-S03, R01[0:624]" -> [{shot,in,out}] using the shots.json order for ranges. Throws on unknown ids or bad ranges.
 export function parseShotList(line, shots) {
@@ -118,7 +162,8 @@ export function getCut(filmDir, id) {
   return cut;
 }
 export const cutSize = (cut, mode) => (mode === 'draft' ? [even(cut.width / 2), even(cut.height / 2)] : [cut.width, cut.height]);
-export const cutShotIds = (cut) => (cut.parts ? [...new Set(cut.parts.flatMap((p) => p.shots.map((s) => s.shot)))] : cut.shots.map((s) => s.shot));
+// every shot the cut needs a clip of: the parts' shots and, when a part has opening variants, every variant's shots (all are rendered, one is composed)
+export const cutShotIds = (cut) => (cut.parts ? [...new Set(cut.parts.flatMap((p) => [...p.shots, ...(p.openings || []).flatMap((o) => o.shots)].map((s) => s.shot)))] : cut.shots.map((s) => s.shot));
 // clip hash of one shot in one cut: the shot's inputs_hash plus everything the cut adds (id, aspect, size, camera rule)
 export const cutClipHash = (inputsHash, cut, mode, camera, variant = '', dlg = null) =>
   hashOf({ i: inputsHash, cut: cut.id, aspect: cut.aspect, mode, size: cutSize(cut, mode), camera: camera || null, variant: variant || '', dlg: variant.includes('debug') ? dlg : null });

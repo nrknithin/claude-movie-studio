@@ -18,6 +18,13 @@
 // Offsets: dialogue.start = seconds in the shots.json frame space (voices stage) -> mapped through its shot; item with `shot`: start = seconds
 // into that shot (default 0), dur default = shot length; item with `scene` only: start = seconds into the scene span, dur default = scene span;
 // music with neither: start = composed seconds, dur default = rest of film. Ambience/music loop to dur; ambience 0.5 s fades, music 2 s fades.
+// Frame-synced effects (change add-sfx-frame-sync): an sfx item with `event` (+ `shot`) is not placed by `start` seconds but on the
+// frame that shows its event (shot.events.<name> or "start" = the shot's first frame, + `offset_frames`): `align` attack (default,
+// struck sounds: the onset measured in the file lands on the event frame), peak (swells: the loudest point lands on it) or start
+// (the file's first sample). The cue starts on a whole frame (anchor within half a frame of the event); a file that would have to
+// start before 0 is trimmed at its head. A mix that holds such effects has a true-peak ceiling of -2.5 dBTP (unless --tp is given).
+// Result per item: audio.sfx[].placed {event_frame, comp_frame, start_frame, anchor, anchor_s, trim_s}. Items without `event` are
+// placed exactly as before (mix_hash included).
 // Ambience and music are ducked under dialogue (sidechaincompress). Items without an existing file (status needed) are skipped with a warning.
 // Dialogue lines with `qa: "fail"` (tools/voice_qa.mjs) are left out with a warning.
 // Exit: 0 ok, 1 failure, 2 usage.
@@ -31,6 +38,7 @@ import { getCut, pad2, partItems, partManifest, partMixFile } from './lib/cuts.m
 import { buildCredits, creditsEnabled, inAudioCut } from './lib/credits.mjs';
 import { filterScriptArgs } from './lib/ffmpeg.mjs';
 import { fileURLToPath } from 'node:url';
+import { SFX_TP_CEILING, SFX_TP_TOLERANCE, onsetOf, placeSfx } from './lib/sfx_sync.mjs';
 import { audioView, langArg, langAudio, languagesOf, mixRel, otherLanguages, resolveLang, runForAllLanguages } from './lib/lang.mjs';
 
 const argv = process.argv.slice(2);
@@ -40,7 +48,7 @@ const cutArg = argv.includes('--cut') ? argv[argv.indexOf('--cut') + 1] : null;
 let lang;
 try { lang = langArg(argv); } catch (e) { console.error(`mix: ${e.message}`); process.exit(2); }
 if (!filmArg || (argv.includes('--cut') && (!cutArg || cutArg.startsWith('--')))) { console.error('usage: node tools/mix.mjs films/<title> [--lufs -14] [--tp -1] [--lang <code>|all] [--cut reels]'); process.exit(2); }
-const LUFS = val('lufs', -14), TP = val('tp', -1);
+const LUFS = val('lufs', -14), TP = val('tp', -1), TP_GIVEN = argv.includes('--tp');
 const filmDir = resolve(filmArg), fail = (s) => { console.error(`mix: ${s}`); process.exit(1); };
 let m, tl, L;
 try { m = loadManifest(filmDir); } catch (e) { fail(e.message); }
@@ -85,8 +93,15 @@ function place(e, kind, defVol) {
   const start = span.start + rel, dur = e.dur ?? Math.max(0.1, (abs ? total : span.end) - start);
   cues.push({ kind, file: e.file, start, dur: kind === 'sfx' ? e.dur ?? null : Math.min(dur, total - start), vol: e.volume ?? defVol });
 }
+// frame-synced effect: whole-frame start from the event frame and the measured attack/peak
+function placeSynced(e, idx) {
+  let ons, p;
+  try { ons = onsetOf(join(filmDir, e.file)); p = placeSfx(tl, m, e, ons); } catch (x) { warn.push(`sfx ${e.file}: ${x.message}`); return; }
+  if (p.skip) { if (!isPart) warn.push(`sfx ${e.file}: ${p.skip}`); return; }
+  cues.push({ kind: 'sfx', file: e.file, start: p.start, startFrame: p.start_frame, trim: p.trim, dur: e.dur ?? null, vol: e.volume ?? 0.8, idx, placed: { event_frame: p.event_frame, comp_frame: p.comp_frame, align: p.align, start_frame: p.start_frame, anchor_s: p.anchor_s, trim_s: +p.trim.toFixed(4) } });
+}
 for (const e of m.audio?.ambience || []) if (ok(e, 'ambience')) place(e, 'ambience', 0.5);
-for (const e of m.audio?.sfx || []) if (ok(e, 'sfx')) place(e, 'sfx', 0.8);
+(m.audio?.sfx || []).forEach((e, i) => { if (ok(e, 'sfx')) (e.event && e.shot ? placeSynced(e, i) : place(e, 'sfx', 0.8)); });
 for (const e of m.audio?.music || []) if (ok(e, 'music')) place(e, 'music', 0.35);
 for (const w of warn) console.warn(`mix: skipped ${w}`);
 
@@ -98,10 +113,12 @@ cues.forEach((c, k) => {
   const loop = c.kind === 'ambience' || c.kind === 'music';
   inputs.push(...(loop ? ['-stream_loop', '-1'] : []), '-i', join(filmDir, c.file));
   const ms = Math.round(c.start * 1000), f = [`aresample=48000`, STEREO];
+  if (c.trim) f.push(`atrim=start=${c.trim.toFixed(5)}`, 'asetpts=PTS-STARTPTS');
   if (c.dur) f.push(`atrim=0:${c.dur.toFixed(3)}`, 'asetpts=PTS-STARTPTS');
   if (c.kind === 'ambience' && c.dur) { const fd = Math.min(0.5, c.dur / 2); f.push(`afade=t=in:st=0:d=${fd}`, `afade=t=out:st=${(c.dur - fd).toFixed(3)}:d=${fd}`); }
   if (c.kind === 'music' && c.dur) { const fd = Math.min(2, c.dur / 2); f.push(`afade=t=in:st=0:d=${fd}`, `afade=t=out:st=${(c.dur - fd).toFixed(3)}:d=${fd}`); }
-  f.push(`volume=${c.vol}`, `adelay=${ms}|${ms}`);
+  const dl = c.startFrame != null ? `${Math.round(c.startFrame * 48000 / FPS)}S` : `${ms}`;   // synced cue: exact sample of its whole frame
+  f.push(`volume=${c.vol}`, `adelay=${dl}|${dl}`);
   ch.push(`[${k}:a]${f.join(',')}[c${k}]`);
   groups[c.kind].push(`[c${k}]`);
 });
@@ -131,7 +148,9 @@ mkdirSync(join(filmDir, 'audio'), { recursive: true });
 let r = ff(['-loglevel', 'error', '-y', ...inputs, ...filterScriptArgs(graph), '-map', '[out]', '-ar', '48000', '-c:a', 'pcm_f32le', pre]);
 if (r.status !== 0) fail(`premix failed (graph kept: ${graph}): ${r.stderr.trim().split('\n').slice(-3).join(' | ')}`);
 // loudnorm pass 1 (measure) -> pass 2 (linear)
-const LN = `I=${LUFS}:TP=${TP}:LRA=11`;
+const synced = cues.filter((c) => c.placed), TPX = TP_GIVEN || !synced.length ? TP : Math.min(TP, SFX_TP_CEILING);
+if (TP_GIVEN && synced.length && TP > SFX_TP_CEILING) console.error(`mix: --tp ${TP} overrides the ${SFX_TP_CEILING} dBTP ceiling of a mix with frame-synced effects`);
+const LN = `I=${LUFS}:TP=${TPX}:LRA=11`;
 r = ff(['-y', '-i', pre, '-af', `loudnorm=${LN}:print_format=json`, '-f', 'null', '-']);
 const js = /\{[^{}]*"input_i"[^{}]*\}/s.exec(r.stderr || ''); if (!js) fail('loudnorm pass 1 produced no measurement');
 const me = JSON.parse(js[0]);
@@ -141,7 +160,13 @@ const af = lin ? `loudnorm=${LN}:measured_I=${me.input_i}:measured_TP=${me.input
 r = ff(['-loglevel', 'info', '-y', '-i', pre, '-af', af, '-ar', '48000', '-ac', '2', '-c:a', 'pcm_s16le', '-f', 'wav', part]);
 if (r.status !== 0) fail(`loudnorm pass 2 failed: ${r.stderr.trim().split('\n').slice(-3).join(' | ')}`);
 renameSync(part, outFile); rmSync(tmp, { recursive: true, force: true });
-return { cues, groups, hasD, me, outFile };
+let tpOut = null;
+if (synced.length) {   // a mix with frame-synced effects must really stay under the ceiling: measure the written file
+  const mj = /\{[^{}]*"input_i"[^{}]*\}/s.exec(ff(['-y', '-i', outFile, '-af', 'loudnorm=print_format=json', '-f', 'null', '-']).stderr || '');
+  tpOut = mj ? +JSON.parse(mj[0]).input_tp : null;
+  if (tpOut != null && tpOut > TPX + SFX_TP_TOLERANCE) fail(`true peak ${tpOut} dBTP is over the ${TPX} dBTP ceiling of a mix with frame-synced effects (lower the volume of the loudest cue)`);
+}
+return { cues, groups, hasD, me, outFile, tp: TPX, tpOut };
 }
 
 // ---- --cut <id>: one mix per part ---------------------------------------------------------------------------------------
@@ -175,9 +200,10 @@ let creditsDur = 0;
 try { creditsDur = creditsEnabled(m, filmDir) ? buildCredits(m, filmDir).dur : 0; } catch (e) { console.error(`mix: ${e.message}`); process.exit(1); }
 const total = tl.dur + creditsDur;
 const mixH = mixHash(m, filmDir, tl, creditsDur);          // recipe: tools/lib/timeline.mjs; stored as audio.mix_hash, checked by compose.mjs
-const { cues, groups, hasD, me, outFile } = mixTimeline(tl, total, MIX);
+const { cues, groups, hasD, me, outFile, tp: TPUSED, tpOut } = mixTimeline(tl, total, MIX);
 
 const mm = loadManifest(filmDir);
+if (!other) { for (const it of mm.audio.sfx || []) if (!it.event) delete it.placed; for (const c of cues) if (c.placed) { const it = mm.audio.sfx?.[c.idx]; if (it) it.placed = c.placed; } }   // the record of where each synced effect went
 if (other) Object.assign(langAudio(mm, L), { mix: MIX, mix_hash: mixH });
 else { mm.audio.mix = 'audio/mix.wav'; mm.audio.status = 'done'; mm.audio.mix_hash = mixH; }
 const noMix = [...(mm.audio.mix_hash ? [] : ['primary']), ...otherLanguages(mm).filter((c) => !mm.audio.languages?.[c]?.mix_hash)];
@@ -185,6 +211,6 @@ if (noMix.length) console.log(`sound stage stays in_progress: no mix yet for lan
 // the sound stage is done only when no ambience/sfx/music cue is still `needed`
 const stillNeeded = ['ambience', 'sfx', 'music'].flatMap((k) => (mm.audio[k] || []).filter((e) => e.status === 'needed').map((e) => `${k} "${e.label || '?'}"`));
 if (stillNeeded.length) console.log(`sound stage stays in_progress: ${stillNeeded.length} cue(s) still needed: ${stillNeeded.join(', ')}`);
-touchStage(mm, 'sound', { status: stillNeeded.length || noMix.length ? 'in_progress' : 'done', outputs: ['audio/mix.wav', ...otherLanguages(mm).map((c) => mm.audio.languages?.[c]?.mix), 'audio/sound-plan.md'].filter((p) => p).filter((p) => existsSync(join(filmDir, p))), note: `mix${L ? ' ' + L.code : ''} ${total.toFixed(2)} s, ${cues.length} cues (${Object.entries(groups).map(([k, v]) => `${v.length} ${k}`).join(', ')}), target ${LUFS} LUFS / ${TP} dBTP` });
+touchStage(mm, 'sound', { status: stillNeeded.length || noMix.length ? 'in_progress' : 'done', outputs: ['audio/mix.wav', ...otherLanguages(mm).map((c) => mm.audio.languages?.[c]?.mix), 'audio/sound-plan.md'].filter((p) => p).filter((p) => existsSync(join(filmDir, p))), note: `mix${L ? ' ' + L.code : ''} ${total.toFixed(2)} s, ${cues.length} cues (${Object.entries(groups).map(([k, v]) => `${v.length} ${k}`).join(', ')}), target ${LUFS} LUFS / ${TPUSED} dBTP${cues.some((c) => c.placed) ? `, ${cues.filter((c) => c.placed).length} frame-synced sfx` : ''}` });
 saveManifest(filmDir, mm);
-console.log(`mix: ${total.toFixed(3)} s, ${cues.length} cues (${Object.entries(groups).map(([k, v]) => `${v.length} ${k}`).join(', ')}), ducking ${hasD ? 'on' : 'off'}; measured ${me.input_i} LUFS / ${me.input_tp} dBTP -> target ${LUFS} / ${TP}\nwrote ${outFile}`);
+console.log(`mix: ${total.toFixed(3)} s, ${cues.length} cues (${Object.entries(groups).map(([k, v]) => `${v.length} ${k}`).join(', ')}), ducking ${hasD ? 'on' : 'off'}; measured ${me.input_i} LUFS / ${me.input_tp} dBTP -> target ${LUFS} / ${TPUSED}${tpOut != null ? `; output ${tpOut} dBTP` : ''}\n${cues.filter((c) => c.placed).map((c) => `synced sfx ${c.file}: ${c.placed.align} -> frame ${c.placed.comp_frame} (starts frame ${c.placed.start_frame})`).join('\n')}${cues.some((c) => c.placed) ? '\n' : ''}wrote ${outFile}`);

@@ -119,6 +119,14 @@ function crossCheck(m) {
   // licence fields on done audio items
   for (const k of ['ambience', 'sfx', 'music']) for (const a of au[k] || []) if (a.status === 'done')
     for (const f of ['source', 'source_url', 'licence', 'licence_url', 'credit']) if (typeof a[f] !== 'string' || !a[f].trim()) errs.push(`audio.${k} "${a.label ?? a.file}": done item lacks ${f}`);
+  // frame-synced effects (tools/lib/sfx_sync.mjs): `event` needs its shot and a frame that exists
+  for (const a of au.sfx || []) if (a.event != null) {
+    const w = `audio.sfx "${a.label ?? a.file}"`, sh = (m.shots || []).find((s) => s.id === a.shot);
+    if (!a.shot) errs.push(`${w}: event "${a.event}" needs a shot`);
+    else if (!sh) { if ((m.shots || []).length) errs.push(`${w}: shot ${a.shot} is not in the manifest`); }
+    else if (a.event !== 'start' && !Number.isInteger(sh.events?.[a.event])) errs.push(`${w}: shot ${a.shot} has no event "${a.event}" (shots.json events: ${Object.keys(sh.events || {}).join(', ') || 'none'})`);
+    if (a.align != null && !['attack', 'peak', 'start'].includes(a.align)) errs.push(`${w}: align must be attack|peak|start`);
+  }
   return errs;
 }
 export function validate(m) { return [...validateSchema(m, loadSchema()), ...crossCheck(m)]; }
@@ -182,6 +190,7 @@ function report(m) {
   return { title: m.title, film: name, stages, gates: Object.fromEntries(REVIEWS.map((g) => [g, { status: m.reviews[g].status, date: m.reviews[g].date }])),
     outputs: { draft: fileInfo(m.outputs?.draft), final: fileInfo(m.outputs?.final), ...(m.cuts?.length ? { reels: (m.outputs?.reels || []).map((r) => ({ part: r.part, captions: r.captions ?? null, ...fileInfo(r.file) })) } : {}) },
     ...(m.cuts?.length ? { cuts: m.cuts } : {}),
+    ...(m.qc?.files ? { qc: { status: m.qc.status, files: Object.entries(m.qc.files).map(([f, v]) => ({ file: f, status: v.status, errors: v.errors, warnings: v.warnings })) } } : {}),   // add-final-file-check
     failed: { stages: STAGES.filter((s) => m.stages[s].status === 'failed').map((s) => ({ stage: s, note: m.stages[s].note || '' })),
       shots: m.shots.filter((s) => s.status === 'failed' || s.error).map((s) => ({ shot: s.id, status: s.status, error: s.error || null })) },
     overrun: (m.audio?.dialogue || []).filter((d) => d.status === 'overrun').map((d) => ({ shot: d.shot, cue: d.cue, line: d.line })),
@@ -194,6 +203,7 @@ function printReport(r) {
   for (const k of ['draft', 'final']) { const o = r.outputs[k]; console.log(`OUTPUT ${k}: ` + (!o ? '-' : !o.exists ? `${o.path} (missing)` : `${o.path}  duration: ${o.duration ?? 'unknown'}${o.duration != null ? ' s' : ''}  size: ${o.size} bytes`)); }
   if (r.cuts) console.log('CUTS: ' + r.cuts.map((c) => `${c.id} ${c.aspect}${c.parts ? ` (${c.parts} parts)` : ''}`).join('  '));
   for (const o of r.outputs.reels || []) console.log(`OUTPUT reels part ${o.part}: ` + (!o.exists ? `${o.path} (missing)` : `${o.path}  duration: ${o.duration ?? 'unknown'}${o.duration != null ? ' s' : ''}  size: ${o.size} bytes${o.captions != null ? `  captions: ${o.captions} line(s)` : ''}`));
+  if (r.qc) console.log('DELIVERED-FILE CHECK ' + r.qc.status + ': ' + r.qc.files.map((x) => `${x.file} ${x.status} (${x.errors} error, ${x.warnings} warn)`).join(' | '));   // add-final-file-check
   if (r.failed.stages.length || r.failed.shots.length) console.log('FAILED: ' + [...r.failed.stages.map((x) => `stage ${x.stage}: ${x.note}`), ...r.failed.shots.map((x) => `shot ${x.shot}: ${x.error || x.status}`)].join(' | '));
   if (r.overrun.length) console.log('OVERRUN: ' + r.overrun.map((d) => `${d.shot} ${d.cue}: ${d.line}`).join(' | '));
   console.log(`TTS calls: ${r.tts_calls}`);

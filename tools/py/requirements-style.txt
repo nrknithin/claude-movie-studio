@@ -1,0 +1,5 @@
+# Optional finer measures for tools/capture_style.mjs (optical flow, grain, palette). Installed into a venv outside the repo,
+# e.g. STYLE_VENV=<scratchpad>/style-venv; node tools/capture_style.mjs --setup-python creates it. Never into the repo or globally.
+# The headless build of opencv-python: same cv2 module, no GUI libraries (no libGL needed on a server).
+numpy==2.5.5
+opencv-python-headless==5.1.0.95

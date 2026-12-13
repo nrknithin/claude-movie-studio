@@ -6,11 +6,12 @@
 //                                     [--manifest films/<title>/production-manifest.json] [--cuts films/<title>/direction/cuts.json]
 //
 // Per shot:   scene {number, slugline}, set (slug), camera_object "CAM_<id>", characters[], props[],
-//             characters[] entries are a name, or a character model {name, at, action, look_at, line} (tools/lib/characters.mjs):
+//             characters[] entries are a name, or a character model {name, at, action, look_at, line, expression, expressions, looks} (tools/lib/characters.mjs):
 //             `at` and every `to` are MARK_<name> nodes of the set, each action clip is in assets/library/motions/ (or is
 //             one of the model's own animations: a warning), action starts rise inside the shot, `line` is the id
 //             "<shot>_<nn>" of one of the shot's dialogue lines spoken by that character, `look_at` is a mark, "camera"
-//             or another character of the shot;
+//             or another character of the shot; `expression` is a name, `expressions` [{word, name}] and `looks` [{word, target}]
+//             switch at a 1-based word of the line (tools/lib/lipsync.mjs; the line's own entry only);
 //             dialogue[{cue, line, start, end}]  (start/end = global frames inside the shot; any other key is an error:
 //             delivery direction lives in the manifest audio.dialogue, not in shots.json)
 //             optional camera.position/target [x,y,z] (+ lens_mm, ease, keys[{frame, position, target, lens_mm}] at absolute
@@ -20,6 +21,9 @@
 //             the shots that use it; a sets.json entry no shot uses is an error.
 //             builder, lights[] and animations[] are checked (tools/lib/sets_lib.mjs); every shot of a builder=sculta set needs
 //             camera.position and camera.target (a Sculta glb carries no cameras).
+// Sound timing (optional, change add-sfx-frame-sync): events {"<name>": global frame inside the shot} names moments (a door slam, a
+//             hit); `sound` entries may be text (as before) or {label, event: "start"|<name>, align: attack|peak|start, offset_frames}:
+//             sound_plan then makes a frame-synced sfx cue (mix.mjs puts it on that frame). Films without these fields are unchanged.
 // Cuts (optional, tools/lib/cuts.mjs): cuts (list of full|reels, or an object keyed by them), subject ("CHR_X"/"PROP_X"),
 //             camera_from (reel-only shots: a shot of the same set), loop {head_fake, rehook: global frame inside the shot};
 //             reel-only shots come after every full-cut shot.
@@ -27,6 +31,11 @@
 //             first character on screen by 3 s (3 s rule), no stretch over 10 s without a new beat (cut, dialogue line, reads[]
 //             entry, loop mark: 10 s rule), head fake marked at least 5 s before the end (5 s rule), rehook marked in the last
 //             2 s (2 s rule).
+// Opening rule (add-opening-hook-rules), per reel part: the FIRST shot of the part (and the first shot of every opening variant, when the
+//             part has `openings` in cuts.json) needs action_from_frame_1: true or camera.move.moving_at_start: true, like the film's first
+//             shot (vendor/cinecode/validate_shots.py checks only that one). A part warning like the timing ones, so a kept one needs
+//             "part <N>: ... kept because ..." in stages.shots.note. Films without cuts.json are not affected. Opening variants must name
+//             known shots, 2 or 3 of them, and none may repeat a shot of the part's body.
 // --manifest: a warning that names a shot id becomes an error unless stages.shots.note has a line "<id>: <warning> kept because ..."
 //             (the reason a kept warning was accepted); a part warning needs a line "part <N>: <warning> kept because ...".
 // Exit 1 on errors; warnings do not fail (except unexplained ones under --manifest).
@@ -34,7 +43,8 @@ import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { builderOf, hasPlanCamera, planCameraFindings, setExtrasFindings } from './lib/sets_lib.mjs';
 import { CLIP_RE, MARK_RE, actionItems, charEntries, charNames, findClip, shotLines } from './lib/characters.mjs';
-import { CUT_IDS, inCut, objKey, reelOnly } from './lib/cuts.mjs';
+import { wordsOf } from './lib/lipsync.mjs';
+import { CUT_IDS, OPENING_VARIANTS_MAX, OPENING_VARIANTS_MIN, inCut, objKey, reelOnly } from './lib/cuts.mjs';
 
 const argv = process.argv.slice(2);
 const file = argv.find((a, i) => !a.startsWith('--') && !['--sets', '--manifest', '--cuts'].includes(argv[i - 1]));
@@ -75,15 +85,15 @@ for (const s of shots) {
   for (const msg of planCameraFindings(s)) err(msg);
   const chars = s.characters ?? [];
   if (!Array.isArray(chars) || !chars.every((c) => (typeof c === 'string' && c.trim()) || (c && typeof c === 'object' && !Array.isArray(c) && typeof c.name === 'string' && c.name.trim())))
-    err(`${id}: 'characters' must be a list of names or of {name, at, action, look_at, line} objects`);
+    err(`${id}: 'characters' must be a list of names or of {name, at, action, look_at, line, expression, expressions, looks} objects`);
   else if (s.characters === undefined) err(`${id}: missing 'characters' (use [] for none)`);
   else {
     const names = charNames(s), lines = shotLines(s);
     if (new Set(names.map((n) => n.toLowerCase())).size !== names.length) err(`${id}: a character is listed twice in 'characters'`);
     for (const e of charEntries(s)) {
       const w = `${id} character ${e.name}`;
-      const extra = Object.keys(e).filter((k) => !['name', 'at', 'action', 'look_at', 'line'].includes(k));
-      if (extra.length) err(`${w}: key(s) ${extra.map((k) => `'${k}'`).join(', ')} not allowed (only name, at, action, look_at, line)`);
+      const extra = Object.keys(e).filter((k) => !['name', 'at', 'action', 'look_at', 'line', 'expression', 'expressions', 'looks'].includes(k));
+      if (extra.length) err(`${w}: key(s) ${extra.map((k) => `'${k}'`).join(', ')} not allowed (only name, at, action, look_at, line, expression, expressions, looks)`);
       if (typeof e.at !== 'string' || !MARK_RE.test(e.at)) err(`${w}: 'at' must name a set mark node "MARK_<name>", got ${JSON.stringify(e.at)}`);
       const a = e.action;
       if (a !== undefined && typeof a !== 'string' && !(Array.isArray(a) && a.length && a.every((x) => x && typeof x === 'object'))) { err(`${w}: 'action' must be a clip name or a list of {clip, start, to, end}`); continue; }
@@ -102,6 +112,25 @@ for (const s of shots) {
       }
       if (e.look_at != null && !(MARK_RE.test(String(e.look_at)) || e.look_at === 'camera' || names.some((n) => n === e.look_at && n !== e.name)))
         err(`${w}: 'look_at' must be a MARK_ node, "camera" or another character of this shot, got ${JSON.stringify(e.look_at)}`);
+      // word-timed lip sync (add-word-timed-lipsync): expression, expressions [{word, name}], looks [{word, target}]
+      const NAME_RE = /^[A-Za-z][A-Za-z0-9_-]*$/, lineWords = e.line != null ? wordsOf(lines.find((l) => l.id === e.line)?.line).length : 0;
+      if (e.expression != null && !(typeof e.expression === 'string' && NAME_RE.test(e.expression))) err(`${w}: 'expression' must be a name (letters, digits, - and _), got ${JSON.stringify(e.expression)}`);
+      for (const [key, field, ok] of [['expressions', 'name', (v) => typeof v === 'string' && NAME_RE.test(v)],
+        ['looks', 'target', (v) => MARK_RE.test(String(v)) || v === 'camera' || names.some((n) => n === v && n !== e.name)]]) {
+        if (e[key] == null) continue;
+        if (!Array.isArray(e[key]) || !e[key].every((x) => x && typeof x === 'object' && !Array.isArray(x))) { err(`${w}: '${key}' must be a list of {word, ${field}}`); continue; }
+        if (!e.line) err(`${w}: '${key}' is anchored to words of the line, so the entry needs a 'line'`);
+        let prevWord = 0;
+        e[key].forEach((x, i) => {
+          const wi = `${w} ${key}[${i}]`;
+          const extraK = Object.keys(x).filter((k) => !['word', field].includes(k));
+          if (extraK.length) err(`${wi}: key(s) ${extraK.map((k) => `'${k}'`).join(', ')} not allowed (only word, ${field})`);
+          if (!Number.isInteger(x.word) || x.word < 1 || (e.line && x.word > lineWords)) err(`${wi}: 'word' must be a whole number from 1 to ${lineWords || 'the number of words of the line'} (1-based word of the line text), got ${JSON.stringify(x.word)}`);
+          else if (x.word <= prevWord) err(`${wi}: 'word' ${x.word} must come after the previous one (${prevWord})`);
+          else prevWord = x.word;
+          if (!ok(x[field])) err(`${wi}: '${field}' must be ${key === 'looks' ? 'a MARK_ node, "camera" or another character of this shot' : 'a name (letters, digits, - and _)'}, got ${JSON.stringify(x[field])}`);
+        });
+      }
       if (e.line != null) {
         const d = lines.find((l) => l.id === e.line);
         if (!d) err(`${w}: line "${e.line}" is not a dialogue line of this shot (ids: ${lines.map((l) => l.id).join(', ') || 'none'})`);
@@ -134,6 +163,27 @@ for (const s of shots) {
       if (!['head_fake', 'rehook'].includes(k)) err(`${id}: loop.${k} is not head_fake|rehook`);
       else if (!Number.isInteger(v) || v < s.start || v >= s.end) err(`${id}: loop.${k} must be a global frame inside the shot (${s.start}-${s.end - 1}): ${JSON.stringify(v)}`);
     }
+  }
+
+  // sound timing: events {name: frame} (named moments for frame-synced effects), sound entries {label, event, align}
+  if (s.events !== undefined) {
+    if (!s.events || typeof s.events !== 'object' || Array.isArray(s.events)) err(`${id}: 'events' must be an object like {"door_slam": <frame>}`);
+    else for (const [k, v] of Object.entries(s.events)) {
+      if (!SLUG.test(k) || k === 'start') err(`${id}: events.${k}: the name must be a lowercase slug and not "start" (that is the shot's first frame)`);
+      else if (!Number.isInteger(v) || v < s.start || v >= s.end) err(`${id}: events.${k} must be a global frame inside the shot (${s.start}-${s.end - 1}): ${JSON.stringify(v)}`);
+    }
+  }
+  if (s.sound !== undefined) for (const [i, c] of [].concat(s.sound).entries()) {
+    if (typeof c === 'string') continue;
+    const w = `${id} sound[${i}]`;
+    if (!c || typeof c !== 'object' || Array.isArray(c)) { err(`${w}: must be a text or an object {label, event, align}`); continue; }
+    const extra = Object.keys(c).filter((k) => !['label', 'event', 'align', 'offset_frames'].includes(k));
+    if (extra.length) err(`${w}: key(s) ${extra.map((k) => `'${k}'`).join(', ')} not allowed (only label, event, align, offset_frames)`);
+    if (typeof c.label !== 'string' || !c.label.trim()) err(`${w}: 'label' missing`);
+    if (c.event !== undefined && c.event !== 'start' && !Number.isInteger(s.events?.[c.event])) err(`${w}: event "${c.event}" is not "start" or a name in this shot's events`);
+    if (c.align !== undefined && !['attack', 'peak', 'start'].includes(c.align)) err(`${w}: align must be attack|peak|start`);
+    if (c.offset_frames !== undefined && !Number.isInteger(c.offset_frames)) err(`${w}: offset_frames must be an integer`);
+    if (c.align !== undefined && c.event === undefined) err(`${w}: 'align' needs an 'event'`);
   }
 
   if (!Array.isArray(s.dialogue)) { err(`${id}: 'dialogue' must be a list (use [] for none)`); continue; }
@@ -189,6 +239,29 @@ if (existsSync(cutsFile)) {
     const pw = (msg) => partWarnings.push({ part: p.part, text: `part ${p.part} (${cut.id}): ${msg}` });
     let t = 0, firstChar = null, headFake = null, rehook = null;
     const beats = [];
+    // opening rule: the first shot of the part, and of each opening variant, moves from frame 1
+    const movesFromStart = (s) => s.action_from_frame_1 === true || (s.camera && typeof s.camera === 'object' && s.camera.move && typeof s.camera.move === 'object' && s.camera.move.moving_at_start === true);
+    const openingCheck = (label, firstItem) => {
+      const s = firstItem && byId.get(String(firstItem.shot));
+      if (s && Number(firstItem.in) > 0) { pw(`${label}first shot ${s.id} opens mid-shot (in ${firstItem.in}); its frame-1 motion flags do not describe the opening frame, so the opening rule is not checked here (verify motion on the clip)`); return; }
+      if (s && !movesFromStart(s)) pw(`${label}first shot ${s.id} does not move from frame 1 (set action_from_frame_1: true or camera.move.moving_at_start: true; opening rule)`);
+    };
+    openingCheck('', (p.shots || [])[0]);
+    if (p.openings !== undefined) {
+      const ops = Array.isArray(p.openings) ? p.openings : [];
+      if (ops.length < OPENING_VARIANTS_MIN || ops.length > OPENING_VARIANTS_MAX) err(`cuts.json ${cut.id} part ${p.part}: openings must list ${OPENING_VARIANTS_MIN} or ${OPENING_VARIANTS_MAX} variants, found ${ops.length}`);
+      if (ops.length && !ops.some((o) => o.id === p.opening_pick)) err(`cuts.json ${cut.id} part ${p.part}: opening_pick ${JSON.stringify(p.opening_pick)} is not one of ${ops.map((o) => o.id).join(', ')}`);
+      const bodyIds = new Set((p.shots || []).filter((x) => !ops.some((o) => o.id === p.opening_pick && o.shots.some((y) => y.shot === x.shot))).map((x) => String(x.shot)));
+      for (const o of ops) {
+        for (const it of o.shots || []) {
+          const s = byId.get(String(it.shot));
+          if (!s) err(`cuts.json ${cut.id} part ${p.part} opening ${o.id}: unknown shot ${it.shot} (run node tools/cut_plan.mjs again)`);
+          else if (!inCut(s, cut.id)) err(`cuts.json ${cut.id} part ${p.part} opening ${o.id}: shot ${s.id} is not tagged for ${cut.id}`);
+          if (bodyIds.has(String(it.shot))) err(`cuts.json ${cut.id} part ${p.part} opening ${o.id}: shot ${it.shot} is also in the shared body`);
+        }
+        openingCheck(`opening ${o.id}: `, (o.shots || [])[0]);
+      }
+    }
     for (const it of p.shots || []) {
       const s = byId.get(String(it.shot));
       if (!s) { err(`cuts.json ${cut.id} part ${p.part}: unknown shot ${it.shot} (run node tools/cut_plan.mjs again)`); continue; }

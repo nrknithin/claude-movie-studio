@@ -22,6 +22,13 @@ Main loop question: <one sentence ending in "?">
 
 Flat stretches (no open question): <beats and estimated seconds, or "none">
 
+## Muted test (sound off)
+
+| part | stakes read from | big question read from | passes? (a stranger gets both without sound) | fix |
+|---|---|---|---|---|
+
+Name pictures, expressions, props, clocks and captions only. Copy the line into the part's `Muted:` field in `plot/reel-split.md`.
+
 ## Short-format timing (micro, short, reels only)
 
 | rule | shot | time | ok / broken (reason) |
@@ -30,6 +37,8 @@ Flat stretches (no open question): <beats and estimated seconds, or "none">
 | new beat every 5-10 s | | | |
 | head fake ≥ 5 s before end | | | |
 | rehook in last 2 s | | | |
+| first shot moves from frame 1 (every part) | | | |
+| opening line 3 s or less, no "part N" lead-in | | | |
 
 ## Findings (copied to plot-check.md `## Story-loops`)
 
