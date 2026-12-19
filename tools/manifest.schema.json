@@ -560,6 +560,26 @@
                   "skipped"
                 ],
                 "description": "needed = cue planned, no file yet"
+              },
+              "event": {
+                "type": "string",
+                "description": "frame-synced effect: \"start\" (the shot's first frame) or a name in the shot's events (shots.json); needs `shot`. Replaces `start` seconds"
+              },
+              "align": {
+                "enum": [
+                  "attack",
+                  "peak",
+                  "start"
+                ],
+                "description": "which point of the file lands on the event frame: attack (struck sounds, default), peak (swells), start"
+              },
+              "offset_frames": {
+                "type": "integer",
+                "description": "whole frames added to the event frame (negative = earlier)"
+              },
+              "placed": {
+                "type": "object",
+                "description": "written by mix.mjs: where the synced effect went (event_frame, comp_frame, align, start_frame, anchor_s, trim_s)"
               }
             }
           }
@@ -1255,6 +1275,71 @@
       "items": {
         "type": "string",
         "pattern": "^[a-z]{2,3}(-[A-Za-z0-9]{2,8})?$"
+      }
+    },
+    "qc": {
+      "type": "object",
+      "description": "delivered-file checks (tools/qc_final.mjs, run by compose): status per file, reports in out/qc/*.json",
+      "properties": {
+        "status": {
+          "enum": [
+            "pass",
+            "warn",
+            "fail"
+          ]
+        },
+        "checked": {
+          "type": "string"
+        },
+        "files": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "object",
+            "required": [
+              "status",
+              "report"
+            ],
+            "properties": {
+              "kind": {
+                "enum": [
+                  "film",
+                  "reel"
+                ]
+              },
+              "mode": {
+                "enum": [
+                  "draft",
+                  "final"
+                ]
+              },
+              "part": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "status": {
+                "enum": [
+                  "pass",
+                  "warn",
+                  "fail"
+                ]
+              },
+              "errors": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "warnings": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "report": {
+                "type": "string"
+              },
+              "checked": {
+                "type": "string"
+              }
+            }
+          }
+        }
       }
     }
   },

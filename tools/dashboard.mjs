@@ -1,24 +1,36 @@
 #!/usr/bin/env node
 // dashboard.mjs - one self-contained HTML page with every film project in films/: a summary table, then per project
 // (in a <details>) its status, story, screenplay, direction, generated assets, results and every file in readable form.
-// Usage: node tools/dashboard.mjs [--films <dir>] [--out <file>] [--only <name,name>] [--json]
+// Usage: node tools/dashboard.mjs [--films <dir>] [--out <file>] [--only <name,name>] [--json] [--watch [--interval <s>]] [--no-frames]
 //   default --films films, --out films/dashboard.html (git-ignored). Links, video and audio players use paths relative to
-//   the output file, so open it from the repo (file:// or any static server). Read-only: never writes into a film folder.
+//   the output file, so open it from the repo (file:// or any static server). Read-only except one git-ignored cache: films/<t>/render/dashboard-frames/ (frame strips; the storage panel lists it).
 //   A project = a folder under --films with story.md or production-manifest.json (scratch folders like _tts-out are skipped).
 //   --json prints the collected data instead of writing HTML.
+//   Reel parts tab (outputs.reels / reels_draft, direction/cuts.json, plot/reel-split.md, reviews.final_cut.cuts) with draft and final
+//   players and the four loop fields; a "Needs you" strip (gates, voice QA fails, sounds needed, failed shots, TTS lines waiting for
+//   your OK); review buttons that copy a ready prompt (clipboard API, visible textarea when the page is opened from file://); a
+//   first-second strip per part (frames at 0, 0.5, 1, 1.5, 2 s as JPEG data URIs, cached by file hash in films/<t>/render/dashboard-frames/;
+//   skipped with a note when ffmpeg is missing or with --no-frames); a storage panel (sizes, what is safe to clear, the command to
+//   run yourself: this tool never deletes anything).
+//   --watch rebuilds the page when anything under --films changes (polling every --interval seconds, default 2; Ctrl-C stops).
 // Exit: 0 written, 1 no projects found or write failed, 2 usage.
 import { existsSync, readFileSync, readdirSync, statSync, writeFileSync, mkdirSync } from 'node:fs';
 import { basename, dirname, extname, join, relative, resolve, sep } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { ROOT, STAGES, REVIEWS } from './lib/manifest_lib.mjs';
+import { DASH, reelParts, frameStrip, hasFfmpeg, needsYou, reviewPrompt, storageRows, sizeText, treeSignature } from './lib/dashboard_data.mjs';
 
 const argv = process.argv.slice(2);
 const opt = (k) => { const i = argv.indexOf(`--${k}`); return i >= 0 ? argv[i + 1] : null; };
-const known = ['--films', '--out', '--only', '--json'];
+const known = ['--films', '--out', '--only', '--json', '--watch', '--interval', '--no-frames'], bool = ['--json', '--watch', '--no-frames'];
 for (let i = 0; i < argv.length; i++) {
-  if (!known.includes(argv[i])) { console.error('usage: node tools/dashboard.mjs [--films <dir>] [--out <file>] [--only <name,name>] [--json]'); process.exit(2); }
-  if (argv[i] !== '--json') i++;
+  if (!known.includes(argv[i]) || (!bool.includes(argv[i]) && (argv[i + 1] == null || argv[i + 1].startsWith('--')))) { console.error('usage: node tools/dashboard.mjs [--films <dir>] [--out <file>] [--only <name,name>] [--json] [--watch [--interval <s>]] [--no-frames]'); process.exit(2); }
+  if (!bool.includes(argv[i])) i++;
 }
+const WATCH = argv.includes('--watch'), NO_FRAMES = argv.includes('--no-frames');
+const INTERVAL_S = opt('interval') != null ? Number(opt('interval')) : DASH.WATCH_INTERVAL_S;
+if (!(INTERVAL_S >= 0.2)) { console.error('dashboard: --interval must be a number of seconds, 0.2 or more'); process.exit(2); }
+if (WATCH && argv.includes('--json')) { console.error('dashboard: --watch writes the page; it cannot be combined with --json'); process.exit(2); }
 const filmsDir = resolve(opt('films') || join(ROOT, 'films'));
 const outFile = resolve(opt('out') || join(filmsDir, 'dashboard.html'));
 const only = opt('only') ? opt('only').split(',').map((s) => s.trim()) : null;
@@ -175,6 +187,7 @@ function collect(dir) {
     name, dir, title: m?.title || story.meta.title || name, logline: story.meta.logline || '', format: m?.format || story.meta['screenplay-format'] || '',
     size: m ? `${m.width}x${m.height}@${m.fps}` : '', updated: m?.updated || files.map((f) => f.mtime).filter(Boolean).sort().at(-1) || '',
     manifest: m, story, storyTxt, files, stages, outputs, shots, listMd, has,
+    reels: reelParts(dir, m), needs: needsYou(name, m),
     reviews: Object.fromEntries(REVIEWS.map((r) => [r, m?.reviews?.[r] || { status: 'pending' }])),
     counts: {
       done: STAGES.filter((s) => stages[s] === 'done').length, shots: shots.length,
@@ -199,11 +212,11 @@ function nextStep(f) {
 function overviewTab(f) {
   const m = f.manifest;
   const pipe = `<ol class="pipe">${STAGES.map((s) => `<li class="s-${f.stages[s]}"><span>${esc(s)}</span>${pill(f.stages[s])}${m?.stages?.[s]?.note ? `<small>${esc(m.stages[s].note)}</small>` : ''}</li>`).join('')}</ol>`;
-  const gates = table(['gate', 'status', 'date', 'note'], REVIEWS.map((r) => [esc(r), pill(f.reviews[r].status), esc(f.reviews[r].date || ''), esc(f.reviews[r].note || '')]));
+  const gates = table(['gate', 'status', 'date', 'note', 'review'], REVIEWS.map((r) => [esc(r), pill(f.reviews[r].status), esc(f.reviews[r].date || ''), esc(f.reviews[r].note || ''), copyButton(reviewPrompt(f.name, r), 'Copy review prompt')]));
   const outs = ['final', 'draft'].filter((k) => f.outputs[k]?.exists).map((k) => `<figure>${media(join(f.dir, f.outputs[k].path), 'video')}<figcaption>${esc(k)} · ${fileLink(join(f.dir, f.outputs[k].path), f.outputs[k].path)} · ${f.outputs[k].duration ?? '?'} s · ${size(f.outputs[k].size)}</figcaption></figure>`).join('');
   const c = f.counts;
   const stats = [['stages done', `${c.done}/8`], ['shots rendered', `${c.rendered}/${c.shots}`], ['voice lines', `${c.voiced}/${c.lines}`], ['sounds sourced', `${c.soundsDone}/${c.sounds}`], ['characters', c.characters], ['locations', c.locations], ['TTS calls', m?.audio?.tts_calls ?? 0]];
-  return `<div class="stats">${stats.map(([k, v]) => `<div><b>${esc(v)}</b><span>${esc(k)}</span></div>`).join('')}</div>
+  return `${needsStrip([f], false)}<div class="stats">${stats.map(([k, v]) => `<div><b>${esc(v)}</b><span>${esc(k)}</span></div>`).join('')}</div>
     <p><b>Next:</b> ${esc(nextStep(f))}${m && STAGES.some((s) => f.stages[s] !== 'done') ? ` · resume with <code>/film --resume ${esc(f.name)}</code>` : ''}</p>
     ${f.logline ? `<blockquote>${esc(f.logline)}</blockquote>` : ''}
     <h3>Pipeline</h3>${pipe}<h3>Review gates</h3>${gates}
@@ -282,6 +295,13 @@ function resultsTab(f) {
   parts.push(section('Render results', table(['shot', 'mode', 'status', 'frames', 'variant', 'rendered'], clipRows, 'nothing rendered yet')));
   const tl = m.timeline || {};
   parts.push(section('Edit timeline', table(['#', 'shot', 'in', 'out', 'transition'], (tl.items || []).map((it, i) => [i + 1, esc(it.shot), esc(it.in ?? ''), esc(it.out ?? ''), esc(it.transition ? `${it.transition.type} ${it.transition.frames ?? ''}` : 'cut')])) + `<p class="muted">compositor ${esc(tl.compositor || '')}</p>`));
+  // read-only views of the delivered-file check (manifest qc), publish prep (publish/publish.json) and the captured style (direction/style.json)
+  const qcRows = Object.entries(m.qc?.files || {}).map(([p, r]) => [esc(p), pill(r.status, r.status === 'fail' ? 'changes_requested' : r.status === 'pass' ? 'approved' : 'pending'), esc(r.report || '')]);
+  if (qcRows.length) parts.push(section(`Delivered-file check (${qcRows.length})`, table(['file', 'status', 'report'], qcRows)));
+  const pub = readJson(join(f.dir, 'publish/publish.json'));
+  if (pub) parts.push(section('Publish prep (nothing is posted)', `${pub.encodes ? table(['encode', 'detail'], Object.entries(pub.encodes).map(([k, v]) => [esc(k), esc(typeof v === 'string' ? v : JSON.stringify(v))])) : ''}${f.has('publish/CHECKLIST.md') ? doc(f, 'publish/CHECKLIST.md', 'Publish checklist') : ''}`));
+  const sty = readJson(join(f.dir, 'direction/style.json'));
+  if (sty) parts.push(section('Captured style', kv(Object.fromEntries(Object.entries(sty).filter(([, v]) => typeof v !== 'object')))));
   if (f.has('out/credits.txt')) parts.push(doc(f, 'out/credits.txt', 'End credits'));
   parts.push(section('production-manifest.json (raw)', `<pre>${esc(JSON.stringify(m, null, 2))}</pre>`));
   return parts.join('');
@@ -304,6 +324,51 @@ function filesTab(f) {
   const grouped = []; let last = null;
   f.files.forEach((x, i) => { const top = x.rel.includes('/') ? x.rel.split('/')[0] + '/' : '(project root)'; if (top !== last) { grouped.push([`<b>${esc(top)}</b>`, '', '']); last = top; } grouped.push(rows[i]); });
   return `<input class="filter" placeholder="filter files…" oninput="filterRows(this)">` + table(['file', 'size', 'view'], grouped, 'empty folder');
+}
+
+// ---------- review buttons, Needs you, reel parts, storage ----------
+// A button that copies a ready prompt. navigator.clipboard needs a secure context (a file:// page often is not one): when it is missing
+// or refuses, the prompt appears in a visible, selected textarea next to the button so it can be copied by hand.
+const copyButton = (prompt, label = 'Copy prompt') => `<span class="cp"><button type="button" class="copy" data-prompt="${esc(prompt)}" onclick="copyPrompt(this)">${esc(label)}</button></span>`;
+const SEV_ORDER = { block: 0, ask: 1, todo: 2 };
+function needsStrip(films, withName = true) {
+  const rows = films.flatMap((f) => (f.needs || []).map((n) => ({ f, n }))).sort((a, b) => SEV_ORDER[a.n.severity] - SEV_ORDER[b.n.severity]);
+  if (!rows.length) return `<div class="needs ok"><b>Needs you</b> <span class="muted">nothing is waiting for you${films.length === 1 ? '' : ' in any project'}</span></div>`;
+  return `<div class="needs"><b>Needs you (${rows.length})</b><ul>${rows.map(({ f, n }) => `<li class="sev-${n.severity}">${withName ? `<a href="#film-${esc(f.name)}" onclick="openFilm('film-${esc(f.name)}');return false"><code>${esc(f.name)}</code></a> ` : ''}${pill(n.kind, n.severity)} ${esc(n.text)} ${copyButton(n.prompt, n.kind === 'gate' ? 'Copy review prompt' : 'Copy prompt')}</li>`).join('')}</ul></div>`;
+}
+const FFMPEG = hasFfmpeg();
+const stripCache = new Map();
+const strip = (f, file) => { const k = file?.abs; if (!stripCache.has(k)) stripCache.set(k, frameStrip(f.dir, file, { ffmpeg: FFMPEG, noFrames: NO_FRAMES })); return stripCache.get(k); };
+function stripHtml(label, st) {
+  if (st.status !== 'ok') return `<p class="muted">first-second strip (${esc(label)}): ${esc(st.note || st.status)}</p>`;
+  const g = st.gate, verdict = g?.checked ? (g.pass ? pill('first-second gate: pass', 'approved') : pill(`first-second gate: ${(g.reasons || []).map((r) => r.id).join(', ') || 'fail'}`, 'changes_requested')) : '';
+  return `<div class="strip"><small class="muted">first second of the ${esc(label)} file ${verdict}${st.cached ? '' : ' <i>(new)</i>'}</small><div>${st.frames.map((x) => `<figure><img src="${x.uri}" alt="frame at ${x.t} s"><figcaption>${x.t} s</figcaption></figure>`).join('')}</div>${g?.reasons?.length ? `<ul class="muted">${g.reasons.map((r) => `<li>${esc(r.message || r.id)}</li>`).join('')}</ul>` : ''}</div>`;
+}
+const LOOP_LABEL = [['stakes', 'Stakes'], ['big_question', 'Big question'], ['head_fake', 'Head fake'], ['rehook', 'Rehook']];
+function reelsTab(f) {
+  const parts = f.reels || [];
+  const approval = f.reviews.final_cut?.cuts?.reels;
+  const head = `<p>${parts.length} part(s) of the reels cut${approval ? ` · final_cut gate for the reels: ${pill(approval, approval)}` : ''} · ${f.outputs.final?.exists ? 'full film: ' + fileLink(join(f.dir, f.outputs.final.path), 'final') : 'no full film yet'}${FFMPEG || NO_FRAMES ? '' : ' · <b>ffmpeg not found: the first-second strips are skipped</b>'}</p>`;
+  const cards = parts.map((p, i) => {
+    const next = parts[i + 1];
+    const loop = table(['step', 'text'], LOOP_LABEL.map(([k, l]) => [esc(l), p.steps[k] ? esc(p.steps[k]) : '<span class="muted">missing</span>']));
+    const players = ['draft', 'final'].map((k) => (p[k]?.exists ? `<figure>${media(p[k].abs, 'video')}<figcaption>${esc(k)} · ${fileLink(p[k].abs, p[k].path)} · ${p[k].duration != null ? p[k].duration.toFixed(2) : '?'} s · ${size(p[k].size)}${p[k].captions != null ? ` · ${p[k].captions} caption(s)` : ''}</figcaption></figure>` : `<figure class="empty"><span class="muted">no ${esc(k)} file for this part</span></figure>`)).join('');
+    const src = p.final?.exists ? ['final', p.final] : p.draft?.exists ? ['draft', p.draft] : [null, null];
+    return `<div class="reelpart"><h3>Part ${p.part}${p.title ? ` · ${esc(p.title)}` : ''} ${p.estimate_s != null ? `<small class="muted">~${p.estimate_s} s planned</small>` : ''} ${p.qc ? pill(`file check: ${p.qc.status}`, p.qc.status === 'fail' ? 'changes_requested' : p.qc.status === 'pass' ? 'approved' : 'pending') : ''}</h3>
+      <div class="grid">${players}</div>
+      ${stripHtml(src[0] || 'part', src[0] ? strip(f, src[1]) : { status: 'missing_file', note: 'no rendered file for this part yet' })}
+      ${loop}
+      ${p.steps.rehook && next ? `<p class="muted">rehook of part ${p.part} → big question of part ${next.part}: <b>${esc(p.steps.rehook)}</b> → <b>${esc(next.steps.big_question || '(missing)')}</b></p>` : ''}
+      ${p.cut_point ? `<p class="muted">cut point: ${esc(p.cut_point)}</p>` : ''}
+      ${p.shots.length ? `<p class="muted">shots: ${p.shots.map((s) => `${esc(s.shot)}[${esc(s.in)}:${esc(s.out)}]${s.reel_only ? '*' : ''}`).join(' ')}${p.shots.some((s) => s.reel_only) ? ' (* reel-only shot)' : ''}</p>` : ''}
+      ${copyButton(reviewPrompt(f.name, 'final_cut', { cut: 'reels' }).replace('Review gate', `Part ${p.part}: review gate`), 'Copy review prompt')}</div>`;
+  }).join('');
+  return head + cards;
+}
+function storagePanel(rows) {
+  const total = rows.reduce((a, r) => a + r.bytes, 0);
+  const body = table(['what', 'size', 'files', 'safe to clear?', 'why', 'command (run it yourself)'], rows.map((r) => [esc(r.label), esc(sizeText(r.bytes)), esc(r.files), r.safe ? pill('safe', 'approved') : pill('keep', 'pending'), esc(r.why), r.cmd ? `<code>${esc(r.cmd)}</code>` : '<span class="muted">no command: not safe to clear casually</span>']), 'nothing large lives under films/ or the venvs');
+  return `<details class="sub storage"><summary>Storage (${esc(sizeText(total))} in ${rows.length} place(s))</summary><div class="sub-body"><p class="muted">Sizes only. This dashboard never deletes anything: "safe" means it can be made again; the command is for you to run if you want the space back.</p>${body}</div></details>`;
 }
 
 // ---------- page ----------
@@ -339,12 +404,21 @@ blockquote{margin:8px 0;padding:6px 14px;border-left:3px solid var(--acc);color:
 .fn-paren{margin-left:30%}.fn-dlg{margin:0 18% 0 22%}.fn-trans{text-align:right;margin:12px 0;text-transform:uppercase}.fn-note{color:var(--mut);font-size:12px;margin:-6px 0 10px;font-family:system-ui,sans-serif}.fn-section{color:var(--acc);font-weight:600;margin:18px 0 6px;font-family:system-ui,sans-serif}
 .filter{width:100%;max-width:360px;padding:6px 10px;border:1px solid var(--line);border-radius:6px;background:var(--card);color:var(--fg);margin:4px 0 8px}
 `;
+const CSS2 = `
+.needs{border:1px solid var(--line);border-left:4px solid #d9822b;border-radius:8px;background:var(--card);padding:8px 14px;margin:10px 0}.needs.ok{border-left-color:#3a9d5d}.needs ul{margin:6px 0;padding-left:0;list-style:none}
+.needs li{padding:4px 0;border-top:1px solid var(--line)}.needs li.sev-block{border-left:3px solid #c0392b;padding-left:8px}.needs li.sev-ask{border-left:3px solid #d9822b;padding-left:8px}
+.cp{display:inline-block}.cp button{font:inherit;font-size:12px;padding:2px 8px;border:1px solid var(--line);border-radius:6px;background:var(--card);color:var(--fg);cursor:pointer}.cp textarea{display:block;width:100%;min-width:320px;height:7em;margin-top:4px;font:12px monospace;background:var(--card);color:var(--fg);border:1px solid var(--acc);border-radius:6px}
+.reelpart{border:1px solid var(--line);border-radius:8px;padding:6px 14px;margin:10px 0}.strip>div{display:flex;gap:6px;flex-wrap:wrap}.strip figure{margin:0}.strip img{display:block;border:1px solid var(--line);border-radius:3px}.strip figcaption{font-size:11px;color:var(--mut);text-align:center}
+.grid figure.empty{display:flex;align-items:center;padding:10px}.storage{margin:10px 0}
+`;
 const JS = `
+function copyPrompt(b){var t=b.dataset.prompt,w=b.parentElement;function fallback(){var o=w.querySelector('textarea');if(!o){o=document.createElement('textarea');o.readOnly=true;o.setAttribute('aria-label','prompt to copy by hand');w.appendChild(o);}o.value=t;o.focus();o.select();try{if(document.execCommand&&document.execCommand('copy')){b.textContent='Copied (or press Ctrl+C)';return;}}catch(e){}b.textContent='Copy it by hand (Ctrl+C)';}
+if(navigator.clipboard&&window.isSecureContext){navigator.clipboard.writeText(t).then(function(){b.textContent='Copied';var o=w.querySelector('textarea');if(o)o.remove();},fallback);}else{fallback();}}
 function tab(b,id){const f=b.closest('.film');f.querySelectorAll('.tabs button').forEach(x=>x.classList.toggle('on',x===b));f.querySelectorAll('.panel').forEach(p=>p.classList.toggle('on',p.dataset.tab===id));}
 function openFilm(id){const d=document.getElementById(id);if(d){d.open=true;d.scrollIntoView({behavior:'smooth'});}}
 function filterRows(i){const q=i.value.toLowerCase();i.parentElement.querySelectorAll('tbody tr').forEach(r=>r.style.display=r.textContent.toLowerCase().includes(q)?'':'none');}
 `;
-function page(films) {
+function page(films, storage = []) {
   const summary = table(['project', 'title / logline', 'format', 'pipeline', 'next', 'gates', 'shots', 'voices', 'sound', 'final film', 'updated'], films.map((f) => [
     `<a href="#film-${esc(f.name)}" onclick="openFilm('film-${esc(f.name)}');return false"><b>${esc(f.name)}</b></a>`,
     `<b>${esc(f.title)}</b>${f.logline ? `<br><small class="muted">${esc(f.logline)}</small>` : ''}`,
@@ -356,30 +430,53 @@ function page(films) {
     f.outputs.final?.exists ? `${fileLink(join(f.dir, f.outputs.final.path), 'final')} · ${f.outputs.final.duration ?? '?'} s` : f.outputs.draft?.exists ? `${fileLink(join(f.dir, f.outputs.draft.path), 'draft')} · ${f.outputs.draft.duration ?? '?'} s` : '<span class="muted">—</span>',
     esc((f.updated || '').slice(0, 16).replace('T', ' ')),
   ]), 'no projects');
-  const TABS = [['overview', 'Overview', overviewTab], ['story', 'Story', storyTab], ['screenplay', 'Screenplay', screenplayTab], ['direction', 'Direction', directionTab], ['assets', 'Assets', assetsTab], ['results', 'Results', resultsTab], ['files', `Files`, filesTab]];
-  const blocks = films.map((f) => `<details class="film" id="film-${esc(f.name)}"><summary><h2>${esc(f.title)}</h2><code>${esc(f.name)}</code><div class="dots">${STAGES.map((s) => `<i class="s-${f.stages[s]}"></i>`).join('')}</div><small>${esc(nextStep(f))}</small></summary>
+  const ALL_TABS = [['overview', 'Overview', overviewTab], ['story', 'Story', storyTab], ['screenplay', 'Screenplay', screenplayTab], ['direction', 'Direction', directionTab], ['reels', 'Reel parts', reelsTab, (f) => !!f.reels], ['assets', 'Assets', assetsTab], ['results', 'Results', resultsTab], ['files', `Files`, filesTab]];
+  const blocks = films.map((f) => { const TABS = ALL_TABS.filter((t) => !t[3] || t[3](f)); return `<details class="film" id="film-${esc(f.name)}"><summary><h2>${esc(f.title)}</h2><code>${esc(f.name)}</code><div class="dots">${STAGES.map((s) => `<i class="s-${f.stages[s]}"></i>`).join('')}</div><small>${esc(nextStep(f))}</small></summary>
     <nav class="tabs">${TABS.map(([id, label], i) => `<button class="${i ? '' : 'on'}" onclick="tab(this,'${id}')">${esc(label)}${id === 'files' ? ` (${f.files.filter((x) => !x.dir).length})` : ''}</button>`).join('')}</nav>
-    ${TABS.map(([id, , fn], i) => `<section class="panel${i ? '' : ' on'}" data-tab="${id}">${fn(f)}</section>`).join('')}</details>`).join('\n');
-  return `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Claude Movie Studio · projects</title><style>${CSS}</style></head>
+    ${TABS.map(([id, , fn], i) => `<section class="panel${i ? '' : ' on'}" data-tab="${id}">${fn(f)}</section>`).join('')}</details>`; }).join('\n');
+  return `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Claude Movie Studio · projects</title><style>${CSS}${CSS2}</style></head>
 <body><header><h1>Claude Movie Studio · projects</h1><p>${films.length} project(s) in <code>${esc(relative(ROOT, filmsDir) || filmsDir)}</code> · generated ${esc(new Date().toISOString().slice(0, 16).replace('T', ' '))} UTC by <code>node tools/dashboard.mjs</code> · click a project to open its details</p></header>
-<main><div class="summary">${summary}</div>${blocks}</main><script>${JS}</script></body></html>`;
+<main>${needsStrip(films)}<div class="summary">${summary}</div>${storagePanel(storage)}${blocks}</main><script>${JS}</script></body></html>`;
 }
 
 // ---------- main ----------
 if (!existsSync(filmsDir)) { console.error(`dashboard: no folder ${filmsDir}`); process.exit(1); }
-const films = readdirSync(filmsDir).map((n) => join(filmsDir, n))
-  .filter((d) => statSync(d).isDirectory() && (existsSync(join(d, 'story.md')) || existsSync(join(d, 'production-manifest.json'))))
-  .filter((d) => !only || only.includes(basename(d)))
-  .map(collect)
-  .sort((a, b) => (a.name.startsWith('_') - b.name.startsWith('_')) || String(b.updated).localeCompare(String(a.updated)));
+function loadFilms() {
+  stripCache.clear();
+  return readdirSync(filmsDir).map((n) => join(filmsDir, n))
+    .filter((d) => statSync(d).isDirectory() && (existsSync(join(d, 'story.md')) || existsSync(join(d, 'production-manifest.json'))))
+    .filter((d) => !only || only.includes(basename(d)))
+    .map(collect)
+    .sort((a, b) => (a.name.startsWith('_') - b.name.startsWith('_')) || String(b.updated).localeCompare(String(a.updated)));
+}
+const storageOf = (films) => storageRows(ROOT, filmsDir, films.map((f) => f.name));
+function build(films) {
+  mkdirSync(outDir, { recursive: true });
+  writeFileSync(outFile, page(films, storageOf(films)));
+  console.log(`dashboard: ${films.length} project(s) -> ${relative(ROOT, outFile) || outFile}`);
+  for (const f of films) console.log(`  ${f.name.padEnd(20)} ${String(f.counts.done).padStart(1)}/8 stages  next: ${nextStep(f)}${f.needs.length ? `  needs you: ${f.needs.length}` : ''}${f.reels ? `  reel parts: ${f.reels.length}` : ''}`);
+}
+const films = loadFilms();
 if (!films.length) { console.error(`dashboard: no projects in ${filmsDir}${only ? ` matching ${only.join(',')}` : ''}`); process.exit(1); }
 if (argv.includes('--json')) {
-  console.log(JSON.stringify(films.map((f) => ({ name: f.name, title: f.title, logline: f.logline, format: f.format, stages: f.stages, reviews: Object.fromEntries(REVIEWS.map((r) => [r, f.reviews[r].status])), counts: f.counts, outputs: f.outputs, next: nextStep(f), files: f.files.filter((x) => !x.dir).length })), null, 2));
+  console.log(JSON.stringify(films.map((f) => ({ name: f.name, title: f.title, logline: f.logline, format: f.format, stages: f.stages, reviews: Object.fromEntries(REVIEWS.map((r) => [r, f.reviews[r].status])), counts: f.counts, outputs: f.outputs, next: nextStep(f), files: f.files.filter((x) => !x.dir).length,
+    needs: f.needs.map(({ prompt, ...n }) => n),
+    reels: f.reels && f.reels.map((p) => ({ part: p.part, title: p.title, steps: p.steps, cut_point: p.cut_point, shots: p.shots, draft: p.draft && { path: p.draft.path, exists: p.draft.exists, duration: p.draft.duration }, final: p.final && { path: p.final.path, exists: p.final.exists, duration: p.final.duration }, approval: p.approval, qc: p.qc })),
+    storage: storageOf([f]).map(({ cmd, ...r }) => r) })), null, 2));
   process.exit(0);
 }
-try {
-  mkdirSync(outDir, { recursive: true });
-  writeFileSync(outFile, page(films));
-} catch (e) { console.error(`dashboard: cannot write ${outFile}: ${e.message}`); process.exit(1); }
-console.log(`dashboard: ${films.length} project(s) -> ${relative(ROOT, outFile) || outFile}`);
-for (const f of films) console.log(`  ${f.name.padEnd(20)} ${String(f.counts.done).padStart(1)}/8 stages  next: ${nextStep(f)}`);
+try { build(films); } catch (e) { console.error(`dashboard: cannot write ${outFile}: ${e.message}`); process.exit(1); }
+if (WATCH) {
+  // polling, no dependencies: one hash over path/size/mtime of everything under films/ (the page itself and the frame cache are left out)
+  const sig = () => treeSignature(filmsDir, new Set([outFile]));
+  let last = sig(), builds = 1;
+  console.log(`dashboard: watching ${relative(ROOT, filmsDir) || filmsDir} every ${INTERVAL_S} s (Ctrl-C to stop)`);
+  const timer = setInterval(() => {
+    const now = sig();
+    if (now === last) return;
+    last = now;
+    try { const fs = loadFilms(); if (fs.length) { builds++; console.log(`dashboard: change detected, rebuild #${builds}`); build(fs); last = sig(); } } catch (e) { console.error(`dashboard: rebuild failed: ${e.message}`); }
+  }, INTERVAL_S * 1000);
+  const stop = () => { clearInterval(timer); console.log(`dashboard: stopped after ${builds} build(s)`); process.exit(0); };
+  process.on('SIGINT', stop); process.on('SIGTERM', stop);
+}

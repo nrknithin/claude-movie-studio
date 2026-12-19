@@ -72,3 +72,8 @@ Known and left as is:
 - `films/_smoke/audio/dialogue/S01_01_mara.wav` is a tone that is not marked `mock`. Nothing runs voice_qa on `_smoke`, and `compose --final` only warns that the line was never checked; if voice_qa is run there, the line fails (no words, -22 LUFS), which is correct for a tone.
 - mix and compose trust the stored `qa`. A WAV replaced after its check keeps the old result until `voice_qa` runs again (the voices skill runs it after every batch); neither tool compares `qa_hash` itself.
 - Two identical lines by the same character in one shot share one manifest entry (the key is shot, cue and line everywhere in the tools), so the second take's result overwrites the first.
+
+## Review follow-up (integration)
+
+Fixed after review: blink times no longer overlap spoken words after frame rounding (fuzz: 700 of 5267 overlapped before, 0 after; e2e now has a dense-speech check); the first-shot opening rule is skipped with a warning when a part opens mid-shot (`in` > 0); the synced-mix peak tolerance is the named constant `SFX_TP_TOLERANCE` (0.3 dB, so the real limit is -2.2 dBTP) and `--tp` over the ceiling prints a notice; `capture_style --setup-python` exits 2 when the venv would sit inside the repo (unless `--force`); the storage panel marks TTS output and render/tmp as not safe to clear and prints a PowerShell command on Windows; e2e reports whether the opencv selftest ran or was skipped; the dashboard header says it writes one git-ignored frame cache.
+Checks (one command, after merging origin/main, which had not moved): `node tools/workflow_check.mjs && npm run spec:validate && npm run e2e` exit 0 in 1144 s (--no-cuts pass 188 s, reels pass 956 s). opencv selftest path: SKIPPED in e2e (no scratch venv here).

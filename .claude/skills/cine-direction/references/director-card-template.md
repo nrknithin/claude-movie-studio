@@ -5,6 +5,7 @@ Every line a number, a hex or a named thing from cinecode's vocabulary.
 | Field | Value |
 |---|---|
 | Format | <fps> fps, <W>x<H> (<aspect>), <runtime> s, <N> shots, average <X> s |
+| Style | <captured style name (captured style, N reference(s); ASL, cuts/min, camera mix, caption y, grade)> or omit the row when no style is followed; text from `node tools/capture_style.mjs use films/<title> <name>` |
 | Look | <look id> (base: <cinematic-realistic / ...>; style recipe: <styles/*.md or none>) |
 | Palette | bg #______, ground #______, main #______, second #______, accent #______ |
 | Light | key <colour hex>, azimuth <deg> (180 = from camera, 90 = frame right), elevation <deg>, intensity <n>; ambient <0-1>; fog <density or 0> |

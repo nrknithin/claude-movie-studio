@@ -32,11 +32,24 @@
 //         another language's lines never changes lipsync.json, so it never stales a clip.
 //         Cuts: the envelopes are part of the shot inputs hash that every cut's clip hash is built on, so the speaking
 //         shots' clips of every cut (render/clips/<mode>/<cut>/) turn stale too: render each cut again (`render --cut <id>`).
+//         Word-timed lip sync (change add-word-timed-lipsync; every field is additive, a lipsync.json written before it, with
+//         only `env`, still renders as before). Per line: the words of the line text get times, from the QA transcript's word
+//         timestamps (audio/qa/<line>.json metrics.word_times, written by tools/voice_qa.mjs with a real recogniser, used only
+//         when it has as many words as the text and was made from the current WAV), else a deterministic even split by
+//         syllables across the speech span measured in the envelope (mock voices always use this). `timing` says which
+//         ("recogniser" | "syllable-split"), `words` holds the times, `mouth` the mouth shapes as [frame, level] runs: levels in
+//         steps of 0.25 from the word's vowels and the loudness, each held at least 2 frames. A model with a blink morph
+//         target (blink, eyeBlink, eyesClosed) gets seeded blinks per character in `blinks` (film seed + character name, one
+//         every 2.4-4.2 s, never while a word is said). shots.json characters[] entries may carry `expression` (a morph
+//         target "expr_<name>" or "<name>", from the start), `expressions` [{word, name}] and `looks` [{word, target}] (word =
+//         1-based word of the line): `expressions` and `looks` are written per line in film time, 0.1 s before the word.
+//         The constants are in tools/lib/lipsync.mjs (LIP) and are copied into lipsync.json as `rules`.
 // Env CAPTURE_FLAGS as for tools/render.mjs. Exit: 0 ok, 1 findings, 2 usage.
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
+import { LIP, anchored, blinkTimes, evenSplit, holdRuns, mouthRuns, recogniserWords, seedOf, speechSpan, wordsOf } from './lib/lipsync.mjs';
 import { LIPSYNC_FPS, actionItems, charEntries, charGlbRel, charNames, charSlug, findClip, licenceVerdict, shotLines } from './lib/characters.mjs';
 import { readGlb, rigReport } from './lib/glb.mjs';
 import { langArg, languagesOf } from './lib/lang.mjs';
@@ -200,8 +213,21 @@ function wavEnvelope(file) {
   let prev = 0;                    // opens at once, closes over a few frames (a mouth does not snap shut between syllables)
   return rms.map((v) => { const x = v / peak < 0.05 ? 0 : v / peak; prev = Math.max(x, prev * 0.6); return +prev.toFixed(3); });
 }
+// morph target names of a character glb (mesh.extras.targetNames, as written by the exporters)
+function morphNames(glbFile) {
+  try { const { gltf } = readGlb(glbFile); return [...new Set((gltf.meshes || []).flatMap((x) => x.extras?.targetNames || []))]; } catch { return []; }
+}
+const BLINK_MORPH = /^(blink|eyeblink|eyesclosed|eyes_closed)$/i;
+function qaWords(entry, file) {     // word timestamps recorded by voice_qa for the current WAV, or null
+  const rel = `audio/qa/${file.split('/').pop().replace(/\.wav$/i, '')}.json`;
+  try {
+    const r = JSON.parse(readFileSync(join(filmDir, rel), 'utf8'));
+    if (entry?.qa_hash && r.qa_hash && r.qa_hash !== entry.qa_hash) return null;
+    return r.metrics?.word_times ?? null;
+  } catch { return null; }
+}
 function lipsync() {
-  const fps = film.fps || 24, lines = {}, missing = [], skipped = [], m = existsSync(join(filmDir, 'production-manifest.json')) ? loadManifest(filmDir) : null;
+  const fps = film.fps || 24, lines = {}, missing = [], skipped = [], timingCount = {}, m = existsSync(join(filmDir, 'production-manifest.json')) ? loadManifest(filmDir) : null;
   // language versions share one picture: the mouths follow the primary language (see the header)
   const langs = languagesOf(m), primary = langs[0] ?? null;
   if (LANG !== undefined && LANG !== 'all' && LANG !== primary) {
@@ -218,19 +244,42 @@ function lipsync() {
     if (entry?.qa === 'fail') { skipped.push(`${e.line} ${e.name}: voice QA fail (${(entry.qa_reasons || []).join('; ') || 'see audio/qa'}); no envelope until it passes`); continue; }
     const file = entry?.file || `audio/dialogue/${e.line}_${slug(d.cue)}.wav`;
     if (!existsSync(join(filmDir, file))) { missing.push(`${e.line} ${e.name}: ${file} is missing (run the voices stage first)`); continue; }
-    try { lines[e.line] = { file, start_s: +(d.start / fps).toFixed(4), env: wavEnvelope(join(filmDir, file)) }; }
-    catch (err) { missing.push(`${e.line} ${e.name}: ${file}: ${err.message}`); }
+    try {
+      const env = wavEnvelope(join(filmDir, file)), start_s = +(d.start / fps).toFixed(4), ws = wordsOf(d.line), span = speechSpan(env);
+      let words = [], timing = 'none';
+      if (span && ws.length) {
+        words = recogniserWords(qaWords(entry, file), ws); timing = words ? 'recogniser' : 'syllable-split';
+        if (!words) words = evenSplit(ws, span[0], span[1]);
+      }
+      const mouth = words.length ? mouthRuns(d.line, words, env) : holdRuns(env.map((v) => Math.round(v / LIP.LEVEL_STEP) * LIP.LEVEL_STEP));
+      timingCount[timing] = (timingCount[timing] || 0) + 1;
+      const expressions = anchored(e.expressions, 'name', words, start_s, LIP.EXPR_LEAD_S), looks = anchored(e.looks, 'target', words, start_s, LIP.LOOK_LEAD_S);
+      lines[e.line] = { file, start_s, env, timing, span, words, mouth, ...(expressions.length ? { expressions } : {}), ...(looks.length ? { looks } : {}) };
+    } catch (err) { missing.push(`${e.line} ${e.name}: ${file}: ${err.message}`); }
   }
-  writeFileSync(join(filmDir, 'direction', 'lipsync.json'), JSON.stringify({ fps: LIPSYNC_FPS, ...(primary ? { language: primary } : {}), lines }) + '\n');
+  // blinks: one seeded track per character whose model has a blink morph target; the words of its lines are no-go times
+  const blinks = {}, noBlink = [], dur = Math.max(0, ...film.shots.map((s) => s.end)) / fps;
+  for (const name of [...new Set(film.shots.flatMap(charNames))].filter((n) => film.shots.some((s) => charEntries(s).some((e) => e.name === n)))) {
+    const glb = join(filmDir, charGlbRel(name));
+    if (!existsSync(glb)) continue;
+    if (!morphNames(glb).some((x) => BLINK_MORPH.test(x))) { noBlink.push(name); continue; }
+    const spoken = film.shots.flatMap((s) => charEntries(s).filter((e) => e.name === name && e.line && lines[e.line]).flatMap((e) => lines[e.line].words.map((w) => [lines[e.line].start_s + w.start, lines[e.line].start_s + w.end])));
+    const seed = seedOf(film.seed ?? 0, name), b = blinkTimes(seed, dur, spoken);
+    blinks[name] = { seed, film_fps: fps, dur_s: LIP.BLINK_DUR_S, late: b.late, times: b.times };
+  }
+  writeFileSync(join(filmDir, 'direction', 'lipsync.json'), JSON.stringify({ fps: LIPSYNC_FPS, version: 2, ...(primary ? { language: primary } : {}), film_seed: film.seed ?? 0, rules: LIP,
+    timing: { policy: 'recogniser word timestamps when the QA report has as many words as the line text, else even split by syllables across the speech span', lines: timingCount }, blinks, lines }) + '\n');
   if (m) { syncManifest(filmDir, m); saveManifest(filmDir, m); }
   const stale = m ? m.shots.filter((s) => Object.values(s.clips || {}).some((c) => c.status === 'stale')).map((s) => s.id) : [];
   // clips of other cuts (render/clips/<mode>/<cut>/): the same shots, their own records
   const staleCuts = {};
   for (const s of m?.shots || []) for (const [cid, modes] of Object.entries(s.cut_clips || {})) if (Object.values(modes || {}).some((c) => c.status === 'stale')) (staleCuts[cid] ||= []).push(s.id);
   const others = langs.slice(1);
-  if (asJson) console.log(JSON.stringify({ ...(primary ? { language: primary, other_languages: others } : {}), stale_cuts: staleCuts, lines: Object.fromEntries(Object.entries(lines).map(([k, v]) => [k, { file: v.file, start_s: v.start_s, windows: v.env.length, open: v.env.filter((x) => x > 0).length }])), missing, skipped, stale }, null, 2));
+  if (asJson) console.log(JSON.stringify({ ...(primary ? { language: primary, other_languages: others } : {}), stale_cuts: staleCuts, lines: Object.fromEntries(Object.entries(lines).map(([k, v]) => [k, { file: v.file, start_s: v.start_s, windows: v.env.length, open: v.env.filter((x) => x > 0).length, timing: v.timing, words: v.words.length, shapes: v.mouth.length }])), blinks: Object.fromEntries(Object.entries(blinks).map(([k, v]) => [k, v.times.length])), no_blink_morph: noBlink, missing, skipped, stale }, null, 2));
   else {
-    for (const [id, v] of Object.entries(lines)) say(`${id}  ${v.file}  ${v.env.length} window(s) at ${LIPSYNC_FPS} fps, mouth open in ${v.env.filter((x) => x > 0).length}`);
+    for (const [id, v] of Object.entries(lines)) say(`${id}  ${v.file}  ${v.env.length} window(s) at ${LIPSYNC_FPS} fps, mouth open in ${v.env.filter((x) => x > 0).length}; ${v.words.length} word(s) timed by ${v.timing}, ${v.mouth.length} mouth shape(s)${v.expressions ? `, ${v.expressions.length} expression change(s)` : ''}${v.looks ? `, ${v.looks.length} look change(s)` : ''}`);
+    for (const [n, b] of Object.entries(blinks)) say(`blinks ${n}  ${b.times.length} (seed ${b.seed}${b.late ? `, ${b.late} later than ${LIP.BLINK_MAX_S} s because a word was in the way` : ''})`);
+    for (const n of noBlink) say(`NOTE     ${n}: the model has no blink morph target (blink, eyeBlink or eyesClosed); no blinks are drawn`);
     for (const x of skipped) say(`WARNING  ${x}`);
     for (const x of missing) say(`ERROR    ${x}`);
     if (others.length) say(`language versions: the mouths follow the primary language (${primary}); ${others.join(', ')} share this picture and are not lip-synced`);
