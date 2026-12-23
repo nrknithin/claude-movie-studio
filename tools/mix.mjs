@@ -32,6 +32,7 @@ import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
+import { recordMedia } from './lib/canon.mjs';
 import { loadManifest, saveManifest, touchStage } from './lib/manifest_lib.mjs';
 import { buildTimeline, composedTime, mixHash, sceneSpan, shotSpan } from './lib/timeline.mjs';
 import { getCut, pad2, partItems, partManifest, partMixFile } from './lib/cuts.mjs';
@@ -191,6 +192,7 @@ if (partCut) {
   }
   const mm = loadManifest(filmDir);
   (mm.audio.cut_mixes ||= {})[cut.id] = recs;
+  for (const r of recs) recordMedia(mm, r.file, 'sound', mm.shots.filter(s => s.cuts?.includes(cut.id)).map(s => s.id));
   saveManifest(filmDir, mm);
   process.exit(0);
 }
@@ -212,5 +214,6 @@ if (noMix.length) console.log(`sound stage stays in_progress: no mix yet for lan
 const stillNeeded = ['ambience', 'sfx', 'music'].flatMap((k) => (mm.audio[k] || []).filter((e) => e.status === 'needed').map((e) => `${k} "${e.label || '?'}"`));
 if (stillNeeded.length) console.log(`sound stage stays in_progress: ${stillNeeded.length} cue(s) still needed: ${stillNeeded.join(', ')}`);
 touchStage(mm, 'sound', { status: stillNeeded.length || noMix.length ? 'in_progress' : 'done', outputs: ['audio/mix.wav', ...otherLanguages(mm).map((c) => mm.audio.languages?.[c]?.mix), 'audio/sound-plan.md'].filter((p) => p).filter((p) => existsSync(join(filmDir, p))), note: `mix${L ? ' ' + L.code : ''} ${total.toFixed(2)} s, ${cues.length} cues (${Object.entries(groups).map(([k, v]) => `${v.length} ${k}`).join(', ')}), target ${LUFS} LUFS / ${TPUSED} dBTP${cues.some((c) => c.placed) ? `, ${cues.filter((c) => c.placed).length} frame-synced sfx` : ''}` });
+recordMedia(mm, MIX, 'sound', undefined, L?.code);
 saveManifest(filmDir, mm);
 console.log(`mix: ${total.toFixed(3)} s, ${cues.length} cues (${Object.entries(groups).map(([k, v]) => `${v.length} ${k}`).join(', ')}), ducking ${hasD ? 'on' : 'off'}; measured ${me.input_i} LUFS / ${me.input_tp} dBTP -> target ${LUFS} / ${TPUSED}${tpOut != null ? `; output ${tpOut} dBTP` : ''}\n${cues.filter((c) => c.placed).map((c) => `synced sfx ${c.file}: ${c.placed.align} -> frame ${c.placed.comp_frame} (starts frame ${c.placed.start_frame})`).join('\n')}${cues.some((c) => c.placed) ? '\n' : ''}wrote ${outFile}`);

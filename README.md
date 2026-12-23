@@ -7,14 +7,24 @@
 
 A Claude Code project that turns a one-line idea into a finished short film: story, screenplay, shot direction, 3D sets, rendered shots, voices, sound, edit and end credits. It runs locally; Claude Code is the producer and the tools in this repo do the work.
 
+See [Story canon](STORY.md) for standalone writing, per-film rules, approval and recovery.
+
+## Directed animation
+
+See [Directing a reaction](PERFORMANCE.md) for GSAP camera and expression curves, Theatre.js project import, private per-reel edit lists, Remotion captions, SRT and local Chromium rendering.
+
+Use `/film "a story idea" --crew --cuts full,reels` or `/film --resume <title> --crew`. Eight [production roles](.agents/skills/animation-crew/SKILL.md) share the existing stages. Claude and Codex role definitions live in `.agents/agents` and `.codex/agents`. The workflow also works sequentially without launching agents.
+
+After shot planning, run `node tools/crew.mjs init films/<title>` once. Fill in `direction/crew.json`. Use `build` to regenerate the eight briefs under `render/review/crew/` and `check` for unresolved work. Review actual assets, blocking, performances, mixes and final clips with `review`. Replacing evidence reopens its review. The workflow is local and does not call a video service. Crew checks apply to all planned cuts and languages before final export.
+
 ## What it is
 
 You type `/film "<idea>"`. The `studio` skill walks eight stages in order and records every decision and output in one ledger per film, `films/<title>/production-manifest.json`. Four review gates stop for your approval. Nothing is rendered twice: each shot and each voice line carries a content hash, so an interrupted run resumes where it stopped.
 
 What is in the box:
 
-- 39 project skills (the studio, 24 story-craft skills, 7 production skills, 7 OpenSpec skills) and one slash command, `/film`.
-- 12 Node tools in `tools/` (manifest, validation, render, compose, mix, Freesound).
+- Project skills for writing, direction, animation and delivery through `/film`.
+- Node tools in `tools/` (manifest, validation, render, compose, mix, Freesound).
 - Vendored subsets of two MIT projects: cinecode (direction, headless capture) and escapement (Blender scene builders).
 - A project-scoped MCP server for Gemini text-to-speech.
 
@@ -166,7 +176,7 @@ All tools are zero-dependency Node ESM scripts in `tools/` (run from the repo ro
 | Component | Role |
 |---|---|
 | Claude Code | Runs the skills, asks the gate questions, calls the tools and MCP servers |
-| [OpenSpec](https://github.com/Fission-AI/OpenSpec) 2.3.0 | Spec-driven development of this repo itself (`openspec/`) |
+| [OpenSpec](https://github.com/Fission-AI/OpenSpec) 2.3.0 | Software changes in `openspec/` and creative changes in `films/<title>/openspec/` |
 | Story CLI + story skills | Story bible, registries, continuity checks for plot and screenplay |
 | [cinecode](https://github.com/sarpstar/cinecode) (vendored subset) | Direction vocabulary and styles, shot validation, deterministic headless-Chrome frame capture (`vendor/cinecode/`) |
 | [escapement](https://github.com/Leonxlnx/escapement) (vendored subset) | Python builders for Blender scenes, run inside the live Blender (`vendor/escapement/`) |
@@ -181,9 +191,10 @@ All tools are zero-dependency Node ESM scripts in `tools/` (run from the repo ro
 ## Repository layout
 
 ```text
-.claude/
+.claude -> .agents
+.agents/
   commands/film.md     /film entry point
-  skills/              39 project skills
+  skills/              45 project skills
   settings.json        telemetry off for OpenSpec
 .github/               issue and pull request templates
 films/<title>/         one folder per film (story, screenplay, direction, audio, out)
@@ -334,3 +345,15 @@ Full list with pinned commits: [NOTICE.md](NOTICE.md).
 ## License
 
 MIT, Copyright (c) 2026 nrknithin. See [LICENSE](LICENSE). Vendored code keeps its own licence files.
+
+### Private Instagram delivery
+
+Keep all generated media out of GitHub. After publish prep and final review, stage the private files with the command below. Use the public title, including the creator's preferred transliteration. The folder slug stays internal.
+
+```sh
+node tools/instagram_delivery.mjs films/estate 1.kadha.sollattuma "Aara Avide?"
+```
+
+The final workflow reads the Instagram encodes, cover frames and captions from publish prep. For explicitly requested work-in-progress deliveries the native Blender workflow also supports `--review` with an ignored `direction/instagram.json` containing `{"parts":[{"cover_s":3.5,"description":"Audience caption"}]}` and one entry per part.
+
+The command stages local files and checks Git exclusions. In the studio, use the Google Drive connector to upload them to My Drive under `instagram/<handle>/<filmname>/part<number>/`, preserving existing access and verifying each file. Each part contains `real.mp4`, `cover.jpg` and `description.txt`. This step does not post to Instagram.

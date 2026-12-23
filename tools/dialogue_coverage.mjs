@@ -27,22 +27,35 @@ try { film = JSON.parse(readFileSync(shotsFile, 'utf8')); } catch (e) { console.
 
 const up = (s) => cueName(s).toUpperCase();
 const sp = readDialogue(spFile);
-const entries = (film.shots || []).flatMap((s) => (s.dialogue || []).map((d, k) => ({ shot: s.id, k, cue: up(d.cue ?? ''), rawCue: d.cue, text: collapse(d.line ?? ''), used: false, reel: reelOnly(s) })));
+const entries = (film.shots || []).flatMap((s) => (s.dialogue || []).map((d, k) => ({ shot: s.id, scene: s.scene?.number, k, cue: up(d.cue ?? ''), rawCue: d.cue, text: collapse(d.line ?? ''), used: false, reel: reelOnly(s) })));
 const spKeys = new Set(sp.map((l) => `${l.cue.toUpperCase()}|${l.text}`));
+// A replay is a separate occurrence. Match repeated lines within their own
+// scene when shot metadata is available. Never spend the same entry twice.
+const lineKey = (cue, text, reel) => JSON.stringify([cue.toUpperCase(), text, !!reel]);
+const occurrences = new Map();
+for (const l of sp) {
+  const key = lineKey(l.cue, l.text, l.reel);
+  occurrences.set(key, (occurrences.get(key) || 0) + 1);
+}
 const findings = [];
 const add = (kind, msg) => findings.push({ kind, msg });
 for (const l of sp) {
   const cue = l.cue.toUpperCase(), isReel = !!l.reel;
-  const hits = entries.filter((e) => e.cue === cue && e.text === l.text && e.reel === isReel);
+  const repeated = occurrences.get(lineKey(cue, l.text, isReel)) > 1;
+  const hits = entries.filter((e) => !e.used && e.cue === cue && e.text === l.text && e.reel === isReel &&
+    (!repeated || e.scene == null || String(e.scene) === String(l.scene)));
   const wrong = entries.find((e) => !e.used && e.cue === cue && e.text === l.text && e.reel !== isReel);
   if (!hits.length && wrong) { wrong.used = true; add(isReel ? 'reel line in the full cut' : 'full-cut line in a reel-only shot', `${l.cue}: "${l.text}" (scene ${l.scene}) is in ${wrong.shot}; ${isReel ? 'a [[reel: part N]] line belongs in a reel-only shot ("cuts": ["reels"])' : 'only [[reel: part N]] lines go in reel-only shots'}`); continue; }
-  if (hits.length === 1) { hits[0].used = true; continue; }
+  if (hits.length === 1 || (repeated && hits.length)) { hits[0].used = true; continue; }
   if (hits.length > 1) { hits.forEach((e) => { e.used = true; }); add('duplicate', `${l.cue}: "${l.text}" (scene ${l.scene}) is in ${hits.length} shots: ${hits.map((e) => e.shot).join(', ')}`); continue; }
   const near = entries.find((e) => !e.used && e.reel === isReel && e.cue === cue && !spKeys.has(`${e.cue}|${e.text}`));
   if (near) { near.used = true; add('text differs', `${l.cue} (scene ${l.scene}): screenplay "${l.text}" vs ${near.shot} "${near.text}"`); continue; }
   add('missing', `${l.cue}: "${l.text}" (scene ${l.scene}) is in no shot`);
 }
-for (const e of entries) if (!e.used) add('extra', `${e.shot} dialogue[${e.k}] ${e.rawCue}: "${e.text}" is not in the screenplay`);
+for (const e of entries) if (!e.used) {
+  const duplicate = occurrences.has(lineKey(e.cue, e.text, e.reel));
+  add(duplicate ? 'duplicate' : 'extra', `${e.shot} dialogue[${e.k}] ${e.rawCue}: "${e.text}" has no matching screenplay occurrence`);
+}
 
 const nReel = sp.filter((l) => l.reel).length;
 if (json) console.log(JSON.stringify({ film: pos[0], screenplay_lines: sp.length, shot_lines: entries.length, reel_only_lines: nReel, ok: !findings.length, findings }, null, 2));

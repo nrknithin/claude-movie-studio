@@ -1,4 +1,5 @@
 // Shared manifest helpers for tools/manifest.mjs, tools/render.mjs, tools/compose.mjs. Zero dependencies.
+import { active, current, guard, reconcile } from './canon.mjs';
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, statSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';
@@ -28,10 +29,13 @@ export const playerVersion = () => sha(readFileSync(join(ROOT, 'render', 'player
 export function loadManifest(filmDir) {
   const f = manifestPath(filmDir);
   if (!existsSync(f)) throw new Error(`no manifest: run  node tools/manifest.mjs init ${filmDir}`);
-  return readJson(f);
+  const m = readJson(f);
+  guard(filmDir,m);
+  return m;
 }
 // atomic: write temp in the same folder, then rename over the target
 export function saveManifest(filmDir, m) {
+  guard(filmDir,m);
   m.updated = now();
   const f = manifestPath(filmDir), tmp = `${f}.${process.pid}.tmp`;
   writeFileSync(tmp, JSON.stringify(m, null, 2) + '\n');
@@ -175,6 +179,12 @@ export function syncManifest(filmDir, m) {
   const shotsFile = join(filmDir, 'direction', 'shots.json'), setsFile = join(filmDir, 'direction', 'sets.json');
   const hasShots = existsSync(shotsFile);
   const film = hasShots ? readJson(shotsFile) : null;
+  if (!m.canon && !existsSync(manifestPath(filmDir)) && existsSync(join(filmDir,active))) {
+    const c=current(filmDir);
+    reconcile(m,c,{});
+  }
+  const checked = guard(filmDir,m);
+  if (checked) reconcile(m,checked.c,checked.deps);
   const setsJson = existsSync(setsFile) ? readJson(setsFile).sets || {} : {};
   if (film) Object.assign(m, { title: film.title || m.title, fps: film.fps, width: film.width, height: film.height });
   const pv = playerVersion();
@@ -240,8 +250,10 @@ export function syncManifest(filmDir, m) {
     const sceneR = m.scenes.find((x) => x.number === sh.scene?.number)?.renderer || 'three';
     const renderer = old.renderer && old.renderer !== (old.renderer_scene ?? 'three') ? old.renderer : sceneR;
     const hero = renderer === 'blender' ? heroInfo(filmDir, sh.id, sh.start, sh.end) : null;
-    const inputs = renderer === 'blender' ? hashOf({ hero: hero?.sig || null, shot: [sh.start, sh.end] })
+    const rawInputs = renderer === 'blender' ? hashOf({ hero: hero?.sig || null, shot: [sh.start, sh.end] })
       : shotInputsHash(sh, film, sets[sh.set]?.hash, pv, { lookj: lookInputs(filmDir, lookJ, sh.scene?.number), env: envInputs(filmDir, setsJson[sh.set]), chars: charInputs(filmDir, sh), rig: setRig(setsJson[sh.set]) });
+    const rules = m.canon?.dependencies[sh.id]?.picture;
+    const inputs = rules?.length ? hashOf([rawInputs,rules]) : rawInputs;
     const rec = { id: sh.id, scene: sh.scene?.number ?? null, slugline: sh.scene?.slugline ?? '', set: sh.set ?? null,
       start: sh.start, end: sh.end, renderer, renderer_scene: sceneR, status: 'planned', inputs_hash: inputs, dialogue_hash: dialogueHash(sh), clips: {}, error: old.error ?? null,
       ...(sh.events ? { events: sh.events } : {}) };

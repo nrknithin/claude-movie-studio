@@ -1,0 +1,5 @@
+[mcp_servers.studio-tts]
+command = "node"
+args = ["mcp/gemini-tts/start.mjs"]
+env_vars = ["GEMINI_API_KEY"]
+startup_timeout_sec = 60

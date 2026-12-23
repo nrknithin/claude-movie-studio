@@ -1,0 +1,706 @@
+{
+  "version": 1,
+  "title": "ആരാ അവിടെ?",
+  "fps": 24,
+  "cuts": [
+    {
+      "id": "full",
+      "aspect": "16:9",
+      "width": 1080,
+      "height": 1920,
+      "captions": false,
+      "shots": [
+        {
+          "shot": "R01B01",
+          "in": 0,
+          "out": 96
+        },
+        {
+          "shot": "R01B02",
+          "in": 0,
+          "out": 192
+        },
+        {
+          "shot": "R01B03",
+          "in": 0,
+          "out": 216
+        },
+        {
+          "shot": "R01B04",
+          "in": 0,
+          "out": 240
+        },
+        {
+          "shot": "R01B05",
+          "in": 0,
+          "out": 264
+        },
+        {
+          "shot": "R01B06",
+          "in": 0,
+          "out": 240
+        },
+        {
+          "shot": "R02B01",
+          "in": 0,
+          "out": 120
+        },
+        {
+          "shot": "R02B02",
+          "in": 0,
+          "out": 240
+        },
+        {
+          "shot": "R02B03",
+          "in": 0,
+          "out": 240
+        },
+        {
+          "shot": "R02B04",
+          "in": 0,
+          "out": 216
+        },
+        {
+          "shot": "R02B05",
+          "in": 0,
+          "out": 216
+        },
+        {
+          "shot": "R02B06",
+          "in": 0,
+          "out": 168
+        },
+        {
+          "shot": "R02B07",
+          "in": 0,
+          "out": 120
+        },
+        {
+          "shot": "R03B01",
+          "in": 0,
+          "out": 96
+        },
+        {
+          "shot": "R03B02",
+          "in": 0,
+          "out": 216
+        },
+        {
+          "shot": "R03B03",
+          "in": 0,
+          "out": 192
+        },
+        {
+          "shot": "R03B04",
+          "in": 0,
+          "out": 216
+        },
+        {
+          "shot": "R03B05",
+          "in": 0,
+          "out": 240
+        },
+        {
+          "shot": "R03B06",
+          "in": 0,
+          "out": 192
+        },
+        {
+          "shot": "R03B07",
+          "in": 0,
+          "out": 144
+        },
+        {
+          "shot": "R04B01",
+          "in": 0,
+          "out": 144
+        },
+        {
+          "shot": "R04B02",
+          "in": 0,
+          "out": 240
+        },
+        {
+          "shot": "R04B03",
+          "in": 0,
+          "out": 192
+        },
+        {
+          "shot": "R04B04",
+          "in": 0,
+          "out": 240
+        },
+        {
+          "shot": "R04B05",
+          "in": 0,
+          "out": 168
+        },
+        {
+          "shot": "R04B06",
+          "in": 0,
+          "out": 192
+        },
+        {
+          "shot": "R04B07",
+          "in": 0,
+          "out": 168
+        },
+        {
+          "shot": "R05B01",
+          "in": 0,
+          "out": 192
+        },
+        {
+          "shot": "R05B02",
+          "in": 0,
+          "out": 168
+        },
+        {
+          "shot": "R05B03",
+          "in": 0,
+          "out": 192
+        },
+        {
+          "shot": "R05B04",
+          "in": 0,
+          "out": 216
+        },
+        {
+          "shot": "R05B05",
+          "in": 0,
+          "out": 216
+        },
+        {
+          "shot": "R05B06",
+          "in": 0,
+          "out": 192
+        },
+        {
+          "shot": "R05B07",
+          "in": 0,
+          "out": 168
+        },
+        {
+          "shot": "R05B08",
+          "in": 0,
+          "out": 72
+        }
+      ]
+    },
+    {
+      "id": "reels",
+      "aspect": "9:16",
+      "width": 1080,
+      "height": 1920,
+      "captions": true,
+      "beat_sync": false,
+      "shots": [
+        "R01B01",
+        "R01B02",
+        "R01B03",
+        "R01B04",
+        "R01B05",
+        "R01B06",
+        "R02B01",
+        "R02B02",
+        "R02B03",
+        "R02B04",
+        "R02B05",
+        "R02B06",
+        "R02B07",
+        "R03B01",
+        "R03B02",
+        "R03B03",
+        "R03B04",
+        "R03B05",
+        "R03B06",
+        "R03B07",
+        "R04B01",
+        "R04B02",
+        "R04B03",
+        "R04B04",
+        "R04B05",
+        "R04B06",
+        "R04B07",
+        "R05B01",
+        "R05B02",
+        "R05B03",
+        "R05B04",
+        "R05B05",
+        "R05B06",
+        "R05B07",
+        "R05B08"
+      ],
+      "reel_only": [],
+      "cameras": {
+        "R01B01": {
+          "mode": "reaim",
+          "subject": "CHR_ANAGHA",
+          "keep": "centre third"
+        },
+        "R01B02": {
+          "mode": "reaim",
+          "subject": "CHR_ANAGHA",
+          "keep": "centre third"
+        },
+        "R01B03": {
+          "mode": "reaim",
+          "subject": "CHR_ANAGHA",
+          "keep": "centre third"
+        },
+        "R01B04": {
+          "mode": "reaim",
+          "subject": "CHR_ANAGHA",
+          "keep": "centre third"
+        },
+        "R01B05": {
+          "mode": "reaim",
+          "subject": "CHR_RIYA",
+          "keep": "centre third"
+        },
+        "R01B06": {
+          "mode": "reaim",
+          "subject": "CHR_ANAGHA",
+          "keep": "centre third"
+        },
+        "R02B01": {
+          "mode": "reaim",
+          "subject": "CHR_SREELAKSHMI",
+          "keep": "centre third"
+        },
+        "R02B02": {
+          "mode": "reaim",
+          "subject": "CHR_ANAGHA",
+          "keep": "centre third"
+        },
+        "R02B03": {
+          "mode": "reaim",
+          "subject": "CHR_ANAGHA",
+          "keep": "centre third"
+        },
+        "R02B04": {
+          "mode": "reaim",
+          "subject": "CHR_ANAGHA",
+          "keep": "centre third"
+        },
+        "R02B05": {
+          "mode": "reaim",
+          "subject": "CHR_ANAGHA",
+          "keep": "centre third"
+        },
+        "R02B06": {
+          "mode": "reaim",
+          "subject": "CHR_FATHIMA",
+          "keep": "centre third"
+        },
+        "R02B07": {
+          "mode": "reaim",
+          "subject": "CHR_FATHIMA",
+          "keep": "centre third"
+        },
+        "R03B01": {
+          "mode": "reaim",
+          "subject": "CHR_FATHIMA",
+          "keep": "centre third"
+        },
+        "R03B02": {
+          "mode": "reaim",
+          "subject": "CHR_FATHIMA",
+          "keep": "centre third"
+        },
+        "R03B03": {
+          "mode": "reaim",
+          "subject": "CHR_ANAGHA",
+          "keep": "centre third"
+        },
+        "R03B04": {
+          "mode": "reaim",
+          "subject": "CHR_ANAGHA",
+          "keep": "centre third"
+        },
+        "R03B05": {
+          "mode": "reaim",
+          "subject": "CHR_RIYA",
+          "keep": "centre third"
+        },
+        "R03B06": {
+          "mode": "reaim",
+          "subject": "CHR_ANAGHA",
+          "keep": "centre third"
+        },
+        "R03B07": {
+          "mode": "reaim",
+          "subject": "CHR_ANAGHA",
+          "keep": "centre third"
+        },
+        "R04B01": {
+          "mode": "reaim",
+          "subject": "CHR_ANAGHA",
+          "keep": "centre third"
+        },
+        "R04B02": {
+          "mode": "reaim",
+          "subject": "CHR_ANAGHA",
+          "keep": "centre third"
+        },
+        "R04B03": {
+          "mode": "reaim",
+          "subject": "CHR_ANAGHA",
+          "keep": "centre third"
+        },
+        "R04B04": {
+          "mode": "reaim",
+          "subject": "CHR_ANAGHA",
+          "keep": "centre third"
+        },
+        "R04B05": {
+          "mode": "reaim",
+          "subject": "CHR_ANAGHA",
+          "keep": "centre third"
+        },
+        "R04B06": {
+          "mode": "reaim",
+          "subject": "CHR_ANAGHA",
+          "keep": "centre third"
+        },
+        "R04B07": {
+          "mode": "reaim",
+          "subject": "CHR_ANAGHA",
+          "keep": "centre third"
+        },
+        "R05B01": {
+          "mode": "reaim",
+          "subject": "CHR_ANAGHA",
+          "keep": "centre third"
+        },
+        "R05B02": {
+          "mode": "reaim",
+          "subject": "CHR_ANAGHA",
+          "keep": "centre third"
+        },
+        "R05B03": {
+          "mode": "reaim",
+          "subject": "CHR_ANAGHA",
+          "keep": "centre third"
+        },
+        "R05B04": {
+          "mode": "reaim",
+          "subject": "CHR_ANAGHA",
+          "keep": "centre third"
+        },
+        "R05B05": {
+          "mode": "reaim",
+          "subject": "CHR_ANAGHA",
+          "keep": "centre third"
+        },
+        "R05B06": {
+          "mode": "reaim",
+          "subject": "CHR_ANAGHA",
+          "keep": "centre third"
+        },
+        "R05B07": {
+          "mode": "reaim",
+          "subject": "CHR_ANAGHA",
+          "keep": "centre third"
+        },
+        "R05B08": {
+          "mode": "reaim",
+          "subject": "CHR_ANAGHA",
+          "keep": "centre third"
+        }
+      },
+      "parts": [
+        {
+          "part": 1,
+          "title": "beats 1-6 · ~52 s",
+          "estimate_s": 52,
+          "frames": 1248,
+          "duration_s": 52,
+          "steps": {
+            "stakes": "Four friends have the only key.",
+            "big_question": "Who is inside the locked house?",
+            "head_fake": "Riya finds an empty room, yet Anagha remembers tears.",
+            "rehook": "Why was the stranger crying?"
+          },
+          "cut_point": "Why was the stranger crying?",
+          "shots": [
+            {
+              "shot": "R01B01",
+              "in": 0,
+              "out": 96,
+              "reel_only": false
+            },
+            {
+              "shot": "R01B02",
+              "in": 0,
+              "out": 192,
+              "reel_only": false
+            },
+            {
+              "shot": "R01B03",
+              "in": 0,
+              "out": 216,
+              "reel_only": false
+            },
+            {
+              "shot": "R01B04",
+              "in": 0,
+              "out": 240,
+              "reel_only": false
+            },
+            {
+              "shot": "R01B05",
+              "in": 0,
+              "out": 264,
+              "reel_only": false
+            },
+            {
+              "shot": "R01B06",
+              "in": 0,
+              "out": 240,
+              "reel_only": false
+            }
+          ]
+        },
+        {
+          "part": 2,
+          "title": "beats 7-13 · ~55 s",
+          "estimate_s": 55,
+          "frames": 1320,
+          "duration_s": 55,
+          "steps": {
+            "stakes": "Two friends just left the room.",
+            "big_question": "What if the mimic borrows your face?",
+            "head_fake": "The mirror stays quiet. The other door opens.",
+            "rehook": "Who just walked in?"
+          },
+          "cut_point": "Who just walked in?",
+          "shots": [
+            {
+              "shot": "R02B01",
+              "in": 0,
+              "out": 120,
+              "reel_only": false
+            },
+            {
+              "shot": "R02B02",
+              "in": 0,
+              "out": 240,
+              "reel_only": false
+            },
+            {
+              "shot": "R02B03",
+              "in": 0,
+              "out": 240,
+              "reel_only": false
+            },
+            {
+              "shot": "R02B04",
+              "in": 0,
+              "out": 216,
+              "reel_only": false
+            },
+            {
+              "shot": "R02B05",
+              "in": 0,
+              "out": 216,
+              "reel_only": false
+            },
+            {
+              "shot": "R02B06",
+              "in": 0,
+              "out": 168,
+              "reel_only": false
+            },
+            {
+              "shot": "R02B07",
+              "in": 0,
+              "out": 120,
+              "reel_only": false
+            }
+          ]
+        },
+        {
+          "part": 3,
+          "title": "beats 14-20 · ~54 s",
+          "estimate_s": 54,
+          "frames": 1296,
+          "duration_s": 54,
+          "steps": {
+            "stakes": "Fathima goes still and Riya is next.",
+            "big_question": "Why does the stranger sound like Anagha?",
+            "head_fake": "The voice sounds stolen until the stranger begs to be recognised.",
+            "rehook": "Will Riya hesitate?"
+          },
+          "cut_point": "Will Riya hesitate?",
+          "shots": [
+            {
+              "shot": "R03B01",
+              "in": 0,
+              "out": 96,
+              "reel_only": false
+            },
+            {
+              "shot": "R03B02",
+              "in": 0,
+              "out": 216,
+              "reel_only": false
+            },
+            {
+              "shot": "R03B03",
+              "in": 0,
+              "out": 192,
+              "reel_only": false
+            },
+            {
+              "shot": "R03B04",
+              "in": 0,
+              "out": 216,
+              "reel_only": false
+            },
+            {
+              "shot": "R03B05",
+              "in": 0,
+              "out": 240,
+              "reel_only": false
+            },
+            {
+              "shot": "R03B06",
+              "in": 0,
+              "out": 192,
+              "reel_only": false
+            },
+            {
+              "shot": "R03B07",
+              "in": 0,
+              "out": 144,
+              "reel_only": false
+            }
+          ]
+        },
+        {
+          "part": 4,
+          "title": "beats 21-27 · ~56 s",
+          "estimate_s": 56,
+          "frames": 1344,
+          "duration_s": 56,
+          "steps": {
+            "stakes": "A moment of hesitation could cost Riya her life.",
+            "big_question": "Can killing the double save anyone?",
+            "head_fake": "The apparent mimic dies. Approaching engines seem to offer rescue.",
+            "rehook": "Who is coming?"
+          },
+          "cut_point": "Who is coming?",
+          "shots": [
+            {
+              "shot": "R04B01",
+              "in": 0,
+              "out": 144,
+              "reel_only": false
+            },
+            {
+              "shot": "R04B02",
+              "in": 0,
+              "out": 240,
+              "reel_only": false
+            },
+            {
+              "shot": "R04B03",
+              "in": 0,
+              "out": 192,
+              "reel_only": false
+            },
+            {
+              "shot": "R04B04",
+              "in": 0,
+              "out": 240,
+              "reel_only": false
+            },
+            {
+              "shot": "R04B05",
+              "in": 0,
+              "out": 168,
+              "reel_only": false
+            },
+            {
+              "shot": "R04B06",
+              "in": 0,
+              "out": 192,
+              "reel_only": false
+            },
+            {
+              "shot": "R04B07",
+              "in": 0,
+              "out": 168,
+              "reel_only": false
+            }
+          ]
+        },
+        {
+          "part": 5,
+          "title": "beats 28-35 · ~59 s",
+          "estimate_s": 59,
+          "frames": 1416,
+          "duration_s": 59,
+          "steps": {
+            "stakes": "The survivor needs help and the phone has died.",
+            "big_question": "Who was crying behind the window?",
+            "head_fake": "The riders pass. The passenger sees herself behind the glass.",
+            "rehook": "The glass scrapes once more. What happens next is already known."
+          },
+          "cut_point": "The glass scrapes once more. What happens next is already known.",
+          "shots": [
+            {
+              "shot": "R05B01",
+              "in": 0,
+              "out": 192,
+              "reel_only": false
+            },
+            {
+              "shot": "R05B02",
+              "in": 0,
+              "out": 168,
+              "reel_only": false
+            },
+            {
+              "shot": "R05B03",
+              "in": 0,
+              "out": 192,
+              "reel_only": false
+            },
+            {
+              "shot": "R05B04",
+              "in": 0,
+              "out": 216,
+              "reel_only": false
+            },
+            {
+              "shot": "R05B05",
+              "in": 0,
+              "out": 216,
+              "reel_only": false
+            },
+            {
+              "shot": "R05B06",
+              "in": 0,
+              "out": 192,
+              "reel_only": false
+            },
+            {
+              "shot": "R05B07",
+              "in": 0,
+              "out": 168,
+              "reel_only": false
+            },
+            {
+              "shot": "R05B08",
+              "in": 0,
+              "out": 72,
+              "reel_only": false
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

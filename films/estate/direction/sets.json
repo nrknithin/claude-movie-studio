@@ -1,0 +1,60 @@
+{
+  "sets": {
+    "estate": {
+      "location": "Estate",
+      "description": "Revision 08 house including road and sit-out",
+      "time_of_day": "night",
+      "lighting": "Amber practicals, indigo rear spill",
+      "props": [
+        "scooters",
+        "glass",
+        "phone",
+        "bag",
+        "key"
+      ],
+      "characters": [
+        "Anagha",
+        "Fathima",
+        "Sreelakshmi",
+        "Riya"
+      ],
+      "shots": [
+        "R01B01",
+        "R01B02",
+        "R01B03",
+        "R01B04",
+        "R01B05",
+        "R01B06",
+        "R02B01",
+        "R02B02",
+        "R02B03",
+        "R02B04",
+        "R02B05",
+        "R02B06",
+        "R02B07",
+        "R03B01",
+        "R03B02",
+        "R03B03",
+        "R03B04",
+        "R03B05",
+        "R03B06",
+        "R03B07",
+        "R04B01",
+        "R04B02",
+        "R04B03",
+        "R04B04",
+        "R04B05",
+        "R04B06",
+        "R04B07",
+        "R05B01",
+        "R05B02",
+        "R05B03",
+        "R05B04",
+        "R05B05",
+        "R05B06",
+        "R05B07",
+        "R05B08"
+      ]
+    }
+  }
+}

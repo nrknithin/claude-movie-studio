@@ -45,6 +45,7 @@
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readdirSync, renameSync, rmSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
+import { renderSource } from './lib/render_source.mjs';
 import { MODES, ROOT, clipHash, clipPath, defaultManifest, hashOf, heroInfo, loadManifest, manifestPath, modeSize, now, saveManifest, syncManifest, touchStage, variantOf } from './lib/manifest_lib.mjs';
 import { copyFileSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { cutClipHash, cutClipRel, cutShotIds, cutSize, getCut, inCut, usesCuts } from './lib/cuts.mjs';
@@ -70,7 +71,13 @@ const log = (s) => console.log(s);
 // cut: null = the full cut on the legacy paths. A cut other than full has its own size, shots, clip folder and clip records.
 const cutId = val('cut') && val('cut') !== 'full' ? val('cut') : null;
 if (flag('cut') && !val('cut')) { console.error('--cut needs a cut id (full|reels)'); process.exit(2); }
+// Exposure previews also need canon checks before they launch a browser.
+if (flag('check-exposure') && existsSync(manifestPath(filmDir))) loadManifest(filmDir);
 const filmJson = JSON.parse(readFileSync(join(filmDir, 'direction', 'shots.json'), 'utf8'));
+if (existsSync(join(filmDir,'direction/performance.json')) || filmJson.shots.some(s=>s.performance)) {
+  const {checkPerformance} = await import('./lib/performance.mjs');
+  checkPerformance(filmDir,filmJson);
+}
 let cut = null;
 if (cutId) { try { cut = getCut(filmDir, cutId); } catch (e) { console.error(e.message); process.exit(2); } }
 const cutIds = cut ? new Set(cutShotIds(cut)) : usesCuts(filmJson) ? new Set(filmJson.shots.filter((s) => inCut(s, 'full')).map((s) => String(s.id))) : null;
@@ -145,8 +152,8 @@ if (flag('check-exposure')) {
     const frame = frames[Math.floor(frames.length / 2)];
     return { set, frame, shot: film.shots.find((s) => frame >= s.start && frame < s.end).id };
   });
-  const player = join(ROOT, 'render', 'player.html'), out = join(filmDir, 'render', 'tmp', 'exposure');
-  const params = new URLSearchParams({ film: relative(dirname(player), viewDir).split('\\').join('/'), w: String(W), h: String(H), mode });
+  const {player,film:sourceFilm} = await renderSource(viewDir), out = join(filmDir, 'render', 'tmp', 'exposure');
+  const params = new URLSearchParams({ film: sourceFilm, w: String(W), h: String(H), mode });
   if (flag('fallback')) params.set('fallback', '1');
   rmSync(out, { recursive: true, force: true });
   const results = [];
@@ -187,6 +194,10 @@ let m;
 if (existsSync(manifestPath(filmDir))) m = loadManifest(filmDir);
 else { m = defaultManifest(filmDir, JSON.parse(readFileSync(join(filmDir, 'direction', 'shots.json'), 'utf8'))); log('no manifest: created'); }
 syncManifest(filmDir, m); saveManifest(filmDir, m);
+if (m.canon && m.reviews.director.status !== 'approved' && !flag('ignore-gate')) {
+  console.error('Canon inputs changed. Review the updated shot plan before rendering.');
+  process.exit(1);
+}
 
 const [W, H] = cut ? cutSize(cut, mode) : modeSize(m, mode);
 const clipRel = (id) => (cut ? cutClipRel(cut.id, mode, id) : `render/clips/${mode}/${id}.mp4`);
@@ -200,8 +211,8 @@ const variant = variantOf({ debug: flag('debug'), fallback: flag('fallback') });
 const wanted = val('shots') ? val('shots').split(',').map((s) => s.trim()) : null;
 if (wanted) for (const id of wanted) if (!m.shots.some((s) => s.id === id)) { console.error(`unknown shot ${id}`); process.exit(2); }
 
-const player = join(ROOT, 'render', 'player.html');
-const params = new URLSearchParams({ film: relative(dirname(player), viewDir).split('\\').join('/'), w: String(W), h: String(H), mode });
+const {player,film:sourceFilm} = await renderSource(viewDir);
+const params = new URLSearchParams({ film: sourceFilm, w: String(W), h: String(H), mode });
 if (flag('debug')) params.set('debug', '1');
 if (flag('fallback')) params.set('fallback', '1');
 const capture = join(ROOT, 'vendor', 'cinecode', 'capture.mjs');
@@ -268,7 +279,7 @@ for (const shot of m.shots) {
     if (run('node', [capture, '--url', player, '--params', params.toString(), '--verify', ...captureFlags]) !== 0) { console.error('determinism check failed; not rendering'); process.exit(1); }
     verified = true;
   }
-  const dir = join(filmDir, 'render', 'frames', mode, ...(cut ? [cut.id] : []), shot.id), n = shot.end - shot.start;
+  const dir = join(filmDir, 'render', 'frames', mode, ...(cut ? [cut.id] : []), shot.id, ...(m.canon ? [shot.inputs_hash] : [])), n = shot.end - shot.start;
   const have = existsSync(dir) ? readdirSync(dir).filter((f) => /^\d{6}\.png$/.test(f)).length : 0;
   log(`[${shot.id}] render ${mode} frames ${shot.start}-${shot.end - 1} (${n} frames, ${have} already on disk)`);
   // character models of this shot: where each stands, which clips it plays, whether its model is there

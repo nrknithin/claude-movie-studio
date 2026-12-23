@@ -44,11 +44,13 @@
 // set (timeline.end_credits {enabled,dur}); also writes out/credits.txt (UTF-8). While a sound/music item is used the roll cannot be
 // disabled, and every used item needs credit text (entry or sidecar): otherwise compose exits 1 naming it. Timeline math: tools/lib/timeline.mjs.
 // Output: h264 yuv420p, BT.709 tags, AAC 48 kHz stereo. hyperframes compositor is not installed yet (exit 3).
+import { requireCrew } from './lib/crew.mjs';
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { pending, guard, changes, recordMedia } from './lib/canon.mjs';
 import { loadManifest, modeSize, saveManifest, touchStage, now } from './lib/manifest_lib.mjs';
 import { buildTimeline, hasAudioItems, mixHash } from './lib/timeline.mjs';
 import { buildCredits, creditsEnabled } from './lib/credits.mjs';
@@ -71,6 +73,11 @@ const mode = flag('final') ? 'final' : flag('draft') ? 'draft' : null;
 if (!filmArg || !mode || (flag('cut') && !cutArg)) { console.error('usage: node tools/compose.mjs films/<title> --draft|--final [--compositor ffmpeg|hyperframes] [--ignore-gate] [--ignore-qc] [--allow-mock] [--lang <code>|all] [--no-captions] [--cut full|reels]'); process.exit(2); }
 const filmDir = resolve(filmArg);
 const m0 = loadManifest(filmDir);
+if (mode === 'final') requireCrew(filmDir);
+if (m0.canon) {
+  if (m0.canon.needsSync || changes(m0.canon.dependencies, guard(filmDir, m0).deps).length) throw Error('sync canon before composition');
+  if (pending(filmDir,m0).some(x => x.kind !== 'edit' && x.kind !== 'final')) throw Error('pending canon review: run story.mjs pending');
+}
 const partCut = !!cutArg && cutArg !== 'full';
 // cut x language: the parts of a cut are primary-language only (see the header)
 if (partCut && lang === 'all') { if (languagesOf(m0).length > 1) console.log(`compose: --cut ${cutArg} parts are made in the primary language (${languagesOf(m0)[0]}) only; no parts for ${languagesOf(m0).slice(1).join(', ')}`); lang = languagesOf(m0)[0]; }
@@ -207,6 +214,8 @@ if (hasAudioItems(m)) {
   const want = job.mix.hash(credits ? credits.dur : 0);
   let mixRec = job.mix.current();
   if (!mixRec || !existsSync(join(filmDir, mixRec.file)) || mixRec.hash !== want) {
+    if (mode === 'final' && existsSync(join(filmDir,'direction/crew.json')))
+      fail('Mix changed. Run mix and review the new soundtrack before final composition.');
     console.log(`compose: ${job.mix.label} missing or stale (mix hash differs); running tools/mix.mjs`);
     const r = spawnSync(process.execPath, [join(dirname(fileURLToPath(import.meta.url)), 'mix.mjs'), filmDir, ...job.mix.args], { stdio: 'inherit' });
     if (r.status !== 0) fail('mix.mjs failed; cannot compose with a stale or missing mix');
@@ -304,6 +313,8 @@ if (cut) {
   const uniq = (a) => [...new Set(a.filter(Boolean))];
   touchStage(mm, 'edit', { outputs: uniq([...(mm.stages.edit.outputs || []), ...recs.map((x) => x.file)]) });
   if (mode === 'final') touchStage(mm, 'final', { outputs: uniq([...(mm.stages.final.outputs || []), ...recs.map((x) => x.file)]) });
+  for (const r of recs) recordMedia(mm, r.file, mode === 'final' ? 'final' : 'edit',
+    mm.shots.filter(s => s.cuts?.includes(cut.id)).map(s => s.id));
   saveManifest(filmDir, mm);
   console.log(`${cut.id}: ${recs.length} part(s) ${mode}: ${recs.map((x) => `${x.file} (${x.duration.toFixed(2)} s)`).join(', ')}`);
   qcDelivered((t) => t.kind === 'reel');
@@ -333,5 +344,6 @@ const reelFiles = (k) => (mm.outputs[k] || []).map((x) => x.file);       // othe
 const uniq = (a) => a.filter((p, i) => p && a.indexOf(p) === i);
 touchStage(mm, 'edit', { ...(missing.length && mode === 'draft' ? {} : { status: 'done' }), outputs: uniq([mm.outputs.draft, mm.outputs.final, ...langOuts('draft'), ...langOuts('final'), ...reelFiles('reels_draft'), ...reelFiles('reels')]), note });
 if (mode === 'final' && !missing.length) touchStage(mm, 'final', { status: 'done', outputs: uniq([mm.outputs.final, ...langOuts('final'), ...reelFiles('reels')]) });
+recordMedia(mm, `out/${outName}`, mode === 'final' ? 'final' : 'edit', fullTl.seg.filter(s => s.kind === 'clip').map(s => s.id), L?.code);
 saveManifest(filmDir, mm);
 qcDelivered((t) => t.rel === `out/${outName}`);   // add-final-file-check

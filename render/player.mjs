@@ -375,6 +375,13 @@ async function main() {
   }
   let lipsync = {}, lipBlinks = {};
   try { const r = await fetch(FILM + 'direction/lipsync.json', { cache: 'no-store' }); if (r.ok) { const j = await r.json(); lipsync = j.lines || {}; lipBlinks = j.blinks || {}; } } catch { /* not written yet: mouths stay shut */ }
+  // Only authored targets are reset. Other model defaults and the voice system stay independent.
+  const faceTargets = new Map();
+  for (const shot of shots) for (const tr of shot.performance?.tracks || []) {
+    if (tr.target === 'Camera') continue;
+    if (!faceTargets.has(tr.target)) faceTargets.set(tr.target,new Set());
+    faceTargets.get(tr.target).add(tr.channel);
+  }
   const TURN = q.get('turnaround');
   const plans = new Map();              // shot id -> [{ c, entry, items, error }]
   if (!TURN) for (const shot of shots) {
@@ -387,7 +394,15 @@ async function main() {
         it.baked = bake(c, it.clip, c.own.some((a) => a.name === it.clip) ? null : await loadMotion(it.clip));
         if (!it.baked) error = `missing motion clip "${it.clip}" (not in assets/library/motions/ and not an animation of export/characters/${c.slug}.glb)`;
       }
-      list.push({ c, entry, items, error });
+      // A model may have a nonzero rest weight. Restore it before dialogue and shot overrides.
+      const restWeights = [];
+      for (const key of faceTargets.get(entry.name) || []) {
+        for (const mesh of c.morphAll || []) {
+          const index = mesh.morphTargetDictionary[key];
+          if (index !== undefined) restWeights.push({mesh,index,value:mesh.morphTargetInfluences[index]});
+        }
+      }
+      list.push({ c, entry, items, error, restWeights });
       console.log(`character ${entry.name} (${shot.id}): ${c.missing ? 'placeholder' : c.static ? 'static pose' : 'rigged'} at ${entry.at}; clips ${items.map((i) => i.clip).join(', ') || 'none'}${entry.line ? `; line ${entry.line}${lipsync[entry.line] ? '' : ' (no envelope yet)'}` : ''}`);
     }
     if (list.length) plans.set(shot.id, list);
@@ -481,6 +496,7 @@ async function main() {
       const open = entry.line ? lipAt(entry.line, gt) : 0;
       p.open = open;
       for (const mesh of c.morphs) mesh.morphTargetInfluences[mesh.morphTargetDictionary.mouthOpen] = open;
+      for (const {mesh,index,value} of p.restWeights) mesh.morphTargetInfluences[index]=value;
       if (c.morphAll.length) {
         const bl = lipBlinks[entry.name];
         setMorph(c, (k) => BLINK_RE.test(k), bl?.times?.length ? blinkAt(bl.times, bl.dur_s || 0.12, gt) : 0);
@@ -952,7 +968,32 @@ async function main() {
     }
     if (!cam && hasPlanCamera(shot)) { cam = planCamera(shot, f); source = 'shots.json'; }
     if (!cam) cam = deriveCamera(shot, set, t, fallbackCam);
+    // Apply offsets in the camera's own axes to a fresh world-space pose, including re-aimed reel cameras.
+    // Never mutate the glTF camera or accumulate deltas across random seeks.
+    const directed = shot.performance?.tracks || [];
+    if (directed.some(tr=>tr.target==='Camera')) {
+      cam.updateWorldMatrix(true,false);
+      const offset = cam.clone(false);
+      cam.matrixWorld.decompose(offset.position,offset.quaternion,offset.scale);
+      offset.matrixAutoUpdate=true;
+      for (const tr of directed) {
+        if (tr.target!=='Camera') continue;
+        const v=tr.values[local];
+        if (tr.channel==='dolly') offset.translateZ(-v);
+        if (tr.channel==='truck') offset.translateX(v);
+        if (tr.channel==='lift') offset.translateY(v);
+      }
+      offset.updateMatrixWorld(true);
+      cam=offset;
+    }
     const cast = updateCharacters(shot, set, f, gt, cam);
+    for (const tr of directed) {
+      if (tr.target==='Camera') continue;
+      const c=plans.get(shot.id)?.find(p=>p.entry.name===tr.target)?.c;
+      if (!c?.morphAll?.some(m=>Object.hasOwn(m.morphTargetDictionary,tr.channel)))
+        throw Error(shot.id+' missing performance target '+tr.target+'.'+tr.channel);
+      setMorph(c,name=>name===tr.channel,tr.values[local]);
+    }
 
     // look
     renderer.toneMapping = TONEMAPS[String(look.tone_mapping).toLowerCase()] ?? THREE.AgXToneMapping;

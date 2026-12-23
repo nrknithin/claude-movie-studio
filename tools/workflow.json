@@ -12,18 +12,54 @@
         "theme-craft",
         "genre-craft",
         "plot-doctor",
-        "story-loops"
+        "story-loops",
+        "story-rehook",
+        "story",
+        "story-canon",
+        "story-change",
+        "story-state",
+        "story-continuity",
+        "animation-crew"
       ],
       "tools": [
         "tools/manifest.mjs",
-        "tools/plot_lint.mjs"
+        "tools/plot_lint.mjs",
+        "tools/story.mjs"
       ],
       "reads": [
         "story.md",
         "characters/*.md",
         "worldbuilding/locations/*.md",
         "plot/beat-table.md",
-        "plot/plot-check.md"
+        "plot/plot-check.md",
+        {
+          "path": "openspec/config.yaml",
+          "when": "canon"
+        },
+        {
+          "path": "openspec/film.json",
+          "when": "canon"
+        },
+        {
+          "path": "openspec/specs/*/spec.md",
+          "when": "canon"
+        },
+        {
+          "path": "openspec/changes/*/proposal.md",
+          "when": "canon"
+        },
+        {
+          "path": "openspec/changes/archive/*/decision.json",
+          "when": "canon"
+        },
+        {
+          "path": "openspec/active.json",
+          "when": "canon"
+        },
+        {
+          "path": "manifest:canon",
+          "when": "canon"
+        }
       ],
       "writes": [
         "story.md",
@@ -46,6 +82,38 @@
         {
           "path": "manifest:languages",
           "when": "langs"
+        },
+        {
+          "path": "openspec/config.yaml",
+          "when": "canon"
+        },
+        {
+          "path": "openspec/film.json",
+          "when": "canon"
+        },
+        {
+          "path": "openspec/specs/*/spec.md",
+          "when": "canon"
+        },
+        {
+          "path": "openspec/changes/*/proposal.md",
+          "when": "canon"
+        },
+        {
+          "path": "openspec/changes/archive/*/decision.json",
+          "when": "canon"
+        },
+        {
+          "path": "openspec/active.json",
+          "when": "canon"
+        },
+        {
+          "path": "manifest:canon",
+          "when": "canon"
+        },
+        {
+          "path": "plot/reveal-map.md",
+          "when": "story-rehook"
         }
       ],
       "deliverable": [
@@ -60,12 +128,16 @@
         "scene-craft",
         "chapter-writing",
         "voice-style",
-        "revision-continuity"
+        "revision-continuity",
+        "story-state",
+        "story-continuity",
+        "animation-crew"
       ],
       "tools": [
         "tools/fountain_assemble.mjs",
         "tools/fountain_check.mjs",
-        "tools/fountain_breakdown.mjs"
+        "tools/fountain_breakdown.mjs",
+        "tools/story.mjs"
       ],
       "reads": [
         "story.md",
@@ -78,6 +150,10 @@
         {
           "path": "plot/reel-split.md",
           "when": "cuts:reels"
+        },
+        {
+          "path": "manifest:canon",
+          "when": "canon"
         }
       ],
       "writes": [
@@ -95,14 +171,18 @@
     {
       "id": "preproduction",
       "skills": [
-        "cine-direction"
+        "cine-direction",
+        "story-state",
+        "story-continuity",
+        "animation-crew"
       ],
       "tools": [
         "tools/scene_plan.mjs",
         "tools/look.mjs",
         "tools/polyhaven.mjs",
         "tools/preproduction_check.mjs",
-        "tools/capture_style.mjs"
+        "tools/capture_style.mjs",
+        "tools/story.mjs"
       ],
       "reads": [
         "screenplay/<id>.fountain",
@@ -116,6 +196,10 @@
         {
           "path": "direction/style.json",
           "when": "style"
+        },
+        {
+          "path": "manifest:canon",
+          "when": "canon"
         }
       ],
       "writes": [
@@ -139,7 +223,10 @@
         "cine-direction",
         "character-build",
         "blender-build",
-        "render-three"
+        "render-three",
+        "story-state",
+        "story-continuity",
+        "animation-crew"
       ],
       "tools": [
         "vendor/cinecode/validate_shots.py",
@@ -152,7 +239,10 @@
         "tools/render.mjs",
         "tools/rig.mjs",
         "tools/motions.mjs",
-        "tools/characters.mjs"
+        "tools/characters.mjs",
+        "tools/story.mjs",
+        "tools/crew.mjs",
+        "tools/performance.mjs"
       ],
       "reads": [
         "screenplay/<id>.fountain",
@@ -180,6 +270,30 @@
         {
           "path": "direction/cuts.json",
           "when": "cuts:reels"
+        },
+        {
+          "path": "manifest:canon",
+          "when": "canon"
+        },
+        {
+          "path": "direction/crew.json",
+          "when": "crew"
+        },
+        {
+          "path": "render/review/crew/decisions.json",
+          "when": "crew"
+        },
+        {
+          "path": "render/review/crew/*.md",
+          "when": "crew"
+        },
+        {
+          "when": "performance",
+          "path": "direction/performance.json"
+        },
+        {
+          "when": "performance",
+          "path": "direction/theatre.json"
         }
       ],
       "writes": [
@@ -207,6 +321,38 @@
         {
           "path": "render/clips/draft/reels/*.mp4",
           "when": "cuts:reels"
+        },
+        {
+          "path": "blender/<id>.blend",
+          "when": "blender:portrait"
+        },
+        {
+          "path": "direction/beats.json",
+          "when": "blender:portrait"
+        },
+        {
+          "path": "direction/cameras.json",
+          "when": "blender:portrait"
+        },
+        {
+          "path": "direction/crew.json",
+          "when": "crew"
+        },
+        {
+          "path": "render/review/crew/decisions.json",
+          "when": "crew"
+        },
+        {
+          "path": "render/review/crew/*.md",
+          "when": "crew"
+        },
+        {
+          "when": "performance",
+          "path": "direction/performance.json"
+        },
+        {
+          "when": "performance",
+          "path": "direction/theatre.json"
         }
       ],
       "deliverable": [
@@ -217,7 +363,10 @@
     {
       "id": "voices",
       "skills": [
-        "voices"
+        "voices",
+        "story-state",
+        "story-continuity",
+        "animation-crew"
       ],
       "tools": [
         "tools/fountain_check.mjs",
@@ -225,7 +374,9 @@
         "tools/voice_post.mjs",
         "tools/voice_qa.mjs",
         "tools/characters.mjs",
-        "tools/render.mjs"
+        "tools/render.mjs",
+        "tools/story.mjs",
+        "tools/crew.mjs"
       ],
       "reads": [
         "direction/shots.json",
@@ -244,6 +395,22 @@
         {
           "path": "manifest:audio.languages",
           "when": "langs"
+        },
+        {
+          "path": "manifest:canon",
+          "when": "canon"
+        },
+        {
+          "path": "direction/crew.json",
+          "when": "crew"
+        },
+        {
+          "path": "render/review/crew/decisions.json",
+          "when": "crew"
+        },
+        {
+          "path": "render/review/crew/*.md",
+          "when": "crew"
         }
       ],
       "writes": [
@@ -269,6 +436,14 @@
         {
           "path": "audio/qa/<lang>/*.json",
           "when": "langs"
+        },
+        {
+          "path": "render/review/crew/decisions.json",
+          "when": "crew"
+        },
+        {
+          "path": "render/review/crew/*.md",
+          "when": "crew"
         }
       ],
       "deliverable": [
@@ -280,14 +455,19 @@
     {
       "id": "sound",
       "skills": [
-        "sound"
+        "sound",
+        "story-state",
+        "story-continuity",
+        "animation-crew"
       ],
       "tools": [
         "tools/sound_plan.mjs",
         "tools/freesound.mjs",
         "tools/mix.mjs",
         "tools/sfx_sync.mjs",
-        "tools/beats.mjs"
+        "tools/beats.mjs",
+        "tools/story.mjs",
+        "tools/crew.mjs"
       ],
       "reads": [
         "manifest:scenes",
@@ -314,6 +494,22 @@
         {
           "path": "manifest:audio.languages",
           "when": "langs"
+        },
+        {
+          "path": "manifest:canon",
+          "when": "canon"
+        },
+        {
+          "path": "direction/crew.json",
+          "when": "crew"
+        },
+        {
+          "path": "render/review/crew/decisions.json",
+          "when": "crew"
+        },
+        {
+          "path": "render/review/crew/*.md",
+          "when": "crew"
         }
       ],
       "writes": [
@@ -344,6 +540,14 @@
         {
           "path": "manifest:audio.languages",
           "when": "langs"
+        },
+        {
+          "path": "render/review/crew/decisions.json",
+          "when": "crew"
+        },
+        {
+          "path": "render/review/crew/*.md",
+          "when": "crew"
         }
       ],
       "deliverable": [
@@ -353,10 +557,16 @@
     },
     {
       "id": "edit",
-      "skills": [],
+      "skills": [
+        "story-state",
+        "story-continuity",
+        "animation-crew"
+      ],
       "tools": [
         "tools/compose.mjs",
-        "tools/qc_final.mjs"
+        "tools/qc_final.mjs",
+        "tools/story.mjs",
+        "tools/crew.mjs"
       ],
       "reads": [
         "render/clips/draft/*.mp4",
@@ -411,6 +621,38 @@
         {
           "path": "out/<id>-draft.<lang>.mp4",
           "when": "langs"
+        },
+        {
+          "path": "manifest:canon",
+          "when": "canon"
+        },
+        {
+          "path": "plot/reveal-map.md",
+          "when": "story-rehook"
+        },
+        {
+          "path": "blender/<id>.blend",
+          "when": "blender:portrait"
+        },
+        {
+          "path": "direction/beats.json",
+          "when": "blender:portrait"
+        },
+        {
+          "path": "direction/cameras.json",
+          "when": "blender:portrait"
+        },
+        {
+          "path": "direction/crew.json",
+          "when": "crew"
+        },
+        {
+          "path": "render/review/crew/decisions.json",
+          "when": "crew"
+        },
+        {
+          "path": "render/review/crew/*.md",
+          "when": "crew"
         }
       ],
       "writes": [
@@ -436,7 +678,39 @@
           "when": "langs"
         },
         "out/qc/*.json",
-        "manifest:qc"
+        "manifest:qc",
+        {
+          "path": "out/<id>-??-draft.mp4",
+          "when": "blender:portrait"
+        },
+        {
+          "path": "out/<id>-??.<lang>.srt",
+          "when": "blender:portrait"
+        },
+        {
+          "path": "render/review/crew/decisions.json",
+          "when": "crew"
+        },
+        {
+          "path": "render/review/crew/*.md",
+          "when": "crew"
+        },
+        {
+          "path": "render/review/crew/rehearsal.html",
+          "when": "crew:rehearsal"
+        },
+        {
+          "path": "render/review/crew/part*.edit.json",
+          "when": "crew:timing"
+        },
+        {
+          "path": "render/review/crew/part*.captions.json",
+          "when": "crew:timing"
+        },
+        {
+          "path": "render/review/crew/part*.srt",
+          "when": "crew:timing"
+        }
       ],
       "deliverable": [
         "out/credits.txt",
@@ -444,17 +718,30 @@
         "out/reels/<id>-part-*-draft.mp4",
         "out/reels/credits.txt",
         "manifest:outputs.languages",
-        "out/qc/*.json"
+        "out/qc/*.json",
+        "out/<id>-??-draft.mp4",
+        "out/<id>-??.<lang>.srt",
+        "render/review/crew/rehearsal.html",
+        "render/review/crew/part*.edit.json",
+        "render/review/crew/part*.captions.json",
+        "render/review/crew/part*.srt"
       ]
     },
     {
       "id": "final",
-      "skills": [],
+      "skills": [
+        "story-state",
+        "story-continuity",
+        "animation-crew"
+      ],
       "tools": [
         "tools/render.mjs",
         "tools/compose.mjs",
         "tools/qc_final.mjs",
-        "tools/publish_prep.mjs"
+        "tools/publish_prep.mjs",
+        "tools/story.mjs",
+        "tools/instagram_delivery.mjs",
+        "tools/crew.mjs"
       ],
       "reads": [
         "manifest:reviews.final_cut",
@@ -497,6 +784,22 @@
         {
           "path": "out/reels/<id>-part-*.mp4",
           "when": "cuts:reels"
+        },
+        {
+          "path": "manifest:canon",
+          "when": "canon"
+        },
+        {
+          "path": "direction/crew.json",
+          "when": "crew"
+        },
+        {
+          "path": "render/review/crew/decisions.json",
+          "when": "crew"
+        },
+        {
+          "path": "render/review/crew/*.md",
+          "when": "crew"
         }
       ],
       "writes": [
@@ -525,7 +828,23 @@
         "publish/*/*.txt",
         "publish/covers/*.jpg",
         "publish/publish.json",
-        "publish/CHECKLIST.md"
+        "publish/CHECKLIST.md",
+        {
+          "path": "delivery/instagram/<handle>/<filmname>/part*/real.mp4",
+          "when": "instagram-drive"
+        },
+        {
+          "path": "delivery/instagram/<handle>/<filmname>/part*/cover.jpg",
+          "when": "instagram-drive"
+        },
+        {
+          "path": "delivery/instagram/<handle>/<filmname>/part*/description.txt",
+          "when": "instagram-drive"
+        },
+        {
+          "path": "render/review/crew/*.md",
+          "when": "crew"
+        }
       ],
       "deliverable": [
         "out/<id>-final.mp4",
@@ -538,7 +857,10 @@
         "publish/*/*.txt",
         "publish/covers/*.jpg",
         "publish/publish.json",
-        "publish/CHECKLIST.md"
+        "publish/CHECKLIST.md",
+        "delivery/instagram/<handle>/<filmname>/part*/real.mp4",
+        "delivery/instagram/<handle>/<filmname>/part*/cover.jpg",
+        "delivery/instagram/<handle>/<filmname>/part*/description.txt"
       ]
     }
   ],
@@ -561,6 +883,15 @@
     "tools/py/voice_qa.py": "Python helper of tools/voice_qa.mjs (voices stage), run in the venv that tool manages from tools/py/requirements.txt",
     "tools/dashboard.mjs": "project dashboard (all films, read-only): Reel parts tab, Needs you strip, copy-prompt review buttons, first-second frame strip, --watch, storage panel; run by the studio at the end of every run and at a gate that needs a look; checked by e2e",
     "tools/py/measure_style.py": "optional numpy/opencv helper of tools/capture_style.mjs (finer camera moves, grain, palette), run in the venv named by STYLE_VENV, pinned in tools/py/requirements-style.txt",
-    "tools/lib/dashboard_data.mjs": "data collectors of tools/dashboard.mjs (reel parts, Needs you, frame-strip cache, storage rows, watch signature)"
+    "tools/lib/dashboard_data.mjs": "data collectors of tools/dashboard.mjs (reel parts, Needs you, frame-strip cache, storage rows, watch signature)",
+    "tools/lib/canon_test.mjs": "isolated film canon and recovery tests",
+    "tools/lib/crew.mjs": "Crew views and review checks shared by compose, publish prep and delivery",
+    "tools/lib/crew_test.mjs": "Isolated crew film, approvals, retakes and stale media checks",
+    "tools/lib/crew_player.mjs": "Private offline rehearsal timing map and listening page",
+    "tools/lib/performance.mjs": "GSAP and Theatre Core sampling and stale motion checks",
+    "tools/lib/performance_test.mjs": "Motion curves, local renderer and timing export regression tests",
+    "tools/lib/render_source.mjs": "Optional isolated loopback source for Chromium",
+    "tools/lib/rehearsal_export.mjs": "Remotion captions, SRT and edit lists from local audio timing",
+    "tools/install_remotion_guides.py": "Optional Markdown-only installer for remotion-markup and remotion-captions in .agents/skills"
   }
 }

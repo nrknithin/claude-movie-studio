@@ -1,0 +1,474 @@
+{
+  "version": 1,
+  "style": "Anime light-novel illustration for a Kerala night thriller. Match the supplied 02-Cast character sheets and 03-Art painted settings. Use fine linework and expressive eyes. Let a held breath, a shift in gaze or a tightening grip carry the emotion. Hold the vertical frame until the action motivates a cut. Preserve the Blender sightlines, amber hall lights, indigo dining room and red oxide floor. No drifting panels or automatic zooms.",
+  "score": "Carry a single four-note piano figure over low strings at 72 BPM across the five parts. Let the melody change with the listener. Keep Malayalam forward. No crickets, door effects or decorative stings. Let the final scrape end the film.",
+  "assets": {
+    "Anagha": {
+      "continuity": "Maroon kurta with gold embroidery, charcoal pants, loose dark tied waves, small earrings",
+      "ref": "02-Cast/Anagha.png"
+    },
+    "Riya": {
+      "continuity": "Black T-shirt, blue jeans, high ponytail, hoop earrings",
+      "ref": "02-Cast/Riya.png"
+    },
+    "Fathima": {
+      "continuity": "Cream printed kurta, mustard trousers, long braid",
+      "ref": "02-Cast/Fathima.png"
+    },
+    "Sreelakshmi": {
+      "continuity": "Olive overshirt, pale top, brown pants, round glasses, curly bob",
+      "ref": "02-Cast/Sreelakshmi.png"
+    },
+    "Rear Road": {
+      "continuity": "Rear elevation. W9 is visible from the passing passenger. Keep direction of travel identical on replay.",
+      "ref": "03-Art/Exterior/Rear-flash-W9.png"
+    },
+    "scooters": {
+      "continuity": "Two scooters. Riya drives in charcoal, Anagha rides pillion in ivory. Sree drives in green, Fathima rides pillion in red. Fasten all four helmets whenever riding.",
+      "ref": "03-Art/Exterior/Rear-headlights.png"
+    },
+    "Sit Out": {
+      "continuity": "Stop both scooters before anyone removes a helmet. Match the exterior lamp.",
+      "ref": "03-Art/Exterior/Front-night.png"
+    },
+    "key": {
+      "continuity": "Sree carries the only key from Arjun. Keep it in her hand through the entrance.",
+      "ref": ""
+    },
+    "Hall": {
+      "continuity": "Maintain the sofa axis to D2 and D10. Reverse only when the same event is seen from dining.",
+      "ref": "03-Art/Hall/CAM-02-sofa.png"
+    },
+    "phone": {
+      "continuity": "Dead on arrival. Charge to 2%. Unplug before D2. Carry to washroom and W9. One flash then dead.",
+      "ref": ""
+    },
+    "Dining": {
+      "continuity": "Revision 08. W9 rear. Table at W8. Almirah hides the floor on its right facing D6. D10 opens into dining.",
+      "ref": "04-Plans/Estate-Dining-Plan.pdf"
+    },
+    "glass": {
+      "continuity": "Follow the piece specified in the action. The older fragment stays with Fathima. The table bottle breaks on Sree. Its new neck changes hands and returns in the loop.",
+      "ref": ""
+    },
+    "Dressing": {
+      "continuity": "D2 is the shared exit. Mirror reflects the real room only.",
+      "ref": "03-Art/Hall/CAM-04-work-area.png"
+    },
+    "Washroom": {
+      "continuity": "Anagha inside. Riya waiting outside in dressing. Keep the hall out of Anagha’s line of sight.",
+      "ref": "03-Art/Hall/CAM-04-work-area.png"
+    },
+    "bag": {
+      "continuity": "Fathima unpacks the bottle. Keep the bag within reach of Riya when she returns.",
+      "ref": ""
+    }
+  },
+  "reels": {
+    "1": {
+      "hook": "A helmet snaps toward a flash at a locked house.",
+      "turn": "Sree holds up the only key. Riya goes to check.",
+      "payoff": "From D10 the room looks empty. Anagha can still describe the tears.",
+      "end": "Hold on the certainty in her last word. Who was crying?",
+      "score": "Open on the warning. Introduce two piano notes after the immediate danger passes. Leave the answer exposed."
+    },
+    "2": {
+      "hook": "Sree asks what you would do if you met yourself.",
+      "turn": "The mirror stays harmless. Both friends leave by D2.",
+      "payoff": "A familiar silhouette comes through D10. Fathima catches the contradiction.",
+      "end": "Her question hangs over a faint scrape.",
+      "score": "Play the same notes lightly under teasing. Sustain the fourth below the empty mirror. Clear the scrape."
+    },
+    "3": {
+      "hook": "Fathima says the name just as the figure rushes her.",
+      "turn": "The impact cuts to the real Anagha still in the bathroom.",
+      "payoff": "Riya pins down the stranger and hears her friend asking to be recognised.",
+      "end": "Stay on the trembling mouth until Riya starts to believe it.",
+      "score": "Drop out on the rush. Pulse the low strings after the location changes. Ease away for the plea."
+    },
+    "4": {
+      "hook": "Riya’s grip loosens at the sound of her name.",
+      "turn": "Riya sees two identical faces along one sightline.",
+      "payoff": "The surviving Anagha cannot save Riya and never sees her double’s face.",
+      "end": "Her call carries into darkness. Who can answer?",
+      "score": "Thin the strings to silence for Sree’s breathing. Delay the returning motif until the grip gives way."
+    },
+    "5": {
+      "hook": "The dying phone recreates the opening flash.",
+      "turn": "The audience sees the arrival while the woman remains hidden and unconscious.",
+      "payoff": "She wakes to two voices. She saw both friends dead and mistakes them for mimics.",
+      "end": "Repeat the question and head tilt. End on the scrape as the attack begins.",
+      "score": "Match part one exactly for the exterior. Bring the theme back under the memory cuts. Stop before the scrape."
+    }
+  },
+  "shots": {
+    "R01B01": {
+      "from": "Two scooters already in motion",
+      "to": "Anagha twists toward one flash",
+      "acting": "Her shoulders brace before she calls out",
+      "camera": "Track with her helmet. Briefly share the glimpse of W9 without resolving a face",
+      "cut": "Riya reacting to the call",
+      "risk": "Hide identity and keep the riders moving across W9",
+      "proof": "blender/estate.blend",
+      "rehearsalStart": 0
+    },
+    "R01B02": {
+      "from": "Riya begins slowing",
+      "to": "Her glance finds only darkness",
+      "acting": "Anagha points while Riya keeps both hands on the bars",
+      "camera": "Stay on the passenger side so the glance has a clear destination",
+      "cut": "The last window slips past",
+      "risk": "simple",
+      "proof": "",
+      "rehearsalStart": 2
+    },
+    "R01B03": {
+      "from": "Scooters settle at the steps",
+      "to": "Sree raises the key",
+      "acting": "Let laughter travel around the group and fail to reach Anagha",
+      "camera": "Frame the key against the locked entrance. Hold for the missed smile",
+      "cut": "The key turns",
+      "risk": "simple",
+      "proof": "",
+      "rehearsalStart": 9.8
+    },
+    "R01B04": {
+      "from": "Light finds the empty table",
+      "to": "The dead phone goes on charge",
+      "acting": "Anagha taps twice, gives up and plugs in. Riya looks past her",
+      "camera": "Hold both depths until the eye shift hands attention to D10",
+      "cut": "Riya steps toward D10",
+      "risk": "simple",
+      "proof": "",
+      "rehearsalStart": 17.6
+    },
+    "R01B05": {
+      "from": "Riya edges into the doorway",
+      "to": "She closes D10 reassured",
+      "acting": "Let the cautious lean relax on her answer",
+      "camera": "Follow the lean enough to scan table and W9. End at the blind side of the almirah",
+      "cut": "The last sliver of dining vanishes",
+      "risk": "Mask the collapsed woman throughout the search",
+      "proof": "blender/estate.blend",
+      "rehearsalStart": 24.3
+    },
+    "R01B06": {
+      "from": "Riya expects a laugh",
+      "to": "Anagha remembers the tears",
+      "acting": "Let the attempted smile disappear. On the final clause meet Riya’s eyes",
+      "camera": "Keep the pair in one frame until Riya stops teasing. Hold on Anagha for the answer",
+      "cut": "One breath after the answer",
+      "risk": "simple",
+      "proof": "",
+      "rehearsalStart": 28.3
+    },
+    "R02B01": {
+      "from": "Sree leans into a dare",
+      "to": "Anagha loses her smile",
+      "acting": "Play it as a private joke. Wait for the failed laugh",
+      "camera": "Start close on Sree. Cut only when her question lands on Anagha",
+      "cut": "Anagha shifts back",
+      "risk": "simple",
+      "proof": "",
+      "rehearsalStart": 0
+    },
+    "R02B02": {
+      "from": "Fathima opens the bag",
+      "to": "An intact bottle stands on bare wood",
+      "acting": "Fathima rolls her eyes at the familiar story",
+      "camera": "Hold the low table between the friends so the hand and bottle remain legible",
+      "cut": "Fathima lets go",
+      "risk": "simple",
+      "proof": "",
+      "rehearsalStart": 3.9
+    },
+    "R02B03": {
+      "from": "Sree addresses the whole sofa",
+      "to": "Her last phrase singles out Anagha",
+      "acting": "Lower the voice with each step of the story. Anagha tucks her fingers under her palm",
+      "camera": "Hold across the table until Sree narrows her gaze. Match it to Anagha",
+      "cut": "The hand enters her shoulder line",
+      "risk": "simple",
+      "proof": "",
+      "rehearsalStart": 12.7
+    },
+    "R02B04": {
+      "from": "Riya grabs her shoulder",
+      "to": "Anagha unplugs at 2%",
+      "acting": "A sharp flinch gives way to embarrassed laughter",
+      "camera": "Keep the prank and release together. Insert the charge only as the cable comes out",
+      "cut": "The cable falls free",
+      "risk": "simple",
+      "proof": "",
+      "rehearsalStart": 23.8
+    },
+    "R02B05": {
+      "from": "Anagha asks Riya to follow",
+      "to": "Both clear D2",
+      "acting": "Riya rolls her eyes and walks with her anyway",
+      "camera": "Let them leave a clean reflection. Hold long enough to expect movement",
+      "cut": "A voice pulls attention back to the hall",
+      "risk": "No duplicate or premature reflection",
+      "proof": "blender/estate.blend",
+      "rehearsalStart": 25.6
+    },
+    "R02B06": {
+      "from": "Fathima smiles toward Sree",
+      "to": "Her eyes catch D10 opening",
+      "acting": "Finish the teasing line before the smile breaks",
+      "camera": "Use the sofa axis. Let maroon enter the background under its own movement",
+      "cut": "Fathima takes a breath",
+      "risk": "Hide both hands and face in shadow",
+      "proof": "blender/estate.blend",
+      "rehearsalStart": 32.2
+    },
+    "R02B07": {
+      "from": "A shape stops in the doorway",
+      "to": "The head tips to one side",
+      "acting": "Fathima asks a genuine question. The figure gives only the tilt",
+      "camera": "Maintain the sofa view so the contrast with D2 reads",
+      "cut": "The faint scrape",
+      "risk": "Match the final tilt without revealing the face",
+      "proof": "blender/estate.blend",
+      "rehearsalStart": 36.6
+    },
+    "R03B01": {
+      "from": "Fathima leans forward",
+      "to": "The gap between them closes",
+      "acting": "Cut her recognition short. Her shoulders recoil",
+      "camera": "Begin on the same sofa axis. Let the rush fill the frame",
+      "cut": "Movement obscures Fathima",
+      "risk": "Preserve the approach side and conceal identity",
+      "proof": "blender/estate.blend",
+      "rehearsalStart": 0
+    },
+    "R03B02": {
+      "from": "Fathima holds on",
+      "to": "Her fingers release",
+      "acting": "Sree loses balance as she tries to get away",
+      "camera": "Keep the face above frame. Follow the releasing hand only",
+      "cut": "The old fragment stays behind",
+      "risk": "Account for the first fragment and the intact bottle",
+      "proof": "blender/estate.blend",
+      "rehearsalStart": 1.2
+    },
+    "R03B03": {
+      "from": "Sree reaches along the floor",
+      "to": "The bottle leaves the table and breaks",
+      "acting": "Sree pleads on a failing breath",
+      "camera": "Keep the table edge visible and cut away on impact",
+      "cut": "The shatter",
+      "risk": "Track the second piece separately from the first",
+      "proof": "blender/estate.blend",
+      "rehearsalStart": 7
+    },
+    "R03B04": {
+      "from": "Anagha is still inside",
+      "to": "Riya runs out through D2",
+      "acting": "Riya catches a scream, gives one urgent instruction and bolts",
+      "camera": "Frame the threshold to establish who is on each side",
+      "cut": "Riya clears the frame",
+      "risk": "Prove the two women are in different rooms",
+      "proof": "blender/estate.blend",
+      "rehearsalStart": 10.3
+    },
+    "R03B05": {
+      "from": "Riya enters at speed",
+      "to": "She freezes on a familiar profile",
+      "acting": "Start the name with certainty and let it fail",
+      "camera": "Stop with Riya at the first glimpse. Leave the rest concealed",
+      "cut": "The remembered warning ends",
+      "risk": "simple",
+      "proof": "",
+      "rehearsalStart": 17.1
+    },
+    "R03B06": {
+      "from": "Riya swings the bag",
+      "to": "The stranger is held upright",
+      "acting": "Keep Riya’s feet planted through the counterweight. Her demand cracks",
+      "camera": "Hold a lateral two shot to show the bag, grip and fallen neck",
+      "cut": "The stranger stops struggling",
+      "risk": "Check hand contact and bottle position through the fall and recovery",
+      "proof": "blender/estate.blend",
+      "rehearsalStart": 23
+    },
+    "R03B07": {
+      "from": "The stranger fights for breath",
+      "to": "A tear reaches her lip",
+      "acting": "Anagha asks to be seen quietly on the remaining air",
+      "camera": "Tight lower face only. Stay still so the voice carries recognition",
+      "cut": "The plea runs out",
+      "risk": "simple",
+      "proof": "",
+      "rehearsalStart": 27.3
+    },
+    "R04B01": {
+      "from": "Riya maintains the hold",
+      "to": "An opening appears near the fallen neck",
+      "acting": "Her fingers slacken as she repeats the name",
+      "camera": "Stay beside Riya. A change behind her opponent motivates the next view",
+      "cut": "The returning figure crosses D2",
+      "risk": "Keep Riya standing and the attacker facing her",
+      "proof": "blender/estate.blend",
+      "rehearsalStart": 0
+    },
+    "R04B02": {
+      "from": "The returning Anagha enters with her phone",
+      "to": "Her hand lifts from Fathima",
+      "acting": "Let her knees give before the question finishes",
+      "camera": "Frame low beside Fathima. Keep the returning gaze down",
+      "cut": "Her attention moves to Sree",
+      "risk": "Exclude the attacker from the returning eyeline",
+      "proof": "blender/estate.blend",
+      "rehearsalStart": 2.7
+    },
+    "R04B03": {
+      "from": "Sree can barely focus",
+      "to": "Her pupils settle and her fingers tense",
+      "acting": "Anagha asks again more softly. Let Sree answer with breath alone",
+      "camera": "Use Sree’s focus shift into Anagha’s face. Stay for the held breath",
+      "cut": "Sree’s intake of air",
+      "risk": "simple",
+      "proof": "",
+      "rehearsalStart": 5.8
+    },
+    "R04B04": {
+      "from": "Riya holds the attacker facing her",
+      "to": "Her gaze lifts over the attacker as she is struck",
+      "acting": "The name escapes before the grip fails",
+      "camera": "Hold Riya’s face from beside the attacker. Delay the reverse until her eyes settle",
+      "cut": "The focus shifts behind the near face",
+      "risk": "Keep the returning woman behind the attacker looking down",
+      "proof": "blender/estate.blend",
+      "rehearsalStart": 11.3
+    },
+    "R04B05": {
+      "from": "The near face fills one side",
+      "to": "Both faces become legible in one view",
+      "acting": "Riya loses height. Neither woman turns toward the other",
+      "camera": "Use Riya’s standing viewpoint. Hold both depths at once before descending with her",
+      "cut": "Riya drops out of the sightline",
+      "risk": "Only Riya can see both faces. Test all three sightlines",
+      "proof": "blender/estate.blend",
+      "rehearsalStart": 13.375
+    },
+    "R04B06": {
+      "from": "The attacker is facing away",
+      "to": "She falls face down and Anagha reaches Riya",
+      "acting": "Drive the action with panic then soften both hands to wake Riya",
+      "camera": "Remain behind the attacker through the change of grip. Stay low beside Riya",
+      "cut": "Riya gives no response",
+      "risk": "No reflection or turn exposing the face",
+      "proof": "blender/estate.blend",
+      "rehearsalStart": 18.5
+    },
+    "R04B07": {
+      "from": "Anagha stumbles into dining",
+      "to": "The lights go out",
+      "acting": "Let the call trail into an unanswered breath",
+      "camera": "Frame her moving toward W9 with phone and new glass accounted for",
+      "cut": "Last practical dies",
+      "risk": "simple",
+      "proof": "",
+      "rehearsalStart": 26
+    },
+    "R05B01": {
+      "from": "Her eyes squeeze shut",
+      "to": "One phone flash leaves her in darkness",
+      "acting": "A failed second press changes to a trembling grip",
+      "camera": "Stay inside on her closed eyes. Never look out toward the road",
+      "cut": "The screen dies",
+      "risk": "One flash only. No rider sightline",
+      "proof": "blender/estate.blend",
+      "rehearsalStart": 0
+    },
+    "R05B02": {
+      "from": "She turns away from W9",
+      "to": "She collapses out of view",
+      "acting": "Her knees buckle behind the almirah. No response follows",
+      "camera": "Hold the blind corner until her weight settles",
+      "cut": "Stillness before the passenger call",
+      "risk": "Right of almirah facing D6 before arrival replay",
+      "proof": "blender/estate.blend",
+      "rehearsalStart": 2.1
+    },
+    "R05B03": {
+      "from": "She lies unconscious",
+      "to": "The familiar warning passes unheard by her",
+      "acting": "Keep her still. Only the audience hears the replay",
+      "camera": "Hold the hidden floor angle. Give the voice no answering glance",
+      "cut": "The passenger finishes calling",
+      "risk": "No awareness of the riders",
+      "proof": "blender/estate.blend",
+      "rehearsalStart": 5.8
+    },
+    "R05B04": {
+      "from": "The exterior repeats the flash",
+      "to": "The passenger turns exactly as before",
+      "acting": "Match the first shoulder brace and helmet turn",
+      "camera": "Reuse the original exterior. No second physical flash and no reverse gaze",
+      "cut": "The window leaves frame",
+      "risk": "Match W9 to the first reel and protect the interior viewpoint",
+      "proof": "blender/estate.blend",
+      "rehearsalStart": 8
+    },
+    "R05B05": {
+      "from": "Riya scans the room",
+      "to": "The hidden figure stays unconscious",
+      "acting": "Repeat Riya’s ease. Anagha gives no response",
+      "camera": "Match the earlier search before revealing the blind corner to the audience",
+      "cut": "Riya finishes the check",
+      "risk": "D10 cannot expose the hiding place",
+      "proof": "blender/estate.blend",
+      "rehearsalStart": 10.3
+    },
+    "R05B06": {
+      "from": "Hall voices reach the floor",
+      "to": "Anagha opens her eyes and rises",
+      "acting": "Catch the first syllables before her lids react. Find the familiar voice",
+      "camera": "Stay low with her until she turns toward D10",
+      "cut": "Her weight transfers toward the hall",
+      "risk": "simple",
+      "proof": "",
+      "rehearsalStart": 13.5
+    },
+    "R05B07": {
+      "from": "Two friends are laughing",
+      "to": "She closes her grip in terrified recognition",
+      "acting": "Match each living face to her memory of it still. Let disbelief become defensive fear",
+      "camera": "Reverse the sofa axis from D10. Compare the intact bottle with the older neck",
+      "cut": "The grip locks",
+      "risk": "Memory inserts remain subjective. No proof of a mimic",
+      "proof": "blender/estate.blend",
+      "rehearsalStart": 18.9
+    },
+    "R05B08": {
+      "from": "Fathima asks the same question",
+      "to": "The head tilts and the rush begins",
+      "acting": "Reproduce the first tilt and the same hesitation",
+      "camera": "Return to the exact earlier sofa composition. Let the figure move first",
+      "cut": "The final scrape. No title",
+      "risk": "Match the doorway without a new reveal",
+      "proof": "blender/estate.blend",
+      "rehearsalStart": 28.6
+    }
+  },
+  "rehearsal": {
+    "timeline": "out/recut/cast/timed/timeline.json",
+    "durations": [
+      39,
+      40,
+      31,
+      30,
+      32
+    ],
+    "audio": "out/recut/cast/timed/rehearsal.mp3",
+    "notes": {
+      "4": "Riya’s view holds both faces at 13.375s. Let Sree’s warning land before the storyteller speaks at 15.92s.",
+      "5": "The warning at 22.45s is a memory. The two living friends are real to the viewer. The mimic explanation belongs to Anagha."
+    },
+    "holdUntil": {
+      "narrator6": "R04B05"
+    }
+  }
+}

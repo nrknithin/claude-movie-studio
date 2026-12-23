@@ -26,6 +26,8 @@ const shots = rd(path.join(dir, "direction", "shots.json"));
 if (!shots) { console.error(`no readable ${dir}/direction/shots.json (Fountain fallback is done by the voices skill)`); process.exit(2); }
 const man = rd(path.join(dir, "production-manifest.json")) || {};
 
+import {guard} from './lib/canon.mjs';
+guard(dir,man);
 function list(code) {
   const L = resolveLang(man, code);
   const { fps, rows } = dialogueRows(dir, man, shots, L);

@@ -55,9 +55,12 @@ import { spawn, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { copyFileSync, cpSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import {story} from './story.mjs';
+import assert from 'node:assert/strict';
 import { ROOT } from './lib/manifest_lib.mjs';
 import { buildTimeline } from './lib/timeline.mjs';
 import { SFX_TP_TOLERANCE, clickSamples, measure, swellSamples, wavOf } from './lib/sfx_sync.mjs';
+import { renderSource } from './lib/render_source.mjs';
 import { languageVersions } from './lib/e2e_langs.mjs';
 
 const argv = process.argv.slice(2);
@@ -127,7 +130,7 @@ function retargetCheck(frame) {
   const t = Date.now(), glb = join(DIR, 'export', 'characters', 'mara.glb'), keep = glb + '.keep', tmp = join(DIR, 'render', 'tmp', 'retarget');
   const shot = (out) => {
     const flags = env.CAPTURE_FLAGS?.trim() ? ['--flags', env.CAPTURE_FLAGS.trim()] : [];
-    const r = spawnSync(process.execPath, [join(ROOT, 'vendor', 'cinecode', 'capture.mjs'), '--url', join(ROOT, 'render', 'player.html'), '--params', `film=../${FILM.split('\\').join('/')}&w=320&h=180`,
+    const r = spawnSync(process.execPath, [join(ROOT, 'vendor', 'cinecode', 'capture.mjs'), '--url', captureSource.player, '--params', `film=${captureSource.film}&w=320&h=180`,
       '--out', out, '--start', String(frame), '--end', String(frame), '--fresh', ...flags], { cwd: ROOT, env, encoding: 'utf8' });
     if (r.status !== 0) fail('shots/retarget', `capture failed: ${(r.stderr || '').trim().split('\n').pop()}`);
     return join(out, `${String(frame).padStart(6, '0')}.png`);
@@ -157,7 +160,7 @@ function staticRigCheck(frame) {
   let r;
   try {
     copyFileSync(join(DIR, 'export', 'characters', 'src', 'noleg-out.glb'), glb);
-    r = spawnSync(process.execPath, [join(ROOT, 'vendor', 'cinecode', 'capture.mjs'), '--url', join(ROOT, 'render', 'player.html'), '--params', `film=../${FILM.split('\\').join('/')}&w=320&h=180`,
+    r = spawnSync(process.execPath, [join(ROOT, 'vendor', 'cinecode', 'capture.mjs'), '--url', captureSource.player, '--params', `film=${captureSource.film}&w=320&h=180`,
       '--out', tmp, '--start', String(frame), '--end', String(frame), '--fresh', ...flags], { cwd: ROOT, env, encoding: 'utf8' });
   } finally { copyFileSync(keep, glb); rmSync(keep, { force: true }); }
   if (r.status !== 0) fail('shots/static rig', `capture failed: ${(r.stderr || '').trim().split('\n').pop()}`);
@@ -167,12 +170,13 @@ function staticRigCheck(frame) {
   console.log(`ok   ${'shots'.padEnd(13)} ${'failed rig -> static pose (player)'.padEnd(34)} frame ${frame}  ${((Date.now() - t) / 1000).toFixed(1)} s`);
 }
 
-let beatStandIn = false;
+let beatStandIn = false, captureSource;
 async function main() {
   rmSync(DIR, { recursive: true, force: true });
 
   // 1 plot
   stageFiles('plot');
+  captureSource = await renderSource(DIR);
   node('plot', 'manifest init', 'tools/manifest.mjs', ['init', FILM, '--format', 'short', ...(CUTS ? ['--cuts', 'full,reels'] : [])]);
   set('plot', [['stages.plot.status', 'in_progress']]);
   if (CUTS) {   // a part without a rehook stops the plot gate, named
@@ -248,6 +252,8 @@ async function main() {
   // 4 shots
   set('shots', [['stages.shots.status', 'in_progress']]);
   stageFiles('shots');
+  node('shots', 'performance tracks', 'tools/lib/performance_test.mjs', [], { quiet: true });
+  node('shots', 'animation crew handoffs', 'tools/lib/crew_test.mjs', [], { quiet: true });
   run('shots', 'validate_shots.py', PY, [join(ROOT, 'vendor', 'cinecode', 'validate_shots.py'), join(DIR, 'direction', 'shots.json')]);
   if (CUTS) node('shots', 'cut_plan', 'tools/cut_plan.mjs', [FILM]);
   node('shots', 'validate_shots_ext', 'tools/validate_shots_ext.mjs', [join(FILM, 'direction', 'shots.json'), '--sets', join(FILM, 'direction', 'sets.json'), '--manifest', join(FILM, 'production-manifest.json')]);
@@ -408,7 +414,7 @@ async function main() {
     const frames = join(DIR, 'render', 'tmp', 'wordlip'), flags = env.CAPTURE_FLAGS?.trim() ? ['--flags', env.CAPTURE_FLAGS.trim()] : [];
     const draw = (name, frame, mutate) => {
       const j = JSON.parse(text0); mutate(j.lines.S01_01, j); writeFileSync(lf, JSON.stringify(j) + '\n');
-      const r = spawnSync(process.execPath, [join(ROOT, 'vendor', 'cinecode', 'capture.mjs'), '--url', join(ROOT, 'render', 'player.html'), '--params', `film=../${FILM.split('\\').join('/')}&w=640&h=360`,
+      const r = spawnSync(process.execPath, [join(ROOT, 'vendor', 'cinecode', 'capture.mjs'), '--url', captureSource.player, '--params', `film=${captureSource.film}&w=640&h=360`,
         '--out', join(frames, name), '--start', String(frame), '--end', String(frame), '--fresh', ...flags], { cwd: ROOT, env, encoding: 'utf8' });
       if (r.status !== 0) { writeFileSync(lf, text0); bad(`capture ${name} failed: ${(r.stderr || '').trim().split('\n').pop()}`); }
       return sha(join(frames, name, `${String(frame).padStart(6, '0')}.png`));
@@ -857,6 +863,34 @@ async function main() {
     okLine('hooks', 'opening-hook rules', '3 opening variants (pick a/b, 1 and a body-clash refused), per-part first-shot rule, lintReelSplit as warnings');
   }
   // ---- add-opening-hook-rules steps (end) ----
+  // Exercise the same canon commands on real rendered clips, after the legacy checks.
+  const before = manifest();
+  const call = (cmd, ...args) => story(cmd, DIR, args);
+  call('init');
+  const request = join(DIR, 'revision.json');
+  writeFileSync(request, JSON.stringify({reason:'lock scene two',rules:[
+    {id:'scar',domain:'characters',subject:'Mara',source:'Director',level:'locked',property:'scar',value:'left',from:2}
+  ]}));
+  call('propose','denied',request);
+  call('reject','denied');
+  assert.deepEqual(manifest(),before);
+  const preview = call('propose','scar',request);
+  assert.deepEqual(preview.review.impact.map(x=>x.id),CUTS ? ['S03','R01'] : ['S03']);
+  assert.throws(()=>story('approve',DIR,['scar',preview.token,'fixture'],()=>{throw Error('interrupt');}),/interrupt/);
+  call('recover');
+  node('canon','resume sync','tools/manifest.mjs',['sync',FILM]);
+  const after=manifest();
+  assert.deepEqual(after.shots[0].clips,before.shots[0].clips);
+  assert.deepEqual(after.audio.dialogue,before.audio.dialogue);
+  assert.equal(after.shots[2].clips.final.status,'stale');
+  if (CUTS) for (const id of ['S03','R01']) {
+    const shot = after.shots.find(s => s.id === id);
+    assert.equal(shot.cut_clips.reels.final.status, 'stale');
+  }
+  node('canon','idempotent sync','tools/manifest.mjs',['sync',FILM]);
+  assert.deepEqual(manifest().canon,after.canon);
+  node('canon','manifest validate','tools/manifest.mjs',['validate',FILM]);
+  okLine('canon','denial, recovery, scope','earlier clips and dialogue preserved');
   return { final: join(FILM, 'out', `${ID}-final.mp4`), duration: fd, resumed: finished, reels: reels ? reels.map((r) => ({ file: join(FILM, r.file), duration: r.duration, captions: r.captions })) : null, langs };
 }
 
@@ -866,7 +900,7 @@ main().then((res) => {
   if (!KEEP) rmSync(DIR, { recursive: true, force: true });
   process.exit(0);
 }, (e) => {
-  console.log(`\nE2E FAIL in ${((Date.now() - t0) / 1000).toFixed(0)} s at ${failed?.step || '?'}: ${failed?.msg || e.message}\nkept for inspection: ${FILM}`);
+  console.log(`\nE2E FAIL in ${((Date.now() - t0) / 1000).toFixed(0)} s at ${failed?.step || '?'}: ${failed?.msg || e.stack}\nkept for inspection: ${FILM}`);
   if (argv.includes('--json')) console.log(JSON.stringify({ pass: false, failed, steps: log }, null, 2));
   process.exit(1);
 });

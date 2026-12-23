@@ -1,0 +1,28 @@
+{
+  "version": 1,
+  "source": "direction/director-card.md",
+  "film": {
+    "tone_mapping": "none",
+    "exposure": 1,
+    "contrast": 1,
+    "saturation": 1,
+    "vignette": 0.3,
+    "grain": 0.015,
+    "bloom": {
+      "strength": 0,
+      "radius": 0,
+      "threshold": 1
+    },
+    "grade": {
+      "temperature": 0,
+      "tint": 0,
+      "lut": null
+    },
+    "dof": {
+      "aperture": 0,
+      "focus_m": "auto",
+      "max_blur": 0
+    }
+  },
+  "scenes": {}
+}

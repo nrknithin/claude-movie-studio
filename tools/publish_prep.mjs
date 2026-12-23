@@ -31,6 +31,7 @@
 // exits 1 on mock voice lines unless --allow-mock (e2e only).
 // Resumable: an encode or cover whose inputs hash (source bytes + parameters) is unchanged is kept; --force redoes everything.
 // Exit: 0 ok, 1 a check or gate failed, 2 usage, 3 ffmpeg missing.
+import { requireCrew } from './lib/crew.mjs';
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { closeSync, existsSync, mkdirSync, openSync, readFileSync, readSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
@@ -74,6 +75,7 @@ for (const t of ['ffmpeg', 'ffprobe']) if (spawnSync(t, ['-version'], { encoding
 
 const filmDir = resolve(filmArg);
 const m = loadManifest(filmDir);
+requireCrew(filmDir);
 const id = basename(filmDir);
 const FORCE = flag('force'), DRY = flag('dry-run'), JSONOUT = flag('json');
 const fail = (msg) => { console.error(`publish_prep: ${msg}`); process.exit(1); };

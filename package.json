@@ -19,6 +19,8 @@
     "text-to-speech"
   ],
   "dependencies": {
+    "@theatre/core": "0.7.2",
+    "gsap": "3.15.1",
     "three": "0.186.1"
   },
   "devDependencies": {
@@ -28,7 +30,11 @@
     "spec:list": "openspec list",
     "spec:validate": "openspec validate --all --strict --no-interactive",
     "e2e": "node tools/e2e.mjs --no-cuts && node tools/e2e.mjs",
+    "test:crew": "node --test tools/lib/crew_test.mjs",
+    "test:canon": "node tools/lib/canon_test.mjs",
     "workflow:check": "node tools/workflow_check.mjs",
-    "dashboard": "node tools/dashboard.mjs"
+    "dashboard": "node tools/dashboard.mjs",
+    "guides:remotion": "python3 tools/install_remotion_guides.py",
+    "test:performance": "node --test tools/lib/performance_test.mjs"
   }
 }

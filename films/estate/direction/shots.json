@@ -1,0 +1,2360 @@
+{
+  "title": "ആരാ അവിടെ?",
+  "version": 1,
+  "fps": 24,
+  "width": 1080,
+  "height": 1920,
+  "duration_frames": 6624,
+  "seed": 17,
+  "look": "Estate",
+  "shots": [
+    {
+      "id": "R01B01",
+      "start": 0,
+      "end": 96,
+      "scene": {
+        "number": 1,
+        "slugline": "EXT. REAR ROAD - NIGHT"
+      },
+      "set": "estate",
+      "camera_object": "CAM_R01B01",
+      "characters": [
+        "Anagha",
+        "Riya",
+        "Fathima",
+        "Sreelakshmi"
+      ],
+      "props": [
+        "scooters"
+      ],
+      "dialogue": [
+        {
+          "cue": "Anagha",
+          "line": "റിയേ… വണ്ടി നിർത്ത്!",
+          "start": 8,
+          "end": 92
+        }
+      ],
+      "location": "Rear Road",
+      "description": "Begin with the passenger’s warning and helmeted turn. Two scooters pass W9. One phone flash silhouettes the crying figure. Keep her identity obscured.",
+      "action": "Begin with the passenger’s warning and helmeted turn. Two scooters pass W9. One phone flash silhouettes the crying figure. Keep her identity obscured.",
+      "reads": [
+        {
+          "t": [
+            0,
+            1
+          ],
+          "read": "road"
+        },
+        {
+          "t": [
+            1,
+            3
+          ],
+          "read": "flash"
+        },
+        {
+          "t": [
+            3,
+            4
+          ],
+          "read": "turn"
+        }
+      ],
+      "camera": {
+        "size": "MS",
+        "angle": "eye",
+        "lens_mm": 36,
+        "move": {
+          "line": "Blender camera markers in direction/cameras.json",
+          "type": "dolly-in",
+          "speed": "slow",
+          "moving_at_start": true
+        }
+      },
+      "action_from_frame_1": true,
+      "cuts": [
+        "full",
+        "reels"
+      ]
+    },
+    {
+      "id": "R01B02",
+      "start": 96,
+      "end": 288,
+      "scene": {
+        "number": 2,
+        "slugline": "EXT. REAR ROAD - NIGHT"
+      },
+      "set": "estate",
+      "camera_object": "CAM_R01B02",
+      "characters": [
+        "Anagha",
+        "Riya",
+        "Fathima",
+        "Sreelakshmi"
+      ],
+      "props": [
+        "scooters"
+      ],
+      "dialogue": [
+        {
+          "cue": "Anagha",
+          "line": "എടീ, ആ ജനലിന്റെ അവിടെ ആരോ ഉണ്ടായിരുന്നു.",
+          "start": 100,
+          "end": 211
+        },
+        {
+          "cue": "Riya",
+          "line": "എവിടെ?",
+          "start": 223,
+          "end": 271
+        }
+      ],
+      "location": "Rear Road",
+      "description": "The scooters slow as they round the house. Riya looks back. Nothing.",
+      "action": "The scooters slow as they round the house. Riya looks back. Nothing.",
+      "reads": [
+        {
+          "t": [
+            0,
+            5
+          ],
+          "read": "Awide"
+        },
+        {
+          "t": [
+            5,
+            8
+          ],
+          "read": "R"
+        }
+      ],
+      "camera": {
+        "size": "MS",
+        "angle": "eye",
+        "lens_mm": 36,
+        "move": {
+          "line": "Blender camera markers in direction/cameras.json",
+          "type": "dolly-in",
+          "speed": "slow",
+          "moving_at_start": true
+        }
+      },
+      "action_from_frame_1": true,
+      "cuts": [
+        "full",
+        "reels"
+      ]
+    },
+    {
+      "id": "R01B03",
+      "start": 288,
+      "end": 504,
+      "scene": {
+        "number": 3,
+        "slugline": "EXT. SIT OUT - NIGHT"
+      },
+      "set": "estate",
+      "camera_object": "CAM_R01B03",
+      "characters": [
+        "Anagha",
+        "Riya",
+        "Fathima",
+        "Sreelakshmi"
+      ],
+      "props": [
+        "key"
+      ],
+      "dialogue": [
+        {
+          "cue": "Sreelakshmi",
+          "line": "അവിടെ ആരും ഉണ്ടാവില്ലെടീ. അർജുൻ തന്നതാ താക്കോല്.",
+          "start": 310,
+          "end": 425
+        },
+        {
+          "cue": "Riya",
+          "line": "ഇവിടെയുള്ള ഒരേയൊരു പ്രേതം ഇവളാ.",
+          "start": 432,
+          "end": 502
+        }
+      ],
+      "location": "Sit Out",
+      "description": "They park by the sit-out. Sreelakshmi has the key. Everyone laughs except Anagha.",
+      "action": "They park by the sit-out. Sreelakshmi has the key. Everyone laughs except Anagha.",
+      "reads": [
+        {
+          "t": [
+            0,
+            2
+          ],
+          "read": "front"
+        },
+        {
+          "t": [
+            2,
+            6
+          ],
+          "read": "Skey"
+        },
+        {
+          "t": [
+            6,
+            9
+          ],
+          "read": "Rwide"
+        }
+      ],
+      "camera": {
+        "size": "MS",
+        "angle": "eye",
+        "lens_mm": 36,
+        "move": {
+          "line": "Blender camera markers in direction/cameras.json",
+          "type": "dolly-in",
+          "speed": "slow",
+          "moving_at_start": true
+        }
+      },
+      "action_from_frame_1": true,
+      "cuts": [
+        "full",
+        "reels"
+      ]
+    },
+    {
+      "id": "R01B04",
+      "start": 504,
+      "end": 744,
+      "scene": {
+        "number": 4,
+        "slugline": "INT. HALL - NIGHT"
+      },
+      "set": "estate",
+      "camera_object": "CAM_R01B04",
+      "characters": [
+        "Anagha",
+        "Riya",
+        "Fathima",
+        "Sreelakshmi"
+      ],
+      "props": [
+        "phone"
+      ],
+      "dialogue": [],
+      "location": "Hall",
+      "description": "Lights on. Dust in the air. The fan starts slowly. A dead plant beside the TV. Anagha tries her phone. Dead. She plugs it in. Riya notices the dining door.",
+      "action": "Lights on. Dust in the air. The fan starts slowly. A dead plant beside the TV. Anagha tries her phone. Dead. She plugs it in. Riya notices the dining door.",
+      "reads": [
+        {
+          "t": [
+            0,
+            5
+          ],
+          "read": "hall"
+        },
+        {
+          "t": [
+            5,
+            8
+          ],
+          "read": "phone"
+        },
+        {
+          "t": [
+            8,
+            10
+          ],
+          "read": "R"
+        }
+      ],
+      "camera": {
+        "size": "MS",
+        "angle": "eye",
+        "lens_mm": 36,
+        "move": {
+          "line": "Blender camera markers in direction/cameras.json",
+          "type": "dolly-in",
+          "speed": "slow",
+          "moving_at_start": true
+        }
+      },
+      "action_from_frame_1": true,
+      "cuts": [
+        "full",
+        "reels"
+      ]
+    },
+    {
+      "id": "R01B05",
+      "start": 744,
+      "end": 1008,
+      "scene": {
+        "number": 5,
+        "slugline": "INT. DINING - NIGHT"
+      },
+      "set": "estate",
+      "camera_object": "CAM_R01B05",
+      "characters": [
+        "Riya"
+      ],
+      "props": [],
+      "dialogue": [
+        {
+          "cue": "Riya",
+          "line": "ദേ നോക്ക്. ഇവിടെ ആരുമില്ല.",
+          "start": 912,
+          "end": 998
+        }
+      ],
+      "location": "Dining",
+      "description": "Follow Riya as she opens D10. Table. Window. Almirah. Drift toward the dark space beside it. Hold. She sees nothing, speaks and closes the door.",
+      "action": "Follow Riya as she opens D10. Table. Window. Almirah. Drift toward the dark space beside it. Hold. She sees nothing, speaks and closes the door.",
+      "reads": [
+        {
+          "t": [
+            0,
+            4
+          ],
+          "read": "check"
+        },
+        {
+          "t": [
+            4,
+            7
+          ],
+          "read": "empty"
+        },
+        {
+          "t": [
+            7,
+            11
+          ],
+          "read": "check"
+        }
+      ],
+      "camera": {
+        "size": "MS",
+        "angle": "eye",
+        "lens_mm": 36,
+        "move": {
+          "line": "Blender camera markers in direction/cameras.json",
+          "type": "dolly-in",
+          "speed": "slow",
+          "moving_at_start": true
+        }
+      },
+      "action_from_frame_1": true,
+      "cuts": [
+        "full",
+        "reels"
+      ],
+      "loop": {
+        "head_fake": 912
+      }
+    },
+    {
+      "id": "R01B06",
+      "start": 1008,
+      "end": 1248,
+      "scene": {
+        "number": 6,
+        "slugline": "INT. HALL - NIGHT"
+      },
+      "set": "estate",
+      "camera_object": "CAM_R01B06",
+      "characters": [
+        "Anagha",
+        "Riya"
+      ],
+      "props": [],
+      "dialogue": [
+        {
+          "cue": "Riya",
+          "line": "എന്തായാലും നീ കണ്ട പ്രേതത്തിന് മനുഷ്യന്റെ രൂപമായിരുന്നോ?",
+          "start": 1008,
+          "end": 1123
+        },
+        {
+          "cue": "Anagha",
+          "line": "എനിക്കറിയില്ല…",
+          "start": 1128,
+          "end": 1171
+        },
+        {
+          "cue": "Anagha",
+          "line": "പക്ഷേ… അത് കരയുവായിരുന്നു.",
+          "start": 1176,
+          "end": 1244
+        }
+      ],
+      "location": "Hall",
+      "description": "Back beside Anagha, Riya teases her. Leave a beat before the last line. Cut to black.",
+      "action": "Back beside Anagha, Riya teases her. Leave a beat before the last line. Cut to black.",
+      "reads": [
+        {
+          "t": [
+            0,
+            5
+          ],
+          "read": "Rwide"
+        },
+        {
+          "t": [
+            5,
+            7
+          ],
+          "read": "Awide"
+        },
+        {
+          "t": [
+            7,
+            10
+          ],
+          "read": "A"
+        }
+      ],
+      "camera": {
+        "size": "MS",
+        "angle": "eye",
+        "lens_mm": 36,
+        "move": {
+          "line": "Blender camera markers in direction/cameras.json",
+          "type": "dolly-in",
+          "speed": "slow",
+          "moving_at_start": true
+        }
+      },
+      "action_from_frame_1": true,
+      "cuts": [
+        "full",
+        "reels"
+      ],
+      "loop": {
+        "rehook": 1224
+      }
+    },
+    {
+      "id": "R02B01",
+      "start": 1248,
+      "end": 1368,
+      "scene": {
+        "number": 7,
+        "slugline": "INT. HALL - NIGHT"
+      },
+      "set": "estate",
+      "camera_object": "CAM_R02B01",
+      "characters": [
+        "Sreelakshmi",
+        "Anagha"
+      ],
+      "props": [],
+      "dialogue": [
+        {
+          "cue": "Sreelakshmi",
+          "line": "നിന്റെ മുന്നിൽ നിന്നെ തന്നെ കണ്ടാൽ നീ എന്ത് ചെയ്യും?",
+          "start": 1252,
+          "end": 1363
+        }
+      ],
+      "location": "Hall",
+      "description": "Close on Sreelakshmi. Cut to Anagha as her smile disappears.",
+      "action": "Close on Sreelakshmi. Cut to Anagha as her smile disappears.",
+      "reads": [
+        {
+          "t": [
+            0,
+            3
+          ],
+          "read": "S"
+        },
+        {
+          "t": [
+            3,
+            5
+          ],
+          "read": "A"
+        }
+      ],
+      "camera": {
+        "size": "MS",
+        "angle": "eye",
+        "lens_mm": 36,
+        "move": {
+          "line": "Blender camera markers in direction/cameras.json",
+          "type": "dolly-in",
+          "speed": "slow",
+          "moving_at_start": true
+        }
+      },
+      "action_from_frame_1": true,
+      "cuts": [
+        "full",
+        "reels"
+      ]
+    },
+    {
+      "id": "R02B02",
+      "start": 1368,
+      "end": 1608,
+      "scene": {
+        "number": 8,
+        "slugline": "INT. HALL - NIGHT"
+      },
+      "set": "estate",
+      "camera_object": "CAM_R02B02",
+      "characters": [
+        "Anagha",
+        "Riya",
+        "Fathima",
+        "Sreelakshmi"
+      ],
+      "props": [
+        "glass"
+      ],
+      "dialogue": [
+        {
+          "cue": "Anagha",
+          "line": "ഒന്ന് പോടീ.",
+          "start": 1368,
+          "end": 1411
+        },
+        {
+          "cue": "Sreelakshmi",
+          "line": "മിമിക്കിനെപ്പറ്റി കേട്ടിട്ടുണ്ടോ?",
+          "start": 1452,
+          "end": 1553
+        },
+        {
+          "cue": "Fathima",
+          "line": "തുടങ്ങി ഇവള്…",
+          "start": 1560,
+          "end": 1606
+        }
+      ],
+      "location": "Hall",
+      "description": "Four friends around the coffee table. Fathima takes the Magic Moments bottle from their bag and sets it on the bare wood.",
+      "action": "Four friends around the coffee table. Fathima takes the Magic Moments bottle from their bag and sets it on the bare wood.",
+      "reads": [
+        {
+          "t": [
+            0,
+            2
+          ],
+          "read": "four"
+        },
+        {
+          "t": [
+            2,
+            5
+          ],
+          "read": "unpack"
+        },
+        {
+          "t": [
+            5,
+            8
+          ],
+          "read": "Swide"
+        },
+        {
+          "t": [
+            8,
+            10
+          ],
+          "read": "F"
+        }
+      ],
+      "camera": {
+        "size": "MS",
+        "angle": "eye",
+        "lens_mm": 36,
+        "move": {
+          "line": "Blender camera markers in direction/cameras.json",
+          "type": "dolly-in",
+          "speed": "slow",
+          "moving_at_start": true
+        }
+      },
+      "action_from_frame_1": true,
+      "cuts": [
+        "full",
+        "reels"
+      ]
+    },
+    {
+      "id": "R02B03",
+      "start": 1608,
+      "end": 1848,
+      "scene": {
+        "number": 9,
+        "slugline": "INT. HALL - NIGHT"
+      },
+      "set": "estate",
+      "camera_object": "CAM_R02B03",
+      "characters": [
+        "Anagha",
+        "Riya",
+        "Fathima",
+        "Sreelakshmi"
+      ],
+      "props": [
+        "glass"
+      ],
+      "dialogue": [
+        {
+          "cue": "Sreelakshmi",
+          "line": "അതിന് സ്വന്തമായിട്ട് ഒരു രൂപമില്ലെന്നാ പറയുന്നത്. നമ്മളെപ്പോലെ ഇരിക്കും. നമ്മളെപ്പോലെ സംസാരിക്കും.",
+          "start": 1608,
+          "end": 1733
+        },
+        {
+          "cue": "Sreelakshmi",
+          "line": "ചിലപ്പോ നിന്റെ കൂട്ടുകാരിയുടെ രൂപത്തിലായിരിക്കും വരുന്നത്.",
+          "start": 1733,
+          "end": 1810
+        },
+        {
+          "cue": "Sreelakshmi",
+          "line": "ചിലപ്പോ നിന്റെ തന്നെ.",
+          "start": 1810,
+          "end": 1848
+        }
+      ],
+      "location": "Hall",
+      "description": "Sreelakshmi leans closer. A pause before the last thought. Anagha shifts in her seat.",
+      "action": "Sreelakshmi leans closer. A pause before the last thought. Anagha shifts in her seat.",
+      "reads": [
+        {
+          "t": [
+            0,
+            5
+          ],
+          "read": "S"
+        },
+        {
+          "t": [
+            5,
+            7
+          ],
+          "read": "Awide"
+        },
+        {
+          "t": [
+            7,
+            10
+          ],
+          "read": "S"
+        }
+      ],
+      "camera": {
+        "size": "MS",
+        "angle": "eye",
+        "lens_mm": 36,
+        "move": {
+          "line": "Blender camera markers in direction/cameras.json",
+          "type": "dolly-in",
+          "speed": "slow",
+          "moving_at_start": true
+        }
+      },
+      "action_from_frame_1": true,
+      "cuts": [
+        "full",
+        "reels"
+      ]
+    },
+    {
+      "id": "R02B04",
+      "start": 1848,
+      "end": 2064,
+      "scene": {
+        "number": 10,
+        "slugline": "INT. HALL - NIGHT"
+      },
+      "set": "estate",
+      "camera_object": "CAM_R02B04",
+      "characters": [
+        "Anagha",
+        "Riya",
+        "Fathima",
+        "Sreelakshmi"
+      ],
+      "props": [
+        "phone"
+      ],
+      "dialogue": [],
+      "location": "Hall",
+      "description": "Riya grabs Anagha’s shoulder. A scream, then laughter. Insert the phone on charge at 2%. Anagha unplugs it.",
+      "action": "Riya grabs Anagha’s shoulder. A scream, then laughter. Insert the phone on charge at 2%. Anagha unplugs it.",
+      "reads": [
+        {
+          "t": [
+            0,
+            2
+          ],
+          "read": "R"
+        },
+        {
+          "t": [
+            2,
+            5
+          ],
+          "read": "A"
+        },
+        {
+          "t": [
+            5,
+            9
+          ],
+          "read": "phone"
+        }
+      ],
+      "camera": {
+        "size": "MS",
+        "angle": "eye",
+        "lens_mm": 36,
+        "move": {
+          "line": "Blender camera markers in direction/cameras.json",
+          "type": "dolly-in",
+          "speed": "slow",
+          "moving_at_start": true
+        }
+      },
+      "action_from_frame_1": true,
+      "cuts": [
+        "full",
+        "reels"
+      ]
+    },
+    {
+      "id": "R02B05",
+      "start": 2064,
+      "end": 2280,
+      "scene": {
+        "number": 11,
+        "slugline": "INT. DRESSING - NIGHT"
+      },
+      "set": "estate",
+      "camera_object": "CAM_R02B05",
+      "characters": [
+        "Anagha",
+        "Riya"
+      ],
+      "props": [
+        "phone"
+      ],
+      "dialogue": [
+        {
+          "cue": "Anagha",
+          "line": "റിയേ, ഒന്ന് കൂടെ വാടീ.",
+          "start": 2064,
+          "end": 2112
+        },
+        {
+          "cue": "Riya",
+          "line": "എന്തിനാ?",
+          "start": 2112,
+          "end": 2155
+        },
+        {
+          "cue": "Anagha",
+          "line": "ബാത്റൂമിൽ പോണം.",
+          "start": 2160,
+          "end": 2220
+        }
+      ],
+      "location": "Dressing",
+      "description": "Riya rolls her eyes. They pass through D2 into the dressing room. Hold on the antique mirror. Nothing changes.",
+      "action": "Riya rolls her eyes. They pass through D2 into the dressing room. Hold on the antique mirror. Nothing changes.",
+      "reads": [
+        {
+          "t": [
+            0,
+            2
+          ],
+          "read": "Awide"
+        },
+        {
+          "t": [
+            2,
+            4
+          ],
+          "read": "R"
+        },
+        {
+          "t": [
+            4,
+            6
+          ],
+          "read": "exit"
+        },
+        {
+          "t": [
+            6,
+            9
+          ],
+          "read": "mirror"
+        }
+      ],
+      "camera": {
+        "size": "MS",
+        "angle": "eye",
+        "lens_mm": 36,
+        "move": {
+          "line": "Blender camera markers in direction/cameras.json",
+          "type": "dolly-in",
+          "speed": "slow",
+          "moving_at_start": true
+        }
+      },
+      "action_from_frame_1": true,
+      "cuts": [
+        "full",
+        "reels"
+      ],
+      "loop": {
+        "head_fake": 2208
+      }
+    },
+    {
+      "id": "R02B06",
+      "start": 2280,
+      "end": 2448,
+      "scene": {
+        "number": 12,
+        "slugline": "INT. HALL - NIGHT"
+      },
+      "set": "estate",
+      "camera_object": "CAM_R02B06",
+      "characters": [
+        "Fathima",
+        "Sreelakshmi",
+        "Anagha"
+      ],
+      "props": [
+        "glass"
+      ],
+      "dialogue": [
+        {
+          "cue": "Fathima",
+          "line": "നീ എന്തിനാടീ പാവത്തിനെ ഇങ്ങനെ പേടിപ്പിക്കുന്നേ?",
+          "start": 2280,
+          "end": 2390
+        }
+      ],
+      "location": "Hall",
+      "description": "Sreelakshmi smiles. Fathima looks up. CAM 02 from the sofa. D10 slowly opens. A figure in Anagha’s dress steps into shadow. Obscure face and hands.",
+      "action": "Sreelakshmi smiles. Fathima looks up. CAM 02 from the sofa. D10 slowly opens. A figure in Anagha’s dress steps into shadow. Obscure face and hands.",
+      "reads": [
+        {
+          "t": [
+            0,
+            4
+          ],
+          "read": "F"
+        },
+        {
+          "t": [
+            4,
+            7
+          ],
+          "read": "appear"
+        }
+      ],
+      "camera": {
+        "size": "MS",
+        "angle": "eye",
+        "lens_mm": 36,
+        "move": {
+          "line": "Blender camera markers in direction/cameras.json",
+          "type": "dolly-in",
+          "speed": "slow",
+          "moving_at_start": true
+        }
+      },
+      "action_from_frame_1": true,
+      "cuts": [
+        "full",
+        "reels"
+      ]
+    },
+    {
+      "id": "R02B07",
+      "start": 2448,
+      "end": 2568,
+      "scene": {
+        "number": 13,
+        "slugline": "INT. HALL - NIGHT"
+      },
+      "set": "estate",
+      "camera_object": "CAM_R02B07",
+      "characters": [
+        "Fathima",
+        "Anagha"
+      ],
+      "props": [
+        "glass"
+      ],
+      "dialogue": [
+        {
+          "cue": "Fathima",
+          "line": "നീയല്ലേ ഇപ്പൊ അങ്ങോട്ട് പോയേ?",
+          "start": 2448,
+          "end": 2539
+        }
+      ],
+      "location": "Hall",
+      "description": "The figure tilts her head. Glass scrapes faintly against wood. Cut to black.",
+      "action": "The figure tilts her head. Glass scrapes faintly against wood. Cut to black.",
+      "reads": [
+        {
+          "t": [
+            0,
+            3
+          ],
+          "read": "F"
+        },
+        {
+          "t": [
+            3,
+            5
+          ],
+          "read": "tilt"
+        }
+      ],
+      "camera": {
+        "size": "MS",
+        "angle": "eye",
+        "lens_mm": 36,
+        "move": {
+          "line": "Blender camera markers in direction/cameras.json",
+          "type": "dolly-in",
+          "speed": "slow",
+          "moving_at_start": true
+        }
+      },
+      "action_from_frame_1": true,
+      "cuts": [
+        "full",
+        "reels"
+      ],
+      "loop": {
+        "rehook": 2544
+      }
+    },
+    {
+      "id": "R03B01",
+      "start": 2568,
+      "end": 2664,
+      "scene": {
+        "number": 14,
+        "slugline": "INT. HALL - NIGHT"
+      },
+      "set": "estate",
+      "camera_object": "CAM_R03B01",
+      "characters": [
+        "Fathima",
+        "Anagha"
+      ],
+      "props": [
+        "glass"
+      ],
+      "dialogue": [
+        {
+          "cue": "Fathima",
+          "line": "അനഘേ…?",
+          "start": 2572,
+          "end": 2630
+        }
+      ],
+      "location": "Hall",
+      "description": "Continue without recap. The figure rushes Fathima. Sound drops out.",
+      "action": "Continue without recap. The figure rushes Fathima. Sound drops out.",
+      "reads": [
+        {
+          "t": [
+            0,
+            2
+          ],
+          "read": "F"
+        },
+        {
+          "t": [
+            2,
+            4
+          ],
+          "read": "rush"
+        }
+      ],
+      "camera": {
+        "size": "MS",
+        "angle": "eye",
+        "lens_mm": 36,
+        "move": {
+          "line": "Blender camera markers in direction/cameras.json",
+          "type": "dolly-in",
+          "speed": "slow",
+          "moving_at_start": true
+        }
+      },
+      "action_from_frame_1": true,
+      "cuts": [
+        "full",
+        "reels"
+      ]
+    },
+    {
+      "id": "R03B02",
+      "start": 2664,
+      "end": 2880,
+      "scene": {
+        "number": 15,
+        "slugline": "INT. HALL - NIGHT"
+      },
+      "set": "estate",
+      "camera_object": "CAM_R03B02",
+      "characters": [
+        "Fathima",
+        "Anagha",
+        "Sreelakshmi"
+      ],
+      "props": [
+        "glass"
+      ],
+      "dialogue": [],
+      "location": "Hall",
+      "description": "Fathima’s expression. A hand grips broken glass. Sreelakshmi falls back. Fathima’s fingers go still. The attacker leaves the broken piece with her. Keep the face obscured.",
+      "action": "Fathima’s expression. A hand grips broken glass. Sreelakshmi falls back. Fathima’s fingers go still. The attacker leaves the broken piece with her. Keep the face obscured.",
+      "reads": [
+        {
+          "t": [
+            0,
+            3
+          ],
+          "read": "F"
+        },
+        {
+          "t": [
+            3,
+            6
+          ],
+          "read": "grip"
+        },
+        {
+          "t": [
+            6,
+            9
+          ],
+          "read": "still"
+        }
+      ],
+      "camera": {
+        "size": "MS",
+        "angle": "eye",
+        "lens_mm": 36,
+        "move": {
+          "line": "Blender camera markers in direction/cameras.json",
+          "type": "dolly-in",
+          "speed": "slow",
+          "moving_at_start": true
+        }
+      },
+      "action_from_frame_1": true,
+      "cuts": [
+        "full",
+        "reels"
+      ]
+    },
+    {
+      "id": "R03B03",
+      "start": 2880,
+      "end": 3072,
+      "scene": {
+        "number": 16,
+        "slugline": "INT. HALL - NIGHT"
+      },
+      "set": "estate",
+      "camera_object": "CAM_R03B03",
+      "characters": [
+        "Anagha",
+        "Sreelakshmi"
+      ],
+      "props": [
+        "glass"
+      ],
+      "dialogue": [
+        {
+          "cue": "Sreelakshmi",
+          "line": "വേണ്ട… അനഘേ…",
+          "start": 2880,
+          "end": 2952
+        }
+      ],
+      "location": "Hall",
+      "description": "Sreelakshmi crawls away. The attacker takes the intact bottle from the table. It breaks on Sreelakshmi’s head. Cut on the shatter to the washroom.",
+      "action": "Sreelakshmi crawls away. The attacker takes the intact bottle from the table. It breaks on Sreelakshmi’s head. Cut on the shatter to the washroom.",
+      "reads": [
+        {
+          "t": [
+            0,
+            3
+          ],
+          "read": "Swide"
+        },
+        {
+          "t": [
+            3,
+            6
+          ],
+          "read": "bottle"
+        },
+        {
+          "t": [
+            6,
+            8
+          ],
+          "read": "hit"
+        }
+      ],
+      "camera": {
+        "size": "MS",
+        "angle": "eye",
+        "lens_mm": 36,
+        "move": {
+          "line": "Blender camera markers in direction/cameras.json",
+          "type": "dolly-in",
+          "speed": "slow",
+          "moving_at_start": true
+        }
+      },
+      "action_from_frame_1": true,
+      "cuts": [
+        "full",
+        "reels"
+      ]
+    },
+    {
+      "id": "R03B04",
+      "start": 3072,
+      "end": 3288,
+      "scene": {
+        "number": 17,
+        "slugline": "INT. WASHROOM - NIGHT"
+      },
+      "set": "estate",
+      "camera_object": "CAM_R03B04",
+      "characters": [
+        "Anagha",
+        "Riya"
+      ],
+      "props": [
+        "phone"
+      ],
+      "dialogue": [
+        {
+          "cue": "Riya",
+          "line": "നീ ഇവിടെ തന്നെ നിക്ക്.",
+          "start": 3168,
+          "end": 3235
+        }
+      ],
+      "location": "Washroom",
+      "description": "Anagha is inside the washroom. Riya waits outside in the dressing room. A scream. Riya races back through D2.",
+      "action": "Anagha is inside the washroom. Riya waits outside in the dressing room. A scream. Riya races back through D2.",
+      "reads": [
+        {
+          "t": [
+            0,
+            4
+          ],
+          "read": "wash"
+        },
+        {
+          "t": [
+            4,
+            6
+          ],
+          "read": "Rwide"
+        },
+        {
+          "t": [
+            6,
+            9
+          ],
+          "read": "run"
+        }
+      ],
+      "camera": {
+        "size": "MS",
+        "angle": "eye",
+        "lens_mm": 36,
+        "move": {
+          "line": "Blender camera markers in direction/cameras.json",
+          "type": "dolly-in",
+          "speed": "slow",
+          "moving_at_start": true
+        }
+      },
+      "action_from_frame_1": true,
+      "cuts": [
+        "full",
+        "reels"
+      ]
+    },
+    {
+      "id": "R03B05",
+      "start": 3288,
+      "end": 3528,
+      "scene": {
+        "number": 18,
+        "slugline": "INT. HALL - NIGHT"
+      },
+      "set": "estate",
+      "camera_object": "CAM_R03B05",
+      "characters": [
+        "Riya",
+        "Anagha",
+        "Sreelakshmi",
+        "Fathima"
+      ],
+      "props": [
+        "glass"
+      ],
+      "dialogue": [
+        {
+          "cue": "Riya",
+          "line": "അനഘേ…?",
+          "start": 3288,
+          "end": 3350
+        },
+        {
+          "cue": "Sreelakshmi",
+          "line": "ചിലപ്പോ നിന്റെ കൂട്ടുകാരിയുടെ രൂപത്തിലായിരിക്കും വരുന്നത്.",
+          "start": 3422,
+          "end": 3523
+        }
+      ],
+      "location": "Hall",
+      "description": "Riya stops at the sight of her friends. A partial turn gives her a glimpse of familiar features. Replay the warning as a memory.",
+      "action": "Riya stops at the sight of her friends. A partial turn gives her a glimpse of familiar features. Replay the warning as a memory.",
+      "reads": [
+        {
+          "t": [
+            0,
+            3
+          ],
+          "read": "R"
+        },
+        {
+          "t": [
+            3,
+            6
+          ],
+          "read": "still"
+        },
+        {
+          "t": [
+            6,
+            10
+          ],
+          "read": "S"
+        }
+      ],
+      "camera": {
+        "size": "MS",
+        "angle": "eye",
+        "lens_mm": 36,
+        "move": {
+          "line": "Blender camera markers in direction/cameras.json",
+          "type": "dolly-in",
+          "speed": "slow",
+          "moving_at_start": true
+        }
+      },
+      "action_from_frame_1": true,
+      "cuts": [
+        "full",
+        "reels"
+      ],
+      "loop": {
+        "head_fake": 3432
+      }
+    },
+    {
+      "id": "R03B06",
+      "start": 3528,
+      "end": 3720,
+      "scene": {
+        "number": 19,
+        "slugline": "INT. HALL - NIGHT"
+      },
+      "set": "estate",
+      "camera_object": "CAM_R03B06",
+      "characters": [
+        "Anagha",
+        "Riya"
+      ],
+      "props": [
+        "bag",
+        "glass"
+      ],
+      "dialogue": [
+        {
+          "cue": "Riya",
+          "line": "നീ ആരാടീ?!",
+          "start": 3648,
+          "end": 3714
+        }
+      ],
+      "location": "Hall",
+      "description": "Riya swings the bag. The attacker hits the furniture. The newly broken neck rolls across the red oxide floor. Riya tries to restrain her. A flicker of real fear.",
+      "action": "Riya swings the bag. The attacker hits the furniture. The newly broken neck rolls across the red oxide floor. Riya tries to restrain her. A flicker of real fear.",
+      "reads": [
+        {
+          "t": [
+            0,
+            3
+          ],
+          "read": "bag"
+        },
+        {
+          "t": [
+            3,
+            5
+          ],
+          "read": "neck"
+        },
+        {
+          "t": [
+            5,
+            8
+          ],
+          "read": "R"
+        }
+      ],
+      "camera": {
+        "size": "MS",
+        "angle": "eye",
+        "lens_mm": 36,
+        "move": {
+          "line": "Blender camera markers in direction/cameras.json",
+          "type": "dolly-in",
+          "speed": "slow",
+          "moving_at_start": true
+        }
+      },
+      "action_from_frame_1": true,
+      "cuts": [
+        "full",
+        "reels"
+      ]
+    },
+    {
+      "id": "R03B07",
+      "start": 3720,
+      "end": 3864,
+      "scene": {
+        "number": 20,
+        "slugline": "INT. HALL - NIGHT"
+      },
+      "set": "estate",
+      "camera_object": "CAM_R03B07",
+      "characters": [
+        "Anagha"
+      ],
+      "props": [
+        "glass"
+      ],
+      "dialogue": [
+        {
+          "cue": "Anagha",
+          "line": "റിയേ… എന്നെ നോക്ക്…",
+          "start": 3728,
+          "end": 3856
+        }
+      ],
+      "location": "Hall",
+      "description": "Tight on trembling lips and a tear. The attacker sounds exactly like Anagha. Cut to black.",
+      "action": "Tight on trembling lips and a tear. The attacker sounds exactly like Anagha. Cut to black.",
+      "reads": [
+        {
+          "t": [
+            0,
+            6
+          ],
+          "read": "tear"
+        }
+      ],
+      "camera": {
+        "size": "MS",
+        "angle": "eye",
+        "lens_mm": 36,
+        "move": {
+          "line": "Blender camera markers in direction/cameras.json",
+          "type": "dolly-in",
+          "speed": "slow",
+          "moving_at_start": true
+        }
+      },
+      "action_from_frame_1": true,
+      "cuts": [
+        "full",
+        "reels"
+      ],
+      "loop": {
+        "rehook": 3840
+      }
+    },
+    {
+      "id": "R04B01",
+      "start": 3864,
+      "end": 4008,
+      "scene": {
+        "number": 21,
+        "slugline": "INT. HALL - NIGHT"
+      },
+      "set": "estate",
+      "camera_object": "CAM_R04B01",
+      "characters": [
+        "Anagha",
+        "Riya"
+      ],
+      "props": [
+        "phone",
+        "glass"
+      ],
+      "dialogue": [
+        {
+          "cue": "Riya",
+          "line": "അനഘ…?",
+          "start": 3872,
+          "end": 3934
+        }
+      ],
+      "location": "Hall",
+      "description": "Riya hesitates. The attacker reaches for the fallen neck. The washroom door opens.",
+      "action": "Riya hesitates. The attacker reaches for the fallen neck. The washroom door opens.",
+      "reads": [
+        {
+          "t": [
+            0,
+            3
+          ],
+          "read": "R"
+        },
+        {
+          "t": [
+            3,
+            6
+          ],
+          "read": "reach"
+        }
+      ],
+      "camera": {
+        "size": "MS",
+        "angle": "eye",
+        "lens_mm": 36,
+        "move": {
+          "line": "Blender camera markers in direction/cameras.json",
+          "type": "dolly-in",
+          "speed": "slow",
+          "moving_at_start": true
+        }
+      },
+      "action_from_frame_1": true,
+      "cuts": [
+        "full",
+        "reels"
+      ]
+    },
+    {
+      "id": "R04B02",
+      "start": 4008,
+      "end": 4248,
+      "scene": {
+        "number": 22,
+        "slugline": "INT. HALL - NIGHT"
+      },
+      "set": "estate",
+      "camera_object": "CAM_R04B02",
+      "characters": [
+        "Anagha",
+        "Fathima"
+      ],
+      "props": [
+        "phone"
+      ],
+      "dialogue": [
+        {
+          "cue": "Anagha",
+          "line": "ഫാത്തിമേ…?",
+          "start": 4121,
+          "end": 4192
+        }
+      ],
+      "location": "Hall",
+      "description": "Anagha enters the hall with her phone. She kneels beside Fathima. Her hand comes away bloody. Her breathing changes.",
+      "action": "Anagha enters the hall with her phone. She kneels beside Fathima. Her hand comes away bloody. Her breathing changes.",
+      "reads": [
+        {
+          "t": [
+            0,
+            5
+          ],
+          "read": "find"
+        },
+        {
+          "t": [
+            5,
+            10
+          ],
+          "read": "A"
+        }
+      ],
+      "camera": {
+        "size": "MS",
+        "angle": "eye",
+        "lens_mm": 36,
+        "move": {
+          "line": "Blender camera markers in direction/cameras.json",
+          "type": "dolly-in",
+          "speed": "slow",
+          "moving_at_start": true
+        }
+      },
+      "action_from_frame_1": true,
+      "cuts": [
+        "full",
+        "reels"
+      ]
+    },
+    {
+      "id": "R04B03",
+      "start": 4248,
+      "end": 4440,
+      "scene": {
+        "number": 23,
+        "slugline": "INT. HALL - NIGHT"
+      },
+      "set": "estate",
+      "camera_object": "CAM_R04B03",
+      "characters": [
+        "Anagha",
+        "Sreelakshmi"
+      ],
+      "props": [],
+      "dialogue": [
+        {
+          "cue": "Anagha",
+          "line": "ശ്രീ… എന്താ പറ്റിയേ?",
+          "start": 4255,
+          "end": 4320
+        },
+        {
+          "cue": "Anagha",
+          "line": "ശ്രീ…?",
+          "start": 4392,
+          "end": 4436
+        }
+      ],
+      "location": "Hall",
+      "description": "No score. Anagha kneels beside Sreelakshmi. From Sreelakshmi’s POV the blurred face comes into focus. Eyes widen. She barely moves as Anagha reaches out. Fingers tense on the floor. Hold on Anagha’s confusion.",
+      "action": "No score. Anagha kneels beside Sreelakshmi. From Sreelakshmi’s POV the blurred face comes into focus. Eyes widen. She barely moves as Anagha reaches out. Fingers tense on the floor. Hold on Anagha’s confusion.",
+      "reads": [
+        {
+          "t": [
+            0,
+            3
+          ],
+          "read": "pov"
+        },
+        {
+          "t": [
+            3,
+            6
+          ],
+          "read": "breath"
+        },
+        {
+          "t": [
+            6,
+            8
+          ],
+          "read": "pov"
+        }
+      ],
+      "camera": {
+        "size": "MS",
+        "angle": "eye",
+        "lens_mm": 36,
+        "move": {
+          "line": "Blender camera markers in direction/cameras.json",
+          "type": "dolly-in",
+          "speed": "slow",
+          "moving_at_start": true
+        }
+      },
+      "action_from_frame_1": true,
+      "cuts": [
+        "full",
+        "reels"
+      ]
+    },
+    {
+      "id": "R04B04",
+      "start": 4440,
+      "end": 4680,
+      "scene": {
+        "number": 24,
+        "slugline": "INT. HALL - NIGHT"
+      },
+      "set": "estate",
+      "camera_object": "CAM_R04B04",
+      "characters": [
+        "Anagha",
+        "Riya"
+      ],
+      "props": [
+        "glass"
+      ],
+      "dialogue": [
+        {
+          "cue": "Riya",
+          "line": "അനഘേ…",
+          "start": 4560,
+          "end": 4624
+        }
+      ],
+      "location": "Hall",
+      "description": "Standing, Riya restrains the attacker facing her. The returning Anagha is behind the attacker, looking down at her fallen friends. Riya alone has both faces in view. The attacker strikes Riya once with the broken neck.",
+      "action": "Standing, Riya restrains the attacker facing her. The returning Anagha is behind the attacker, looking down at her fallen friends. Riya alone has both faces in view. The attacker strikes Riya once with the broken neck.",
+      "reads": [
+        {
+          "t": [
+            0,
+            5
+          ],
+          "read": "fight"
+        },
+        {
+          "t": [
+            5,
+            7
+          ],
+          "read": "R"
+        },
+        {
+          "t": [
+            7,
+            10
+          ],
+          "read": "fight"
+        }
+      ],
+      "camera": {
+        "size": "MS",
+        "angle": "eye",
+        "lens_mm": 36,
+        "move": {
+          "line": "Blender camera markers in direction/cameras.json",
+          "type": "dolly-in",
+          "speed": "slow",
+          "moving_at_start": true
+        }
+      },
+      "action_from_frame_1": true,
+      "cuts": [
+        "full",
+        "reels"
+      ]
+    },
+    {
+      "id": "R04B05",
+      "start": 4680,
+      "end": 4848,
+      "scene": {
+        "number": 25,
+        "slugline": "INT. HALL - NIGHT"
+      },
+      "set": "estate",
+      "camera_object": "CAM_R04B05",
+      "characters": [
+        "Anagha"
+      ],
+      "props": [
+        "glass"
+      ],
+      "dialogue": [
+        {
+          "cue": "Sreelakshmi (V.O.)",
+          "line": "ചിലപ്പോ നിന്റെ തന്നെ…",
+          "start": 4756,
+          "end": 4828
+        }
+      ],
+      "location": "Hall",
+      "description": "Reveal both faces together from Riya’s sightline. Replay Sree’s warning. Neither Anagha sees the other’s face. Riya falls.",
+      "action": "Reveal both faces together from Riya’s sightline. Replay Sree’s warning. Neither Anagha sees the other’s face. Riya falls.",
+      "reads": [
+        {
+          "t": [
+            0,
+            3
+          ],
+          "read": "X"
+        },
+        {
+          "t": [
+            3,
+            7
+          ],
+          "read": "twins"
+        }
+      ],
+      "camera": {
+        "size": "MS",
+        "angle": "eye",
+        "lens_mm": 36,
+        "move": {
+          "line": "Blender camera markers in direction/cameras.json",
+          "type": "dolly-in",
+          "speed": "slow",
+          "moving_at_start": true
+        }
+      },
+      "action_from_frame_1": true,
+      "cuts": [
+        "full",
+        "reels"
+      ]
+    },
+    {
+      "id": "R04B06",
+      "start": 4848,
+      "end": 5040,
+      "scene": {
+        "number": 26,
+        "slugline": "INT. HALL - NIGHT"
+      },
+      "set": "estate",
+      "camera_object": "CAM_R04B06",
+      "characters": [
+        "Anagha",
+        "Riya"
+      ],
+      "props": [
+        "glass"
+      ],
+      "dialogue": [
+        {
+          "cue": "Anagha",
+          "line": "എടീ… കണ്ണ് തുറക്ക്…",
+          "start": 4920,
+          "end": 5028
+        }
+      ],
+      "location": "Hall",
+      "description": "Anagha takes the neck from behind and kills the attacker without seeing her face. The attacker falls face down. Anagha crawls to Riya. No response.",
+      "action": "Anagha takes the neck from behind and kills the attacker without seeing her face. The attacker falls face down. Anagha crawls to Riya. No response.",
+      "reads": [
+        {
+          "t": [
+            0,
+            3
+          ],
+          "read": "strike"
+        },
+        {
+          "t": [
+            3,
+            8
+          ],
+          "read": "loss"
+        }
+      ],
+      "camera": {
+        "size": "MS",
+        "angle": "eye",
+        "lens_mm": 36,
+        "move": {
+          "line": "Blender camera markers in direction/cameras.json",
+          "type": "dolly-in",
+          "speed": "slow",
+          "moving_at_start": true
+        }
+      },
+      "action_from_frame_1": true,
+      "cuts": [
+        "full",
+        "reels"
+      ],
+      "loop": {
+        "head_fake": 4848
+      }
+    },
+    {
+      "id": "R04B07",
+      "start": 5040,
+      "end": 5208,
+      "scene": {
+        "number": 27,
+        "slugline": "INT. DINING - NIGHT"
+      },
+      "set": "estate",
+      "camera_object": "CAM_R04B07",
+      "characters": [
+        "Anagha"
+      ],
+      "props": [
+        "phone",
+        "glass"
+      ],
+      "dialogue": [
+        {
+          "cue": "Anagha",
+          "line": "ആരേലും ഉണ്ടോ…?",
+          "start": 5045,
+          "end": 5129
+        }
+      ],
+      "location": "Dining",
+      "description": "Anagha staggers into dining with the glass and phone and calls for help. The lights fail.",
+      "action": "Anagha staggers into dining with the glass and phone and calls for help. The lights fail.",
+      "reads": [
+        {
+          "t": [
+            0,
+            4
+          ],
+          "read": "window"
+        },
+        {
+          "t": [
+            4,
+            7
+          ],
+          "read": "dark"
+        }
+      ],
+      "camera": {
+        "size": "MS",
+        "angle": "eye",
+        "lens_mm": 36,
+        "move": {
+          "line": "Blender camera markers in direction/cameras.json",
+          "type": "dolly-in",
+          "speed": "slow",
+          "moving_at_start": true
+        }
+      },
+      "action_from_frame_1": true,
+      "cuts": [
+        "full",
+        "reels"
+      ],
+      "loop": {
+        "rehook": 5184
+      }
+    },
+    {
+      "id": "R05B01",
+      "start": 5208,
+      "end": 5400,
+      "scene": {
+        "number": 28,
+        "slugline": "INT. DINING - NIGHT"
+      },
+      "set": "estate",
+      "camera_object": "CAM_R05B01",
+      "characters": [
+        "Anagha"
+      ],
+      "props": [
+        "phone",
+        "glass"
+      ],
+      "dialogue": [],
+      "location": "Dining",
+      "description": "Crying by W9, Anagha tries the phone torch. One flash and the phone dies. Her eyes are shut. No rider POV from inside.",
+      "action": "Crying by W9, Anagha tries the phone torch. One flash and the phone dies. Her eyes are shut. No rider POV from inside.",
+      "reads": [
+        {
+          "t": [
+            0,
+            5
+          ],
+          "read": "window"
+        },
+        {
+          "t": [
+            5,
+            8
+          ],
+          "read": "flash"
+        }
+      ],
+      "camera": {
+        "size": "MS",
+        "angle": "eye",
+        "lens_mm": 36,
+        "move": {
+          "line": "Blender camera markers in direction/cameras.json",
+          "type": "dolly-in",
+          "speed": "slow",
+          "moving_at_start": true
+        }
+      },
+      "action_from_frame_1": true,
+      "cuts": [
+        "full",
+        "reels"
+      ]
+    },
+    {
+      "id": "R05B02",
+      "start": 5400,
+      "end": 5568,
+      "scene": {
+        "number": 29,
+        "slugline": "INT. DINING - NIGHT"
+      },
+      "set": "estate",
+      "camera_object": "CAM_R05B02",
+      "characters": [
+        "Anagha"
+      ],
+      "props": [
+        "scooters"
+      ],
+      "dialogue": [],
+      "location": "Dining",
+      "description": "She turns away, staggers behind the right side of the almirah facing D6 and collapses unconscious with the broken neck.",
+      "action": "She turns away, staggers behind the right side of the almirah facing D6 and collapses unconscious with the broken neck.",
+      "reads": [
+        {
+          "t": [
+            0,
+            4
+          ],
+          "read": "shield"
+        },
+        {
+          "t": [
+            4,
+            7
+          ],
+          "read": "shield"
+        }
+      ],
+      "camera": {
+        "size": "MS",
+        "angle": "eye",
+        "lens_mm": 36,
+        "move": {
+          "line": "Blender camera markers in direction/cameras.json",
+          "type": "dolly-in",
+          "speed": "slow",
+          "moving_at_start": true
+        }
+      },
+      "action_from_frame_1": true,
+      "cuts": [
+        "full",
+        "reels"
+      ],
+      "loop": {
+        "head_fake": 5496
+      }
+    },
+    {
+      "id": "R05B03",
+      "start": 5568,
+      "end": 5760,
+      "scene": {
+        "number": 30,
+        "slugline": "INT. DINING - NIGHT"
+      },
+      "set": "estate",
+      "camera_object": "CAM_R05B03",
+      "characters": [
+        "Anagha",
+        "Riya",
+        "Fathima",
+        "Sreelakshmi"
+      ],
+      "props": [
+        "scooters"
+      ],
+      "dialogue": [
+        {
+          "cue": "Anagha",
+          "line": "റിയേ… വണ്ടി നിർത്ത്!",
+          "start": 5568,
+          "end": 5652
+        }
+      ],
+      "location": "Dining",
+      "description": "Only the audience hears the matching passenger call over the arrival. Older Anagha remains unconscious and never sees the riders.",
+      "action": "Only the audience hears the matching passenger call over the arrival. Older Anagha remains unconscious and never sees the riders.",
+      "reads": [
+        {
+          "t": [
+            0,
+            3
+          ],
+          "read": "window"
+        },
+        {
+          "t": [
+            3,
+            8
+          ],
+          "read": "riders"
+        }
+      ],
+      "camera": {
+        "size": "MS",
+        "angle": "eye",
+        "lens_mm": 36,
+        "move": {
+          "line": "Blender camera markers in direction/cameras.json",
+          "type": "dolly-in",
+          "speed": "slow",
+          "moving_at_start": true
+        }
+      },
+      "action_from_frame_1": true,
+      "cuts": [
+        "full",
+        "reels"
+      ]
+    },
+    {
+      "id": "R05B04",
+      "start": 5760,
+      "end": 5976,
+      "scene": {
+        "number": 31,
+        "slugline": "INT. DINING - NIGHT"
+      },
+      "set": "estate",
+      "camera_object": "CAM_R05B04",
+      "characters": [
+        "Anagha",
+        "Riya",
+        "Fathima",
+        "Sreelakshmi"
+      ],
+      "props": [
+        "phone",
+        "scooters"
+      ],
+      "dialogue": [],
+      "location": "Dining",
+      "description": "An exterior replay connects the passenger’s frightened turn with the one flash. No return gaze through the glass.",
+      "action": "An exterior replay connects the passenger’s frightened turn with the one flash. No return gaze through the glass.",
+      "reads": [
+        {
+          "t": [
+            0,
+            2
+          ],
+          "read": "road"
+        },
+        {
+          "t": [
+            2,
+            5
+          ],
+          "read": "flash"
+        },
+        {
+          "t": [
+            5,
+            7
+          ],
+          "read": "turn"
+        },
+        {
+          "t": [
+            7,
+            9
+          ],
+          "read": "window"
+        }
+      ],
+      "camera": {
+        "size": "MS",
+        "angle": "eye",
+        "lens_mm": 36,
+        "move": {
+          "line": "Blender camera markers in direction/cameras.json",
+          "type": "dolly-in",
+          "speed": "slow",
+          "moving_at_start": true
+        }
+      },
+      "action_from_frame_1": true,
+      "cuts": [
+        "full",
+        "reels"
+      ]
+    },
+    {
+      "id": "R05B05",
+      "start": 5976,
+      "end": 6192,
+      "scene": {
+        "number": 32,
+        "slugline": "INT. DINING - NIGHT"
+      },
+      "set": "estate",
+      "camera_object": "CAM_R05B05",
+      "characters": [
+        "Anagha",
+        "Riya"
+      ],
+      "props": [
+        "glass"
+      ],
+      "dialogue": [
+        {
+          "cue": "Riya",
+          "line": "ദേ നോക്ക്. ഇവിടെ ആരുമില്ല.",
+          "start": 6072,
+          "end": 6158
+        }
+      ],
+      "location": "Dining",
+      "description": "Riya checks the empty-looking room. A reverse angle shows Anagha unconscious behind the almirah. No response to Riya.",
+      "action": "Riya checks the empty-looking room. A reverse angle shows Anagha unconscious behind the almirah. No response to Riya.",
+      "reads": [
+        {
+          "t": [
+            0,
+            2
+          ],
+          "read": "hide"
+        },
+        {
+          "t": [
+            2,
+            8
+          ],
+          "read": "reverse"
+        },
+        {
+          "t": [
+            8,
+            9
+          ],
+          "read": "hide"
+        }
+      ],
+      "camera": {
+        "size": "MS",
+        "angle": "eye",
+        "lens_mm": 36,
+        "move": {
+          "line": "Blender camera markers in direction/cameras.json",
+          "type": "dolly-in",
+          "speed": "slow",
+          "moving_at_start": true
+        }
+      },
+      "action_from_frame_1": true,
+      "cuts": [
+        "full",
+        "reels"
+      ]
+    },
+    {
+      "id": "R05B06",
+      "start": 6192,
+      "end": 6384,
+      "scene": {
+        "number": 33,
+        "slugline": "INT. DINING - NIGHT"
+      },
+      "set": "estate",
+      "camera_object": "CAM_R05B06",
+      "characters": [
+        "Anagha"
+      ],
+      "props": [
+        "glass"
+      ],
+      "dialogue": [
+        {
+          "cue": "Fathima (O.S.)",
+          "line": "നീ എന്തിനാടീ പാവത്തിനെ ഇങ്ങനെ പേടിപ്പിക്കുന്നേ?",
+          "start": 6240,
+          "end": 6350
+        }
+      ],
+      "location": "Dining",
+      "description": "Hall voices wake Anagha. Her eyes open. Fathima’s voice draws her to D10 with the broken piece.",
+      "action": "Hall voices wake Anagha. Her eyes open. Fathima’s voice draws her to D10 with the broken piece.",
+      "reads": [
+        {
+          "t": [
+            0,
+            3
+          ],
+          "read": "hide"
+        },
+        {
+          "t": [
+            3,
+            6
+          ],
+          "read": "grip"
+        },
+        {
+          "t": [
+            6,
+            8
+          ],
+          "read": "F"
+        }
+      ],
+      "camera": {
+        "size": "MS",
+        "angle": "eye",
+        "lens_mm": 36,
+        "move": {
+          "line": "Blender camera markers in direction/cameras.json",
+          "type": "dolly-in",
+          "speed": "slow",
+          "moving_at_start": true
+        }
+      },
+      "action_from_frame_1": true,
+      "cuts": [
+        "full",
+        "reels"
+      ]
+    },
+    {
+      "id": "R05B07",
+      "start": 6384,
+      "end": 6552,
+      "scene": {
+        "number": 34,
+        "slugline": "INT. DINING - NIGHT"
+      },
+      "set": "estate",
+      "camera_object": "CAM_R05B07",
+      "characters": [
+        "Anagha",
+        "Sreelakshmi",
+        "Fathima"
+      ],
+      "props": [
+        "glass"
+      ],
+      "dialogue": [],
+      "location": "Dining",
+      "description": "D10 opens. Match Fathima and Sree alive on the sofa to Anagha’s memories of their deaths. Compare the intact bottle and the broken neck. She believes these two are mimics and grips the glass to attack.",
+      "action": "D10 opens. Match Fathima and Sree alive on the sofa to Anagha’s memories of their deaths. Compare the intact bottle and the broken neck. She believes these two are mimics and grips the glass to attack.",
+      "reads": [
+        {
+          "t": [
+            0,
+            4
+          ],
+          "read": "alive"
+        },
+        {
+          "t": [
+            4,
+            7
+          ],
+          "read": "proof"
+        }
+      ],
+      "camera": {
+        "size": "MS",
+        "angle": "eye",
+        "lens_mm": 36,
+        "move": {
+          "line": "Blender camera markers in direction/cameras.json",
+          "type": "dolly-in",
+          "speed": "slow",
+          "moving_at_start": true
+        }
+      },
+      "action_from_frame_1": true,
+      "cuts": [
+        "full",
+        "reels"
+      ]
+    },
+    {
+      "id": "R05B08",
+      "start": 6552,
+      "end": 6624,
+      "scene": {
+        "number": 35,
+        "slugline": "INT. DINING - NIGHT"
+      },
+      "set": "estate",
+      "camera_object": "CAM_R05B08",
+      "characters": [
+        "Anagha",
+        "Fathima"
+      ],
+      "props": [
+        "glass"
+      ],
+      "dialogue": [
+        {
+          "cue": "Fathima",
+          "line": "നീയല്ലേ ഇപ്പൊ അങ്ങോട്ട് പോയേ?",
+          "start": 6552,
+          "end": 6620
+        }
+      ],
+      "location": "Dining",
+      "description": "Return to the sofa angle. Fathima asks the same question. The same head tilt and scrape lead directly into the attack. Cut to black.",
+      "action": "Return to the sofa angle. Fathima asks the same question. The same head tilt and scrape lead directly into the attack. Cut to black.",
+      "reads": [
+        {
+          "t": [
+            0,
+            1
+          ],
+          "read": "F"
+        },
+        {
+          "t": [
+            1,
+            3
+          ],
+          "read": "tilt"
+        }
+      ],
+      "camera": {
+        "size": "MS",
+        "angle": "eye",
+        "lens_mm": 36,
+        "move": {
+          "line": "Blender camera markers in direction/cameras.json",
+          "type": "dolly-in",
+          "speed": "slow",
+          "moving_at_start": true
+        }
+      },
+      "action_from_frame_1": true,
+      "cuts": [
+        "full",
+        "reels"
+      ],
+      "loop": {
+        "rehook": 6600
+      }
+    }
+  ]
+}

@@ -37,3 +37,23 @@ films/*/publish/covers/
 tools/py/.venv-style/
 films/*/reference/
 films/*/render/dashboard-frames/
+
+# Keep film deliverables local or in the designated Google Drive folder.
+films/*/out/
+films/*/publish/
+films/*/delivery/
+films/*/final/
+films/*/exports/
+films/*/*.mp4
+films/*/*.mov
+films/*/*.zip
+films/**/real.mp4
+films/**/cover.jpg
+films/**/description.txt
+films/*/direction/instagram.json
+films/*/audio/qa/
+films/*/audio/dialogue/**/*.wav
+
+# Upstream Remotion guidance is installed locally with npm run guides:remotion.
+.agents/skills/remotion-captions/
+.agents/skills/remotion-markup/

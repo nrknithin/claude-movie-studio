@@ -48,11 +48,13 @@
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
-import { dirname, join, relative, resolve } from 'node:path';
+import { renderSource } from './lib/render_source.mjs';
+import { join, relative, resolve } from 'node:path';
 import { LIP, anchored, blinkTimes, evenSplit, holdRuns, mouthRuns, recogniserWords, seedOf, speechSpan, wordsOf } from './lib/lipsync.mjs';
 import { LIPSYNC_FPS, actionItems, charEntries, charGlbRel, charNames, charSlug, findClip, licenceVerdict, shotLines } from './lib/characters.mjs';
 import { readGlb, rigReport } from './lib/glb.mjs';
 import { langArg, languagesOf } from './lib/lang.mjs';
+import { recordMedia } from './lib/canon.mjs';
 import { ROOT, fileHash, loadManifest, modeSize, saveManifest, syncManifest } from './lib/manifest_lib.mjs';
 
 const argv = process.argv.slice(2), cmd = argv[0], filmArg = argv[1];
@@ -146,10 +148,11 @@ function report(p, extra = {}) {
   }
 }
 
+const source = cmd==='review' ? await renderSource(filmDir) : null;
 function capture(params, out, start, end) {
-  const player = join(ROOT, 'render', 'player.html');
+  const {player} = source;
   const flags = process.env.CAPTURE_FLAGS?.trim() ? ['--flags', process.env.CAPTURE_FLAGS.trim()] : [];
-  const q = new URLSearchParams({ film: relative(dirname(player), filmDir).split('\\').join('/'), ...params });
+  const q = new URLSearchParams({ film: source.film, ...params });
   rmSync(out, { recursive: true, force: true });
   const r = spawnSync(process.execPath, [join(ROOT, 'vendor', 'cinecode', 'capture.mjs'), '--url', player, '--params', q.toString(), '--out', out, '--start', String(start), '--end', String(end), '--fresh', ...flags], { encoding: 'utf8', maxBuffer: 64 << 20 });
   if (r.status !== 0) return (r.stderr || r.stdout || '').trim().split('\n').slice(-3).join(' | ') || `capture exit ${r.status}`;
@@ -180,6 +183,13 @@ function review() {
     frames.push({ what: `${s.id} first frame (${es.map((e) => `${e.name} at ${e.at}`).join(', ')})`, path: `render/review/characters/${s.id}_first.png` });
   }
   rmSync(tmp, { recursive: true, force: true });
+  if (m.canon) {
+    for (const frame of frames) {
+      const shot = film.shots.find(s => frame.path.endsWith('/' + s.id + '_first.png'));
+      recordMedia(m, frame.path, 'still', shot ? [shot.id] : undefined);
+    }
+    saveManifest(filmDir, m);
+  }
   p.errors.push(...failed);
   reviewDoc(p, frames); report(p, { frames });
   for (const f of frames) say(`frame  ${f.path}`);

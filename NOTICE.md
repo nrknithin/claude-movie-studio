@@ -9,6 +9,9 @@ This repository is MIT-licensed (see `LICENSE`, Copyright (c) 2026 nrknithin). T
 | Story Skills (24 skills + Story CLI `story.js`) | `.claude/skills/<skill>/` | the repo owner's own work, part of this repo | MIT — Copyright (c) 2026 nrknithin (`LICENSE`) |
 | gemini-tts MCP server | `mcp/gemini-tts/` (registered as `studio-tts`) | the repo owner's own server (see `mcp/gemini-tts/ORIGIN.md`) | MIT — Copyright (c) 2026 nrknithin (`LICENSE`) |
 | gemini-tts npm deps | `mcp/gemini-tts/node_modules` | `@modelcontextprotocol/sdk`, `zod` | MIT, MIT; transitive deps keep their own licences (see `mcp/gemini-tts/node_modules`) |
+| GSAP 3.15.1 | npm dependency, ease functions used during baking | https://github.com/greensock/GSAP | [GSAP standard licence](https://gsap.com/standard-license/) |
+| Theatre.js Core 0.7.2 | npm dependency for project state playback | https://github.com/theatre-js/theatre | Apache-2.0 |
+| Remotion markup and captions guides | Optional project-local Markdown, excluded from Git | https://github.com/remotion-dev/skills/tree/5aa7ec5dea3e3f8dcb97345393b05a4f43648e1a | Upstream terms apply. No Remotion runtime or upstream guide content bundled. |
 | three.js 0.186.1 | `node_modules/three` (npm) | https://github.com/mrdoob/three.js | MIT |
 | Voice QA Python packages | `tools/py/.venv` (pip, git-ignored; pinned in `tools/py/requirements.txt`) | `librosa` 1.0.1, `faster-whisper` 1.2.1, `indic-transliteration` 2.3.117 | ISC, MIT, MIT; transitive deps keep their own licences |
 | Whisper `small` model (CTranslate2 conversion) | `tools/py/.cache` (downloaded on first use, git-ignored) | https://huggingface.co/Systran/faster-whisper-small (OpenAI Whisper) | MIT |

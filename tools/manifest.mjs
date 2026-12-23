@@ -15,6 +15,7 @@ import { spawnSync } from 'node:child_process';
 import { basename, join, resolve } from 'node:path';
 import { cutsFromList } from './lib/cuts.mjs';
 import { LANG_CODE, langFountain, languagesOf, otherLanguages } from './lib/lang.mjs';
+import { pending } from './lib/canon.mjs';
 import { ADVANCING, REVIEWS, STAGES, canAdvance, defaultManifest, glbFor, loadManifest, loadSchema, manifestPath, modeSize, now, saveManifest, syncManifest, validateSchema } from './lib/manifest_lib.mjs';
 
 const [cmd, filmArg, ...rest] = process.argv.slice(2);
@@ -145,6 +146,12 @@ function setPath(obj, path, value) {
 }
 
 function status(m) {
+  if (m.canon) {
+    const items = pending(filmDir, m);
+    console.log('Canon revision', m.canon.revision, 'impact', m.canon.impact.map(x => x.id).join(', ') || 'none');
+    for (const item of items)
+      console.log('  pending', item.path || [item.shot, item.cue, item.language, item.reason].join(' · '));
+  }
   const pad = (s, n) => String(s ?? '').padEnd(n);
   console.log(`${m.title}  ${m.width}x${m.height}@${m.fps}  compositor=${m.timeline.compositor}  updated ${m.updated}`);
   console.log('\nSTAGE        STATUS       NOTE');
@@ -248,6 +255,13 @@ try {
     const raw = vals.join(' ');
     let v; try { v = JSON.parse(raw); } catch { v = raw; }
     const m = loadManifest(filmDir), keys = setPath(m, path, v);
+    if (keys[0] === 'canon') throw Error('use tools/story.mjs for canon');
+    if (m.canon && (keys[0] === 'stages' && v === 'done' || keys[0] === 'reviews' && v === 'approved')) {
+      const stages = {still:'shots', clip:'shots', voice:'voices', sound:'sound', edit:'edit', final:'final'};
+      const target = {director:'shots', final_cut:'edit'}[keys[1]] || keys[1];
+      if (pending(filmDir,m).some(item => STAGES.indexOf(stages[item.kind] || 'voices') <= STAGES.indexOf(target)))
+        throw Error('pending canon review for ' + target);
+    }
     if (keys[0] === 'stages' && STAGES.includes(keys[1]) && keys[2] === 'status' && ADVANCING.includes(v)) {
       const b = canAdvance(m, keys[1]);
       if (b) { console.error(`refusing to write: stage ${keys[1]} cannot be ${v}: earlier stage ${b} is ${m.stages[b].status}`); process.exit(1); }

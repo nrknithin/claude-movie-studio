@@ -1,0 +1,14 @@
+interface:
+  display_name: Story Rehook
+  short_description: Build hooks, fair misdirection and satisfying reveals
+  default_prompt: Use $story-rehook to rewrite this scene so viewers expect A, get
+    B, and spot the clue on a second watch.
+  icon_small: assets/icon.svg
+  icon_large: assets/icon.svg
+policy:
+  products:
+  - chatgpt
+  - codex
+  - api
+  - atlas
+  allow_implicit_invocation: true

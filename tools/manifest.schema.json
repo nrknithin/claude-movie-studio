@@ -19,6 +19,19 @@
     "outputs"
   ],
   "properties": {
+    "canon": {
+      "type": "object",
+      "required": ["revision", "digest", "dependencies", "reviews", "impact"],
+      "properties": {
+        "revision": {"type": "integer", "minimum": 1},
+        "digest": {"type": "string", "pattern": "^[a-f0-9]{64}$"},
+        "dependencies": {"type": "object"},
+        "reviews": {"type": "object"},
+        "media": {"type": "object"},
+        "needsSync": {"type": "boolean"},
+        "impact": {"type": "array", "items": {"type": "object"}}
+      }
+    },
     "version": {
       "const": 1
     },
